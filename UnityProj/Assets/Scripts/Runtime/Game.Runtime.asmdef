@@ -1,0 +1,30 @@
+{
+  "name": "Game.Runtime",
+  "rootNamespace": "Game",
+  "references": [
+    "spine-csharp",
+    "spine-unity",
+    "Alloy.Runtime",
+    "Alloy.TMP",
+    "Luban.Runtime",
+    "UniTask",
+    "Unity.TextMeshPro",
+    "Unity.ugui",
+    "YooAsset"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.code-philosophy.luban",
+      "expression": "",
+      "define": "ALLOYLUBAN"
+    }
+  ],
+  "noEngineReferences": false
+}

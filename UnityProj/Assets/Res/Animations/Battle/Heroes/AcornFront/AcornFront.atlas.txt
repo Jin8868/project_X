@@ -1,0 +1,6 @@
+AcornFront.png
+size: 413,512
+filter: Linear,Linear
+pma: false
+AcornFront
+bounds: 0,0,413,512

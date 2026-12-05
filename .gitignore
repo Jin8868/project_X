@@ -1,28 +1,35 @@
+# Project-local Luban CLI binaries. Keep Generate.ps1 and VERSION tracked.
+/Tools/Luban/Luban/
+
 # Unity generated directories
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
+/UnityProj/[Ll]ibrary/
+/UnityProj/[Tt]emp/
+/UnityProj/[Oo]bj/
+/UnityProj/[Bb]uild/
+/UnityProj/[Bb]uilds/
+/UnityProj/[Ll]ogs/
+/UnityProj/[Mm]emoryCaptures/
+/UnityProj/[Rr]ecordings/
 
 # Build outputs & YooAsset bundles
-/BuildArtifacts/
-/Bundles/
-/Assets/StreamingAssets/yoo/
-/Assets/StreamingAssets/yoo.meta
+/UnityProj/BuildArtifacts/
+/UnityProj/Bundles/
+/UnityProj/Assets/StreamingAssets/yoo/
+/UnityProj/Assets/StreamingAssets/yoo.meta
 
-# UserSettings cache
-/UserSettings/Search.index
-/[Uu]ser[Ss]ettings/[Ll]ayouts/
+# UserSettings cache & window layouts
+/UnityProj/UserSettings/Search.index
+/UnityProj/[Uu]ser[Ss]ettings/[Ll]ayouts/
 
 # IDE / Solution files
 /.vs/
 /.vscode/
 /.idea/
 /.idea.*/
+/UnityProj/.vs/
+/UnityProj/.vscode/
+/UnityProj/.idea/
+/UnityProj/.idea.*/
 *.csproj
 *.unityproj
 *.sln
