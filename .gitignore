@@ -16,6 +16,7 @@
 
 # UserSettings cache
 /UserSettings/Search.index
+/[Uu]ser[Ss]ettings/[Ll]ayouts/
 
 # IDE / Solution files
 /.vs/

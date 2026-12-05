@@ -4,9 +4,7 @@
       "version": "file:../../AlloyFramework",
       "depth": 0,
       "source": "local",
-      "dependencies": {
-        "com.unity.textmeshpro": "3.0.9"
-      }
+      "dependencies": {}
     },
     "com.code-philosophy.luban": {
       "version": "https://github.com/focus-creative-games/luban_unity.git#061314200e2f03307c4d90b448e1de7b85431905",
@@ -21,6 +19,15 @@
       "source": "git",
       "dependencies": {},
       "hash": "7c0f199fe0d3fc528024488ccd671e6c7b27745b"
+    },
+    "com.jin.optimize-tmp": {
+      "version": "https://github.com/Jin8868/OptimizeUnityTMP.git?path=Packages/com.jin.optimize-tmp",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.textmeshpro": "3.0.9"
+      },
+      "hash": "697cdf9eaf11fe1fa50379b7702945588de8486b"
     },
     "com.tuyoogame.yooasset": {
       "version": "https://github.com/tuyoogame/YooAsset.git?path=Assets/YooAsset#2.3.19",
