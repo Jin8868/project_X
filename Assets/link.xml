@@ -1,6 +1,4 @@
 <linker>
   <assembly fullname="Game.Bootstrap" preserve="all" />
   <assembly fullname="Game.Runtime" preserve="all" />
-  <assembly fullname="Unity.TextMeshPro" preserve="all" />
-  <assembly fullname="Alloy.TMP" preserve="all" />
 </linker>
