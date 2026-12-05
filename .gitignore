@@ -1,0 +1,52 @@
+# Unity generated directories
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Build outputs & YooAsset bundles
+/BuildArtifacts/
+/Bundles/
+/Assets/StreamingAssets/yoo/
+/Assets/StreamingAssets/yoo.meta
+
+# UserSettings cache
+/UserSettings/Search.index
+
+# IDE / Solution files
+/.vs/
+/.vscode/
+/.idea/
+/.idea.*/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity3D generated meta / crash files
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# OS files
+.DS_Store
+Thumbs.db

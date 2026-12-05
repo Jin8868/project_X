@@ -1,0 +1,19 @@
+{
+  "name": "Game.Bootstrap",
+  "rootNamespace": "Game",
+  "references": [
+    "Alloy.Runtime",
+    "Game.Runtime",
+    "UniTask",
+    "Unity.ugui"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
