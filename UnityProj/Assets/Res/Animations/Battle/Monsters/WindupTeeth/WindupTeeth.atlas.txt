@@ -1,0 +1,16 @@
+WindupTeeth.png
+size: 512,133
+filter: Nearest,Nearest
+pma: false
+Key
+bounds: 2,2,42,46
+ShoeL
+bounds: 48,2,55,40
+ShoeR
+bounds: 107,2,60,42
+Upper
+bounds: 171,2,140,83
+Lower
+bounds: 315,2,169,73
+MouthInterior
+bounds: 2,89,103,42

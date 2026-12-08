@@ -1,0 +1,8 @@
+DartTrooper.png
+size: 512,256
+filter: Nearest,Nearest
+pma: false
+Armor
+bounds: 0,0,256,256
+Blaster
+bounds: 256,0,256,256

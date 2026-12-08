@@ -1,0 +1,20 @@
+ButtonBear.png
+size: 494,233
+filter: Nearest,Nearest
+pma: false
+Head
+bounds: 2,2,158,138
+Snarl
+bounds: 164,2,158,140
+Belly
+bounds: 326,2,106,110
+Arm
+bounds: 436,2,56,88
+Foot
+bounds: 2,146,46,76
+Palm
+bounds: 52,146,57,85
+Reach
+bounds: 115,150,62,49
+Rake
+bounds: 186,150,51,76

@@ -1,6 +1,0 @@
-AcornBack.png
-size: 404,512
-filter: Linear,Linear
-pma: false
-AcornBack
-bounds: 0,0,404,512

@@ -1,0 +1,22 @@
+BrickSpider.png
+size: 512,124
+filter: Nearest,Nearest
+pma: false
+legL0
+bounds: 2,2,43,47
+legL1
+bounds: 49,2,51,59
+legL2
+bounds: 104,2,50,74
+legR0
+bounds: 158,2,43,47
+legR1
+bounds: 205,2,51,59
+legR2
+bounds: 260,2,49,74
+fangL
+bounds: 313,2,22,30
+fangR
+bounds: 339,2,21,30
+Shell
+bounds: 364,2,120,120
