@@ -15,9 +15,14 @@ namespace Game
         /// <returns>表示异步加载过程的任务。</returns>
         public async UniTask LoadAsync(AlloyConfig config, CancellationToken cancellationToken)
         {
-            // 启动阶段当前只有一张表，后续可在此继续注册其他配置组。
+            // 加载全量启动配置并注册业务配置表。
             await GameConfig.LoadStartupAsync(cancellationToken);
-            config.Register(new UIJumpConfigTableProvider(GameConfig.StartupTables.UIJumpConfigTable));
+            Tables tables = GameConfig.StartupTables;
+            config.Register(new UIJumpConfigTableProvider(tables.UIJumpConfigTable));
+            config.Register(new ItemConfigTableProvider(tables.ItemConfigTable));
+            config.Register(new MonsterConfigTableProvider(tables.MonsterConfigTable));
+            config.Register(new WaveConfigTableProvider(tables.WaveConfigTable));
+            config.Register(new LevelConfigTableProvider(tables.LevelConfigTable));
         }
 
         /// <summary>

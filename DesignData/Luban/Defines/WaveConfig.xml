@@ -1,0 +1,12 @@
+<module name="">
+  <bean name="WaveMonsterEntry" sep=":">
+    <var name="monster_id" type="int#ref=MonsterConfigTable"/>
+    <var name="count" type="int"/>
+  </bean>
+  <bean name="WaveConfig">
+    <var name="id" type="int"/>
+    <var name="monsters" type="(list#sep=;),WaveMonsterEntry"/>
+    <var name="spawn_interval" type="float"/>
+  </bean>
+  <table name="WaveConfigTable" value="WaveConfig" input="WaveConfig.xlsx" index="id" group="c"/>
+</module>

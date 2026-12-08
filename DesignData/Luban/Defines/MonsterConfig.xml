@@ -1,0 +1,11 @@
+<module name="">
+  <bean name="MonsterConfig">
+    <var name="id" type="int"/>
+    <var name="spine_path" type="string"/>
+    <var name="attack" type="int"/>
+    <var name="attack_speed" type="float"/>
+    <var name="attack_range" type="float"/>
+    <var name="hp" type="int"/>
+  </bean>
+  <table name="MonsterConfigTable" value="MonsterConfig" input="MonsterConfig.xlsx" index="id" group="c"/>
+</module>

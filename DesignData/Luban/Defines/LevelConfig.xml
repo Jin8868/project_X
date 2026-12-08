@@ -1,0 +1,10 @@
+<module name="">
+  <bean name="LevelConfig">
+    <var name="id" type="int"/>
+    <var name="wave_ids" type="(list#sep=,),int#ref=WaveConfigTable"/>
+    <var name="first_clear_rewards" type="(list#sep=;),ItemReward"/>
+    <var name="repeat_clear_rewards" type="(list#sep=;),ItemReward"/>
+    <var name="background_path" type="string"/>
+  </bean>
+  <table name="LevelConfigTable" value="LevelConfig" input="LevelConfig.xlsx" index="id" group="c"/>
+</module>

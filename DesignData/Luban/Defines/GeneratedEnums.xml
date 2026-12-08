@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<module name="">
+  <enum name="EUIBackMode">
+    <var name="ReturnToSource" value="0" />
+    <var name="InheritSource" value="1" />
+    <var name="Explicit" value="2" />
+    <var name="Disabled" value="3" />
+  </enum>
+  <enum name="EUIJumpMode">
+    <var name="Overlay" value="0" />
+    <var name="Push" value="1" />
+  </enum>
+</module>

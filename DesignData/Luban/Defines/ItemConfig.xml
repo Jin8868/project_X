@@ -1,0 +1,11 @@
+<module name="">
+  <bean name="ItemReward" sep=":">
+    <var name="item_id" type="int#ref=ItemConfigTable"/>
+    <var name="count" type="int"/>
+  </bean>
+  <bean name="ItemConfig">
+    <var name="id" type="int"/>
+    <var name="icon_path" type="string"/>
+  </bean>
+  <table name="ItemConfigTable" value="ItemConfig" input="ItemConfig.xlsx" index="id" group="c"/>
+</module>
