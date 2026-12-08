@@ -1,0 +1,66 @@
+using AlloyFramework;
+
+namespace Game.Battle
+{
+    /// <summary>
+    /// 波次倒计时状态：负责当前波次开战前倒计时，归零后进入波次战斗状态。
+    /// </summary>
+    public sealed class BattleWaveCountdownState : BattleStateBase
+    {
+        private float m_remainingSeconds; // 当前波次剩余倒计时秒数。
+
+        /// <inheritdoc/>
+        protected override bool UsesBattleClock => true;
+
+        /// <inheritdoc/>
+        protected override void OnBattleEnter()
+        {
+            // 从暂停恢复时续接原剩余倒计时，不重置时长。
+            if (Context.IsResumingFromPause)
+            {
+                m_remainingSeconds = Context.WaveCountdownRemaining;
+                Context.ClearResumeFromPauseFlag();
+                AlloyDebug.Log($"[BattleFSM] 波次倒计时恢复，剩余 {m_remainingSeconds:F1} 秒。");
+                return;
+            }
+
+            Context.ResetWaveRuntimeState();
+            m_remainingSeconds = Context.WaveCountdownDuration;
+            Context.WaveCountdownRemaining = m_remainingSeconds;
+
+            AlloyDebug.Log(
+                $"[BattleFSM] 波次倒计时开始：" +
+                $"第 {Context.CurrentWaveIndex + 1}/{Context.TotalWaveCount} 波，时长 {m_remainingSeconds:F1} 秒。");
+        }
+
+        /// <inheritdoc/>
+        protected override void OnBattleUpdate(
+            float battleDeltaTime,
+            float rawDeltaTime,
+            float unscaledDeltaTime)
+        {
+            // 倒计时期间允许玩家暂停，保留当前剩余倒计时秒数。
+            if (Context.IsPauseRequested)
+            {
+                Context.EnterPause(EBattlePauseReturnTarget.WaveCountdown);
+                ChangeState<BattlePauseState>();
+                return;
+            }
+
+            if (m_remainingSeconds > 0f)
+            {
+                // 使用战斗倍速增量时间递减倒计时，确保倍速下倒计时与战斗节奏一致。
+                m_remainingSeconds -= battleDeltaTime;
+                if (m_remainingSeconds < 0f)
+                {
+                    m_remainingSeconds = 0f;
+                }
+
+                Context.WaveCountdownRemaining = m_remainingSeconds;
+                return;
+            }
+
+            ChangeState<BattleWaveFightState>();
+        }
+    }
+}

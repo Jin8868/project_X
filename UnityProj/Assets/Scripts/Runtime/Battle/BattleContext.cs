@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using Game.Config;
+
+namespace Game.Battle
+{
+    /// <summary>
+    /// 贯穿单局关卡状态机各阶段的共享上下文数据。
+    /// </summary>
+    public sealed class BattleContext
+    {
+        private const float DEFAULTWAVECOUNTDOWNSECONDS = 3f; // 默认每波开战前倒计时秒数。
+        private const int DEFAULTMAXREVIVECOUNT = 1; // 默认单局允许看广告复活的最大次数。
+
+        private readonly List<WaveConfig> m_waves = new List<WaveConfig>(); // 当前关卡按顺序排列的波次配置。
+        private readonly BattleResourceCache m_resourceCache = new BattleResourceCache(); // 当前关卡资源缓存。
+        private readonly BattleClock m_clock = new BattleClock(); // 独立战斗逻辑倍速时钟。
+        private Action m_onCleanupCompleted; // 清理状态完成后通知流程管理器的回调。
+
+        /// <summary>
+        /// 获取当前目标关卡 ID。
+        /// </summary>
+        public int LevelID { get; private set; }
+
+        /// <summary>
+        /// 获取当前是否为首次通关挑战。
+        /// </summary>
+        public bool IsFirstClear { get; private set; }
+
+        /// <summary>
+        /// 获取当前加载的关卡配置。
+        /// </summary>
+        public LevelConfig LevelConfig { get; private set; }
+
+        /// <summary>
+        /// 获取当前关卡解析出的只读波次列表。
+        /// </summary>
+        public IReadOnlyList<WaveConfig> Waves => m_waves;
+
+        /// <summary>
+        /// 获取当前波次索引（从 0 开始）。
+        /// </summary>
+        public int CurrentWaveIndex { get; private set; }
+
+        /// <summary>
+        /// 获取当前波次配置；索引越界时返回 null。
+        /// </summary>
+        public WaveConfig CurrentWave =>
+            CurrentWaveIndex >= 0 && CurrentWaveIndex < m_waves.Count ? m_waves[CurrentWaveIndex] : null;
+
+        /// <summary>
+        /// 获取是否还存在下一波次。
+        /// </summary>
+        public bool HasNextWave => CurrentWaveIndex + 1 < m_waves.Count;
+
+        /// <summary>
+        /// 获取当前波次总数量。
+        /// </summary>
+        public int TotalWaveCount => m_waves.Count;
+
+        /// <summary>
+        /// 获取或设置波次倒计时默认时长（秒）。
+        /// </summary>
+        public float WaveCountdownDuration { get; set; } = DEFAULTWAVECOUNTDOWNSECONDS;
+
+        /// <summary>
+        /// 获取或设置当前波次剩余倒计时（秒）。
+        /// </summary>
+        public float WaveCountdownRemaining { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置当前波次结束原因。
+        /// </summary>
+        public EBattleWaveEndReason WaveEndReason { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置整局关卡的最终战斗结果。
+        /// </summary>
+        public EBattleResult Result { get; internal set; }
+
+        /// <summary>
+        /// 获取结算阶段计算出的奖励列表（胜利时有效）。
+        /// </summary>
+        public IReadOnlyList<ItemReward> PendingRewards { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置玩家是否已确认离开结算界面。
+        /// </summary>
+        public bool IsExitConfirmed { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置单局允许复活的最大次数。
+        /// </summary>
+        public int MaxReviveCount { get; set; } = DEFAULTMAXREVIVECOUNT;
+
+        /// <summary>
+        /// 获取本局已消耗的复活次数。
+        /// </summary>
+        public int ReviveCount { get; private set; }
+
+        /// <summary>
+        /// 获取当前失败结算是否允许看视频复活（主动退出投降或已达复活上限时不允许）。
+        /// </summary>
+        public bool CanRevive =>
+            Result == EBattleResult.Defeat && !IsSurrendered && ReviveCount < MaxReviveCount;
+
+        /// <summary>
+        /// 获取玩家是否在暂停界面主动选择了退出/投降。
+        /// </summary>
+        public bool IsSurrendered { get; private set; }
+
+        /// <summary>
+        /// 获取或设置玩家是否已通过看视频确认复活。
+        /// </summary>
+        public bool IsReviveConfirmed { get; internal set; }
+
+        /// <summary>
+        /// 获取当前是否通过看视频原地复活回到战斗，便于战斗层恢复血量并续接原刷怪进度。
+        /// </summary>
+        public bool IsRevivingInPlace { get; private set; }
+
+        /// <summary>
+        /// 获取或设置是否收到暂停请求。
+        /// </summary>
+        public bool IsPauseRequested { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置暂停状态下是否收到继续游戏请求。
+        /// </summary>
+        public bool IsResumeRequested { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置暂停状态下是否收到主动退出关卡请求。
+        /// </summary>
+        public bool IsQuitRequested { get; internal set; }
+
+        /// <summary>
+        /// 获取当前暂停结束后应恢复的目标状态。
+        /// </summary>
+        public EBattlePauseReturnTarget PauseReturnTarget { get; private set; }
+
+        /// <summary>
+        /// 获取当前是否正从暂停状态恢复返回原状态，避免重复重置倒计时或波次进度。
+        /// </summary>
+        public bool IsResumingFromPause { get; private set; }
+
+        /// <summary>
+        /// 获取当前关卡的资源预加载与回收缓存。
+        /// </summary>
+        public BattleResourceCache ResourceCache => m_resourceCache;
+
+        /// <summary>
+        /// 获取当前关卡的独立战斗倍速时钟。
+        /// </summary>
+        public BattleClock Clock => m_clock;
+
+        /// <summary>
+        /// 为新一局关卡重置上下文状态。
+        /// </summary>
+        /// <param name="levelID">要进入的关卡 ID。</param>
+        /// <param name="isFirstClear">是否按首次通关计算奖励。</param>
+        /// <param name="onCleanupCompleted">资源回收完成后执行的回调。</param>
+        public void BeginSession(int levelID, bool isFirstClear, Action onCleanupCompleted)
+        {
+            // 清空上一局可能残留的波次、结果与标志位。
+            LevelID = levelID;
+            IsFirstClear = isFirstClear;
+            m_onCleanupCompleted = onCleanupCompleted;
+            LevelConfig = null;
+            m_waves.Clear();
+            CurrentWaveIndex = 0;
+            WaveCountdownRemaining = 0f;
+            WaveEndReason = EBattleWaveEndReason.None;
+            Result = EBattleResult.None;
+            PendingRewards = null;
+            IsExitConfirmed = false;
+            ReviveCount = 0;
+            IsSurrendered = false;
+            IsReviveConfirmed = false;
+            IsRevivingInPlace = false;
+            IsPauseRequested = false;
+            IsResumeRequested = false;
+            IsQuitRequested = false;
+            PauseReturnTarget = EBattlePauseReturnTarget.None;
+            IsResumingFromPause = false;
+            m_clock.ResetForNewSession(keepCurrentSpeed: true);
+        }
+
+        /// <summary>
+        /// 写入准备阶段解析完成的关卡与波次配置。
+        /// </summary>
+        /// <param name="levelConfig">关卡配置。</param>
+        /// <param name="waves">本关按顺序解析出的波次列表。</param>
+        public void SetLevelData(LevelConfig levelConfig, List<WaveConfig> waves)
+        {
+            LevelConfig = levelConfig;
+            m_waves.Clear();
+            if (waves != null)
+            {
+                m_waves.AddRange(waves);
+            }
+
+            CurrentWaveIndex = 0;
+        }
+
+        /// <summary>
+        /// 重置单波运行时标记，准备进入新一波倒计时与战斗。
+        /// </summary>
+        public void ResetWaveRuntimeState()
+        {
+            WaveEndReason = EBattleWaveEndReason.None;
+            WaveCountdownRemaining = WaveCountdownDuration;
+        }
+
+        /// <summary>
+        /// 将波次索引推进到下一波。
+        /// </summary>
+        public void AdvanceToNextWave()
+        {
+            CurrentWaveIndex++;
+            IsRevivingInPlace = false;
+            ResetWaveRuntimeState();
+        }
+
+        /// <summary>
+        /// 消耗一次复活机会，保留当前波次与刷怪进度，准备原地复活继续战斗。
+        /// </summary>
+        public void ConsumeRevive()
+        {
+            ReviveCount++;
+            Result = EBattleResult.None;
+            WaveEndReason = EBattleWaveEndReason.None;
+            PendingRewards = null;
+            IsExitConfirmed = false;
+            IsReviveConfirmed = false;
+            IsRevivingInPlace = true;
+        }
+
+        /// <summary>
+        /// 清除原地复活进入标记（战斗现场完成复活恢复后调用）。
+        /// </summary>
+        public void ClearReviveFlag()
+        {
+            IsRevivingInPlace = false;
+        }
+
+        /// <summary>
+        /// 记录暂停来源状态并消费暂停请求标记。
+        /// </summary>
+        /// <param name="returnTarget">恢复后需要返回的状态。</param>
+        public void EnterPause(EBattlePauseReturnTarget returnTarget)
+        {
+            IsPauseRequested = false;
+            IsResumeRequested = false;
+            IsQuitRequested = false;
+            PauseReturnTarget = returnTarget;
+        }
+
+        /// <summary>
+        /// 消费暂停中的主动退出请求，按失败结算进入结算状态。
+        /// </summary>
+        public void ConsumeQuitAsDefeat()
+        {
+            IsQuitRequested = false;
+            IsResumeRequested = false;
+            PauseReturnTarget = EBattlePauseReturnTarget.None;
+            IsResumingFromPause = false;
+            IsSurrendered = true;
+            Result = EBattleResult.Defeat;
+        }
+
+        /// <summary>
+        /// 消费继续游戏请求，标记即将从暂停状态无损恢复原状态。
+        /// </summary>
+        /// <returns>需要返回的目标状态。</returns>
+        public EBattlePauseReturnTarget ConsumeResumeFromPause()
+        {
+            EBattlePauseReturnTarget target = PauseReturnTarget;
+            IsResumeRequested = false;
+            PauseReturnTarget = EBattlePauseReturnTarget.None;
+            IsResumingFromPause = target != EBattlePauseReturnTarget.None;
+            return target;
+        }
+
+        /// <summary>
+        /// 清除从暂停恢复的标记（原状态恢复执行后调用）。
+        /// </summary>
+        public void ClearResumeFromPauseFlag()
+        {
+            IsResumingFromPause = false;
+        }
+
+        /// <summary>
+        /// 通知流程管理器资源卸载与回收阶段已执行完毕。
+        /// </summary>
+        internal void NotifyCleanupCompleted()
+        {
+            Action callback = m_onCleanupCompleted;
+            m_onCleanupCompleted = null;
+            callback?.Invoke();
+        }
+
+        /// <summary>
+        /// 清理本局运行时引用与资源句柄，并冻结时钟（保留外部对时钟倍速的持久订阅）。
+        /// </summary>
+        public void ClearSession()
+        {
+            m_resourceCache.ReleaseAll();
+            m_clock.SetPaused(true);
+            LevelConfig = null;
+            m_waves.Clear();
+            CurrentWaveIndex = 0;
+            WaveCountdownRemaining = 0f;
+            WaveEndReason = EBattleWaveEndReason.None;
+            Result = EBattleResult.None;
+            PendingRewards = null;
+            IsExitConfirmed = false;
+            ReviveCount = 0;
+            IsSurrendered = false;
+            IsReviveConfirmed = false;
+            IsRevivingInPlace = false;
+            IsPauseRequested = false;
+            IsResumeRequested = false;
+            IsQuitRequested = false;
+            PauseReturnTarget = EBattlePauseReturnTarget.None;
+            IsResumingFromPause = false;
+            m_onCleanupCompleted = null;
+        }
+
+        /// <summary>
+        /// 彻底清理上下文引用、资源句柄与时钟事件订阅（仅在系统关闭时调用）。
+        /// </summary>
+        public void Clear()
+        {
+            ClearSession();
+            m_clock.Clear();
+        }
+    }
+}

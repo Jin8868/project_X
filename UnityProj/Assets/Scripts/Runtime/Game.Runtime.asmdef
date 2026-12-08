@@ -4,6 +4,7 @@
   "references": [
     "spine-csharp",
     "spine-unity",
+    "Alloy.Core",
     "Alloy.Runtime",
     "Alloy.TMP",
     "Luban.Runtime",

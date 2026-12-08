@@ -4,6 +4,7 @@ using AlloyFramework;
 using AlloyFramework.GM;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
+using Game.Battle;
 using Game.UI;
 using UnityEngine;
 using UnityEngine.Scripting;
@@ -17,6 +18,7 @@ namespace Game
     public sealed class GameEntry : IGameEntry, IGMProvider
     {
         private readonly GameStartupPipeline m_startupPipeline = new GameStartupPipeline(); // 可扩展的业务模块管线。
+        private readonly BattleGMCommands m_battleGMCommands = new BattleGMCommands(); // 战斗倍速与流程 GM 命令源。
         private bool m_hasInitializationStarted; // 初始化失败后也不允许复用同一入口重试。
         private bool m_isInitialized; // 所有业务模块均已完成初始化。
         private bool m_hasStarted; // 防止重复执行游戏入口。
@@ -83,6 +85,7 @@ namespace Game
         /// <param name="registry">框架提供的 GM 命令注册器。</param>
         public void RegisterCommands(GMRegistry registry)
         {
+            registry.Register(m_battleGMCommands);
         }
 
         /// <summary>
@@ -91,7 +94,8 @@ namespace Game
         /// <returns>业务资源退出清理完成的任务。</returns>
         public async UniTask ShutdownAsync()
         {
-            // 初始化中途失败时也退出已启动模块，避免残留模型状态。
+            // 先停止并回收战斗状态机与预加载资源，再逆序退出已启动业务模块。
+            BattleFlowManager.Instance.Shutdown();
             m_isInitialized = false;
             await m_startupPipeline.ShutdownAsync();
         }

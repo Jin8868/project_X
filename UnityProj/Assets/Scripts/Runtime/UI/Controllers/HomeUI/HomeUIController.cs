@@ -1,11 +1,25 @@
 using System.Threading;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
+using Game.Battle;
 
 namespace Game.UI
 {
     public sealed class HomeUIController : UIController<HomeUIView>
     {
+        private const int DEFAULTSTARTLEVELID = 1001; // 首页默认进入的首个关卡 ID。
+
+        /// <summary>
+        /// 响应首页开始按钮点击，启动目标关卡战斗状态机流程。
+        /// </summary>
+        /// <param name="levelID">目标关卡 ID，默认进入配置表首个关卡。</param>
+        /// <param name="isFirstClear">是否按首次通关结算奖励。</param>
+        public void StartBattle(int levelID = DEFAULTSTARTLEVELID, bool isFirstClear = true)
+        {
+            // 进入关卡状态机后，由 BattleEnterState 负责关闭首页界面。
+            BattleFlowManager.Instance.StartLevel(levelID, isFirstClear);
+        }
+
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
