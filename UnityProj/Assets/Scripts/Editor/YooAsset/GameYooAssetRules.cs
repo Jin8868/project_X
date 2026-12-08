@@ -68,4 +68,26 @@ namespace Game.Editor
             return true;
         }
     }
+
+    /// <summary>
+    /// 仅收集 SpriteAtlas 图集资产，避免将同目录下的散图源纹理重复打入资源包。
+    /// </summary>
+    [DisplayName("收集图集: 仅SpriteAtlas")]
+    public sealed class CollectSpriteAtlas : IFilterRule
+    {
+        /// <summary>当前过滤规则检索的资源类型。</summary>
+        public string FindAssetType => EAssetSearchType.All.ToString();
+
+        /// <summary>
+        /// 判断指定资源是否为 SpriteAtlas 图集文件。
+        /// </summary>
+        /// <param name="data">YooAsset 过滤规则上下文。</param>
+        /// <returns>扩展名为 .spriteatlas 或 .spriteatlasv2 时返回 true。</returns>
+        public bool IsCollectAsset(FilterRuleData data)
+        {
+            string extension = Path.GetExtension(data.AssetPath);
+            return string.Equals(extension, ".spriteatlasv2", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".spriteatlas", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }
