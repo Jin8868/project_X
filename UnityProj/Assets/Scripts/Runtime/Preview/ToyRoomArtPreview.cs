@@ -28,7 +28,10 @@ namespace Game
         private struct MonsterEntry
         {
             /// <summary>本轮出场的怪物。</summary>
-            public SkeletonAnimation Actor;
+            public ToyMonsterView View;
+
+            /// <summary>怪物最终接触墙面时的横向偏移。</summary>
+            public float LaneOffset;
 
             /// <summary>从柜门走到墙前所用的秒数。</summary>
             public float TravelSeconds;
@@ -38,6 +41,9 @@ namespace Game
 
             /// <summary>场景位移与移动动画的配合方式。</summary>
             public EApproachMotion Motion;
+
+            /// <summary>当前怪物的骨架节点。</summary>
+            public SkeletonAnimation Actor => View.Spine;
         }
 
         [SerializeField] private Camera m_previewCamera; // 保持竖屏构图的相机。
@@ -58,6 +64,12 @@ namespace Game
         private float m_impactStrength; // 当前落地或重击产生的震幅。
         private float m_impactAge; // 从震动开始经过的秒数。
 
+        private SkeletonAnimation m_target; // 当前守墙角色追踪的怪物。
+        private Bone m_targetChest; // 瞄准位置随怪物动作移动。
+        private float m_barrelAngle; // 枪管在准备姿势下相对于横轴的角度。
+        private float m_barrelOffset; // 枪管中心线到角色旋转中心的有符号垂距。
+        private Vector3 m_contactPosition; // 当前怪物在城墙上的实际落点。
+
         private IEnumerator Start()
         {
             m_cameraRest = m_previewCamera.transform.localPosition;
@@ -65,11 +77,18 @@ namespace Game
             // 先收起整组演员，保证同一时间只有当前怪物出现在柜门前。
             foreach (MonsterEntry entry in m_lineup)
             {
-                entry.Actor.gameObject.SetActive(false);
+                entry.View.gameObject.SetActive(false);
             }
 
             m_soldier.Initialize(false);
+            m_soldier.Skeleton.UpdateWorldTransform(Spine.Physics.None);
             m_muzzleBone = m_soldier.Skeleton.FindBone("muzzle");
+            Bone barrelBase = m_soldier.Skeleton.FindBone("barrelBase");
+            Vector2 grip = new Vector2(barrelBase.AppliedPose.WorldX, barrelBase.AppliedPose.WorldY);
+            Vector2 muzzle = new Vector2(m_muzzleBone.AppliedPose.WorldX, m_muzzleBone.AppliedPose.WorldY);
+            Vector2 bore = (muzzle - grip).normalized;
+            m_barrelAngle = Mathf.Atan2(bore.y, bore.x) * Mathf.Rad2Deg;
+            m_barrelOffset = (bore.x * muzzle.y - bore.y * muzzle.x) * m_soldier.transform.lossyScale.x;
             m_soldier.AnimationState.SetAnimation(0, "idle", true);
             while (m_lineup.Length > 0)
             {
@@ -77,9 +96,10 @@ namespace Game
                 {
                     m_wall.RestoreHealth();
                     yield return ApproachWall(entry);
-                    yield return Shoot(entry.Actor);
+                    yield return Shoot(entry.View);
                     yield return StrikeWall(entry);
-                    entry.Actor.gameObject.SetActive(false);
+                    m_target = null;
+                    entry.View.gameObject.SetActive(false);
                 }
             }
         }
@@ -87,6 +107,19 @@ namespace Game
         private void LateUpdate()
         {
             m_previewCamera.orthographicSize = Mathf.Max(9.6f, 5.4f / m_previewCamera.aspect);
+            m_wall.FitWidth(2f * m_previewCamera.orthographicSize * m_previewCamera.aspect);
+            if (m_target != null)
+            {
+                // 枪口位于右肩外侧，近距离瞄准时补偿它相对旋转中心的偏移。
+                Vector2 direction = BonePosition(m_target, m_targetChest) - m_soldier.transform.position;
+                float distance = Mathf.Max(direction.magnitude, 0.001f);
+                float parallax = Mathf.Asin(Mathf.Clamp(m_barrelOffset / distance, -1f, 1f)) * Mathf.Rad2Deg;
+                float heading = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - m_barrelAngle - parallax;
+                Transform soldier = m_soldier.transform;
+                float turn = Mathf.MoveTowardsAngle(soldier.eulerAngles.z, heading, 280f * Time.deltaTime);
+                soldier.rotation = Quaternion.Euler(0f, 0f, turn);
+            }
+
             m_impactAge += Time.deltaTime;
             float envelope = Mathf.Clamp01(1f - m_impactAge / 0.19f);
             float offset = m_impactStrength * envelope * envelope * Mathf.Sin(m_impactAge * 65f);
@@ -112,14 +145,18 @@ namespace Game
         private IEnumerator ApproachWall(MonsterEntry entry)
         {
             // 先放到入口，再启用渲染。不同怪物的移动周期由各自的 Spine 资源决定。
-            Transform actor = entry.Actor.transform;
+            Transform actor = entry.View.transform;
             Vector3 start = m_entrance.position;
-            Vector3 end = m_wall.ContactPosition + Vector3.up * 0.12f;
+            m_contactPosition = m_wall.ContactPosition + Vector3.right * entry.LaneOffset;
+            Vector3 end = m_contactPosition + Vector3.up * 0.12f;
             actor.position = start;
             actor.gameObject.SetActive(true);
             entry.Actor.Initialize(false);
             entry.Actor.AnimationState.ClearTracks();
             entry.Actor.Skeleton.SetupPose();
+            entry.View.RestoreHealth();
+            m_target = entry.Actor;
+            m_targetChest = entry.Actor.Skeleton.FindBone("torso");
             TrackEntry move = entry.Actor.AnimationState.SetAnimation(0, "move", true);
             bool heavy = entry.Motion == EApproachMotion.Stomp;
             if (heavy)
@@ -147,7 +184,10 @@ namespace Game
                 }
 
                 actor.position = Vector3.Lerp(start, end, distance) + Vector3.right * lateral;
-                actor.localScale = Vector3.one * (Mathf.Lerp(0.57f, 1f, progress) * entry.Scale);
+                // 角色先从柜内的暗处显现，再随接近镜头逐渐放大。
+                float emergence = Mathf.SmoothStep(0.12f, 0.58f, Mathf.Clamp01(progress / 0.12f));
+                float perspective = Mathf.Lerp(emergence, 1f, progress);
+                actor.localScale = Vector3.one * (perspective * entry.Scale);
                 yield return null;
             }
 
@@ -173,8 +213,9 @@ namespace Game
             m_impactAge = 0f;
         }
 
-        private IEnumerator Shoot(SkeletonAnimation monster)
+        private IEnumerator Shoot(ToyMonsterView view)
         {
+            SkeletonAnimation monster = view.Spine;
             // 枪口关键帧决定出弹时刻，枪身和士兵可以在弹丸飞行期间继续回稳。
             m_shotFired = false;
             TrackEntry shot = m_soldier.AnimationState.SetAnimation(1, GetShotAnimation(), false);
@@ -221,6 +262,7 @@ namespace Game
             m_flash.enabled = false;
             m_dart.enabled = false;
             m_tracer.enabled = false;
+            view.TakeDamage(1);
             TrackEntry hit = monster.AnimationState.SetAnimation(0, "hit", false);
             yield return ShowImpact(target);
             while (!hit.IsComplete)
@@ -287,7 +329,7 @@ namespace Game
             if (animationEvent.Data.Name == "wallHit")
             {
                 m_wall.TakeDamage(1);
-                StartCoroutine(ShowImpact(m_wall.ContactPosition));
+                StartCoroutine(ShowImpact(m_contactPosition));
             }
         }
 
