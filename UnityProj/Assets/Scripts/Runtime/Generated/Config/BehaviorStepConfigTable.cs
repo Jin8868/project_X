@@ -34,6 +34,8 @@ public partial class BehaviorStepConfigTable
     public System.Collections.Generic.IReadOnlyDictionary<int, BehaviorStepConfig> DataMap => _dataMap;
     public System.Collections.Generic.IReadOnlyList<BehaviorStepConfig> DataList => _dataList;
 
+    public T GetOrDefaultAs<T>(int key) where T : BehaviorStepConfig => _dataMap.TryGetValue(key, out var v) ? (T)v : default;
+    public T GetAs<T>(int key) where T : BehaviorStepConfig => (T)_dataMap[key];
     public BehaviorStepConfig GetOrDefault(int key) => _dataMap.TryGetValue(key, out var v) ? v : default;
     public BehaviorStepConfig Get(int key) => _dataMap[key];
     public BehaviorStepConfig this[int key] => _dataMap[key];

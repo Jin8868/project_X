@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Game.Battle
 {
     /// <summary>
-    /// 直线轨迹组件（Line）：沿固定方向匀速前进，超出最大射程由框架回收。
+    /// 直线轨迹组件（Line）：沿固定方向匀速前进，超出最大射程由框架回收（纯运行时对象，不持有配置引用）。
     /// </summary>
     public sealed class LineBulletMover : IBulletMover
     {
@@ -53,7 +53,7 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 追踪轨迹组件（Homing）：按最大角速度转向目标；目标死亡时按配置降级为继续直飞或直接消失。
+    /// 追踪轨迹组件（Homing）：按最大角速度转向目标；目标死亡时按降级策略直飞或消失（纯运行时对象）。
     /// </summary>
     public sealed class HomingBulletMover : IBulletMover
     {
@@ -100,7 +100,7 @@ namespace Game.Battle
             CombatUnitBase target = bullet.Target;
             if (target == null || !target.IsAlive)
             {
-                // 目标死亡或消失时严格按配置降级：直接回收或保持末方向直飞。
+                // 目标死亡或消失时严格按降级策略处理：直接回收或保持末方向直飞。
                 if (m_onLostPolicy == EHomingLostPolicy.Despawn)
                 {
                     return true;
@@ -186,7 +186,7 @@ namespace Game.Battle
             m_elapsed += deltaTime;
             float progress = Mathf.Clamp01(m_elapsed / m_duration);
             bullet.Position = Vector2.Lerp(m_startPoint, m_landingPoint, progress);
-            // 标准二次抛物线：起落点高度为 0，中点达到配置顶点高度。
+            // 标准二次抛物线：起落点高度为 0，中点达到顶点高度。
             bullet.VisualHeight = 4f * m_height * progress * (1f - progress);
             return progress >= 1f;
         }
@@ -201,127 +201,63 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>直线轨迹强类型参数。</summary>
-    public sealed class LineMoverArgs
-    {
-        /// <summary>飞行速度（单位/秒）。</summary>
-        public float Speed { get; set; }
-
-        /// <summary>最大射程（单位，默认 24）。</summary>
-        public float MaxRange { get; set; }
-    }
-
-    /// <summary>直线轨迹构建器。</summary>
-    public sealed class LineMoverBuilder : IBulletMoverBuilder<LineMoverArgs>
+    /// <summary>直线轨迹工厂构建器（仅在工厂边界读取 LineBulletConfig，翻译为纯运行时组件）。</summary>
+    public sealed class LineMoverBuilder : IBulletMoverBuilder<LineBulletConfig>
     {
         /// <inheritdoc/>
-        public LineMoverArgs ParseArgs(BehaviorArgsMap args, string sourceContext)
+        public IBulletMover Build(LineBulletConfig config, string sourceContext)
         {
-            float speed = args.GetRequiredFloat("speed");
-            if (speed <= 0f)
+            if (config.Speed <= 0f)
             {
                 throw new FormatException($"[BulletMover] {sourceContext} 的 speed 必须大于 0。");
             }
 
-            float maxRange = args.GetOptionalFloat("maxRange", 24f);
-            return new LineMoverArgs { Speed = speed, MaxRange = maxRange };
-        }
-
-        /// <inheritdoc/>
-        public IBulletMover Build(LineMoverArgs args)
-        {
-            return new LineBulletMover(args.Speed, args.MaxRange);
+            return new LineBulletMover(config.Speed, config.MaxRange);
         }
     }
 
-    /// <summary>追踪轨迹强类型参数。</summary>
-    public sealed class HomingMoverArgs
-    {
-        /// <summary>飞行速度（单位/秒）。</summary>
-        public float Speed { get; set; }
-
-        /// <summary>最大转向角速度（度/秒）。</summary>
-        public float TurnRate { get; set; }
-
-        /// <summary>最大射程（单位）。</summary>
-        public float MaxRange { get; set; }
-
-        /// <summary>目标失效时的降级行为。</summary>
-        public EHomingLostPolicy OnLost { get; set; }
-    }
-
-    /// <summary>追踪轨迹构建器。</summary>
-    public sealed class HomingMoverBuilder : IBulletMoverBuilder<HomingMoverArgs>
+    /// <summary>追踪轨迹工厂构建器（仅在工厂边界读取 HomingBulletConfig，翻译为纯运行时组件）。</summary>
+    public sealed class HomingMoverBuilder : IBulletMoverBuilder<HomingBulletConfig>
     {
         /// <inheritdoc/>
-        public HomingMoverArgs ParseArgs(BehaviorArgsMap args, string sourceContext)
+        public IBulletMover Build(HomingBulletConfig config, string sourceContext)
         {
-            float speed = args.GetRequiredFloat("speed");
-            if (speed <= 0f)
+            if (config.Speed <= 0f)
             {
                 throw new FormatException($"[BulletMover] {sourceContext} 的 speed 必须大于 0。");
             }
 
-            float turnRate = args.GetRequiredFloat("turnRate");
-            if (turnRate < 0f)
+            if (config.TurnRate < 0f)
             {
-                throw new FormatException($"[BulletMover] {sourceContext} 的 turnRate 不能为负数。");
+                throw new FormatException($"[BulletMover] {sourceContext} 的 turn_rate 不能为负数。");
             }
 
-            float maxRange = args.GetOptionalFloat("maxRange", 26f);
-            string onLostRaw = args.GetOptionalString("onLost", "FlyStraight");
-            EHomingLostPolicy onLost = args.ParseEnum<EHomingLostPolicy>(onLostRaw, "onLost");
-            return new HomingMoverArgs
+            if (!Enum.IsDefined(typeof(EHomingLostPolicy), config.OnLost))
             {
-                Speed = speed,
-                TurnRate = turnRate,
-                MaxRange = maxRange,
-                OnLost = onLost,
-            };
-        }
+                throw new FormatException($"[BulletMover] {sourceContext} 的 on_lost={config.OnLost} 非法。");
+            }
 
-        /// <inheritdoc/>
-        public IBulletMover Build(HomingMoverArgs args)
-        {
-            return new HomingBulletMover(args.Speed, args.TurnRate, args.MaxRange, args.OnLost);
+            return new HomingBulletMover(config.Speed, config.TurnRate, config.MaxRange, config.OnLost);
         }
     }
 
-    /// <summary>抛物线轨迹强类型参数。</summary>
-    public sealed class ParabolaMoverArgs
-    {
-        /// <summary>水平飞行速度（单位/秒）。</summary>
-        public float Speed { get; set; }
-
-        /// <summary>抛物线顶点拱起高度。</summary>
-        public float Height { get; set; }
-    }
-
-    /// <summary>抛物线轨迹构建器。</summary>
-    public sealed class ParabolaMoverBuilder : IBulletMoverBuilder<ParabolaMoverArgs>
+    /// <summary>抛物线轨迹工厂构建器（仅在工厂边界读取 ParabolaBulletConfig，翻译为纯运行时组件）。</summary>
+    public sealed class ParabolaMoverBuilder : IBulletMoverBuilder<ParabolaBulletConfig>
     {
         /// <inheritdoc/>
-        public ParabolaMoverArgs ParseArgs(BehaviorArgsMap args, string sourceContext)
+        public IBulletMover Build(ParabolaBulletConfig config, string sourceContext)
         {
-            float speed = args.GetRequiredFloat("speed");
-            if (speed <= 0f)
+            if (config.Speed <= 0f)
             {
                 throw new FormatException($"[BulletMover] {sourceContext} 的 speed 必须大于 0。");
             }
 
-            float height = args.GetRequiredFloat("height");
-            if (height < 0f)
+            if (config.Height < 0f)
             {
                 throw new FormatException($"[BulletMover] {sourceContext} 的 height 不能为负数。");
             }
 
-            return new ParabolaMoverArgs { Speed = speed, Height = height };
-        }
-
-        /// <inheritdoc/>
-        public IBulletMover Build(ParabolaMoverArgs args)
-        {
-            return new ParabolaBulletMover(args.Speed, args.Height);
+            return new ParabolaBulletMover(config.Speed, config.Height);
         }
     }
 }

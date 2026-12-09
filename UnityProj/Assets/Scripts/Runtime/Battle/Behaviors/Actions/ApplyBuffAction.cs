@@ -134,64 +134,45 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>apply_buff 动作构建器：支持 target=AllAllies+summon 组合过滤语法及强类型校验。</summary>
-    public sealed class ApplyBuffActionBuilder : IActionBuilder<ApplyBuffActionArgs>
+    /// <summary>ApplyBuff 动作工厂构建器（仅在工厂边界读取 ApplyBuffStepConfig，零字符串拼接解析）。</summary>
+    public sealed class ApplyBuffActionBuilder : IActionBuilder<ApplyBuffStepConfig>
     {
         /// <inheritdoc/>
-        public ApplyBuffActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(ApplyBuffStepConfig config, ActionBuildContext context)
         {
-            int buffID = context.Args.GetRequiredInt("buffId");
-            if (context.Repository != null && !context.Repository.TryGetBuffDefinition(buffID, out _))
+            if (context.Repository != null && !context.Repository.TryGetBuffDefinition(config.BuffId, out _))
             {
                 throw new FormatException(
-                    $"[ApplyBuffAction] {context.SourceContext} 引用的 buffId={buffID} 在 buffs 表中不存在。");
+                    $"[ApplyBuffAction] {context.SourceContext} 引用的 buff_id={config.BuffId} 在 buffs 表中不存在。");
             }
 
-            string rawTarget = context.Args.GetOptionalString("target", "Self");
-            string scopePart = rawTarget;
-            string inlineTagPart = string.Empty;
-
-            // 支持 "AllAllies+summon" 组合语法，'+' 后附加的标签并入 requiredTags / excludedTags。
-            int plusIndex = rawTarget.IndexOf('+');
-            if (plusIndex >= 0)
+            if (!Enum.IsDefined(typeof(EBuffTargetScope), config.TargetScope))
             {
-                scopePart = rawTarget.Substring(0, plusIndex).Trim();
-                inlineTagPart = rawTarget.Substring(plusIndex + 1).Trim();
+                throw new FormatException($"[ApplyBuffAction] {context.SourceContext} 的 target_scope 非法。");
             }
 
-            EBuffTargetScope scope = context.Args.ParseEnum<EBuffTargetScope>(scopePart, "target");
-            int stackCount = context.Args.GetOptionalInt("stackCount", 1);
-            if (stackCount <= 0)
+            if (config.StackCount <= 0)
             {
-                throw new FormatException($"[ApplyBuffAction] {context.SourceContext} 的 stackCount 必须大于 0。");
+                throw new FormatException($"[ApplyBuffAction] {context.SourceContext} 的 stack_count 必须大于 0。");
             }
 
-            float radius = context.Args.GetOptionalFloat("radius", 0f);
-            string explicitTagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
+            EUnitTag requiredTags;
+            EUnitTag excludedTags;
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            EUnitTag inlineReq;
-            EUnitTag inlineExcl;
-            UnitTagRegistry.ParseTagFilter(inlineTagPart, context.SourceContext, out inlineReq, out inlineExcl);
-
-            EUnitTag explicitReq;
-            EUnitTag explicitExcl;
-            UnitTagRegistry.ParseTagFilter(explicitTagFilter, context.SourceContext, out explicitReq, out explicitExcl);
-
-            return new ApplyBuffActionArgs
+            return new ApplyBuffAction(new ApplyBuffActionArgs
             {
-                BuffID = buffID,
-                TargetScope = scope,
-                StackCount = stackCount,
-                Radius = radius,
-                RequiredTags = inlineReq | explicitReq,
-                ExcludedTags = inlineExcl | explicitExcl,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(ApplyBuffActionArgs args)
-        {
-            return new ApplyBuffAction(args);
+                BuffID = config.BuffId,
+                TargetScope = config.TargetScope,
+                StackCount = config.StackCount,
+                Radius = config.Radius,
+                RequiredTags = requiredTags,
+                ExcludedTags = excludedTags,
+            });
         }
     }
 }

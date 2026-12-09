@@ -34,6 +34,8 @@ public partial class BehaviorConditionConfigTable
     public System.Collections.Generic.IReadOnlyDictionary<int, BehaviorConditionConfig> DataMap => _dataMap;
     public System.Collections.Generic.IReadOnlyList<BehaviorConditionConfig> DataList => _dataList;
 
+    public T GetOrDefaultAs<T>(int key) where T : BehaviorConditionConfig => _dataMap.TryGetValue(key, out var v) ? (T)v : default;
+    public T GetAs<T>(int key) where T : BehaviorConditionConfig => (T)_dataMap[key];
     public BehaviorConditionConfig GetOrDefault(int key) => _dataMap.TryGetValue(key, out var v) ? v : default;
     public BehaviorConditionConfig Get(int key) => _dataMap[key];
     public BehaviorConditionConfig this[int key] => _dataMap[key];

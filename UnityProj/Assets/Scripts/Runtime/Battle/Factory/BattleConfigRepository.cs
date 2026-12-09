@@ -14,13 +14,9 @@ namespace Game.Battle
         private readonly Dictionary<int, BehaviorConfig> m_behaviors =
             new Dictionary<int, BehaviorConfig>(); // 行为主表。
         private readonly Dictionary<int, BehaviorConditionConfig> m_conditions =
-            new Dictionary<int, BehaviorConditionConfig>(); // 子条件表按 ID 索引。
-        private readonly Dictionary<int, List<BehaviorConditionConfig>> m_conditionsByBehavior =
-            new Dictionary<int, List<BehaviorConditionConfig>>(); // 子条件表按主行为 ID 保序分组。
+            new Dictionary<int, BehaviorConditionConfig>(); // 多态触发器表按 ID 索引。
         private readonly Dictionary<int, BehaviorStepConfig> m_steps =
-            new Dictionary<int, BehaviorStepConfig>(); // 子步骤表按 ID 索引。
-        private readonly Dictionary<int, List<BehaviorStepConfig>> m_stepsByBehavior =
-            new Dictionary<int, List<BehaviorStepConfig>>(); // 子步骤表按主行为 ID 保序分组。
+            new Dictionary<int, BehaviorStepConfig>(); // 多态动作表按 ID 索引。
         private readonly Dictionary<int, Dictionary<string, string>> m_animMapCache =
             new Dictionary<int, Dictionary<string, string>>(); // artId 到语义动画映射字典的缓存。
         private readonly List<BuffConfig> m_rawBuffRows =
@@ -151,14 +147,6 @@ namespace Game.Battle
                 {
                     BehaviorConditionConfig cond = conditions[index];
                     m_conditions[cond.Id] = cond;
-                    List<BehaviorConditionConfig> list;
-                    if (!m_conditionsByBehavior.TryGetValue(cond.BehaviorId, out list))
-                    {
-                        list = new List<BehaviorConditionConfig>();
-                        m_conditionsByBehavior.Add(cond.BehaviorId, list);
-                    }
-
-                    list.Add(cond);
                 }
             }
 
@@ -168,14 +156,6 @@ namespace Game.Battle
                 {
                     BehaviorStepConfig step = steps[index];
                     m_steps[step.Id] = step;
-                    List<BehaviorStepConfig> list;
-                    if (!m_stepsByBehavior.TryGetValue(step.BehaviorId, out list))
-                    {
-                        list = new List<BehaviorStepConfig>();
-                        m_stepsByBehavior.Add(step.BehaviorId, list);
-                    }
-
-                    list.Add(step);
                 }
             }
 
@@ -303,76 +283,22 @@ namespace Game.Battle
             return m_behaviors.TryGetValue(behaviorID, out config);
         }
 
-        /// <summary>获取归属指定主行为 ID 的全部触发器子表记录（严格保持表内顺序）。</summary>
-        /// <param name="behaviorID">主行为 ID。</param>
-        /// <returns>有序子条件列表。</returns>
-        public List<BehaviorConditionConfig> GetConditionConfigsByBehavior(int behaviorID)
+        /// <summary>尝试按 ID 获取多态触发器配置。</summary>
+        /// <param name="conditionID">触发器 ID。</param>
+        /// <param name="config">输出触发器配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetCondition(int conditionID, out BehaviorConditionConfig config)
         {
-            List<BehaviorConditionConfig> list;
-            if (m_conditionsByBehavior.TryGetValue(behaviorID, out list))
-            {
-                return list;
-            }
-
-            return new List<BehaviorConditionConfig>();
+            return m_conditions.TryGetValue(conditionID, out config);
         }
 
-        /// <summary>按指定 ID 列表保序查询触发器子表记录；任意 ID 缺失时抛出异常。</summary>
-        /// <param name="ids">子条件 ID 列表。</param>
-        /// <param name="sourceContext">报错定位来源。</param>
-        /// <returns>按输入顺序排列的子条件列表。</returns>
-        public List<BehaviorConditionConfig> GetConditionConfigsByIds(List<int> ids, string sourceContext)
+        /// <summary>尝试按 ID 获取多态动作配置。</summary>
+        /// <param name="stepID">动作 ID。</param>
+        /// <param name="config">输出动作配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetStep(int stepID, out BehaviorStepConfig config)
         {
-            List<BehaviorConditionConfig> result = new List<BehaviorConditionConfig>(ids.Count);
-            for (int index = 0; index < ids.Count; index++)
-            {
-                BehaviorConditionConfig row;
-                if (!m_conditions.TryGetValue(ids[index], out row))
-                {
-                    throw new KeyNotFoundException(
-                        $"[BattleConfig] {sourceContext} 引用了不存在的 behavior_conditions ID={ids[index]}。");
-                }
-
-                result.Add(row);
-            }
-
-            return result;
-        }
-
-        /// <summary>获取归属指定主行为 ID 的全部动作子表记录（严格保持表内顺序）。</summary>
-        /// <param name="behaviorID">主行为 ID。</param>
-        /// <returns>有序子步骤列表。</returns>
-        public List<BehaviorStepConfig> GetStepConfigsByBehavior(int behaviorID)
-        {
-            List<BehaviorStepConfig> list;
-            if (m_stepsByBehavior.TryGetValue(behaviorID, out list))
-            {
-                return list;
-            }
-
-            return new List<BehaviorStepConfig>();
-        }
-
-        /// <summary>按指定 ID 列表保序查询动作子表记录；任意 ID 缺失时抛出异常。</summary>
-        /// <param name="ids">子步骤 ID 列表。</param>
-        /// <param name="sourceContext">报错定位来源。</param>
-        /// <returns>按输入顺序排列的子步骤列表。</returns>
-        public List<BehaviorStepConfig> GetStepConfigsByIds(List<int> ids, string sourceContext)
-        {
-            List<BehaviorStepConfig> result = new List<BehaviorStepConfig>(ids.Count);
-            for (int index = 0; index < ids.Count; index++)
-            {
-                BehaviorStepConfig row;
-                if (!m_steps.TryGetValue(ids[index], out row))
-                {
-                    throw new KeyNotFoundException(
-                        $"[BattleConfig] {sourceContext} 引用了不存在的 behavior_steps ID={ids[index]}。");
-                }
-
-                result.Add(row);
-            }
-
-            return result;
+            return m_steps.TryGetValue(stepID, out config);
         }
 
         /// <summary>
@@ -407,9 +333,7 @@ namespace Game.Battle
             m_arts.Clear();
             m_behaviors.Clear();
             m_conditions.Clear();
-            m_conditionsByBehavior.Clear();
             m_steps.Clear();
-            m_stepsByBehavior.Clear();
             m_animMapCache.Clear();
             m_rawBuffRows.Clear();
             m_buffDefinitions.Clear();

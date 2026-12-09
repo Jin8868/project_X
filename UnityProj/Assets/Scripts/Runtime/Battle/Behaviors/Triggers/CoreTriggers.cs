@@ -10,7 +10,7 @@ namespace Game.Battle
     {
     }
 
-    /// <summary>恒成立轮询触发器（always）。</summary>
+    /// <summary>恒成立轮询触发器（Always，纯运行时对象，不持有配置表引用）。</summary>
     public sealed class AlwaysTrigger : ITrigger
     {
         /// <inheritdoc/>
@@ -25,23 +25,17 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>always 触发器构建器。</summary>
-    public sealed class AlwaysTriggerBuilder : ITriggerBuilder<EmptyBehaviorArgs>
+    /// <summary>Always 触发器工厂构建器。</summary>
+    public sealed class AlwaysTriggerBuilder : ITriggerBuilder<AlwaysConditionConfig>
     {
         /// <inheritdoc/>
-        public EmptyBehaviorArgs ParseArgs(TriggerBuildContext context)
-        {
-            return default;
-        }
-
-        /// <inheritdoc/>
-        public ITrigger Build(EmptyBehaviorArgs args)
+        public ITrigger Build(AlwaysConditionConfig config, TriggerBuildContext context)
         {
             return new AlwaysTrigger();
         }
     }
 
-    /// <summary>in_range 触发器强类型参数。</summary>
+    /// <summary>InRange 触发器纯运行时参数（不依赖 Luban 配置类，便于动态技能与单元测试构造）。</summary>
     public sealed class InRangeTriggerArgs
     {
         /// <summary>检测距离上限（单位）。</summary>
@@ -57,7 +51,7 @@ namespace Game.Battle
         public EUnitTag ExcludedTags { get; set; }
     }
 
-    /// <summary>距离触发器（in_range）：射程内存在符合标签过滤条件的存活敌方单位时成立。</summary>
+    /// <summary>距离触发器（InRange）：射程内存在符合标签过滤条件的存活敌方单位时成立。</summary>
     public sealed class InRangeTrigger : ITrigger
     {
         private readonly float m_range; // 检测射程半径。
@@ -66,7 +60,7 @@ namespace Game.Battle
         private readonly EUnitTag m_excludedTags; // 要求排除的标签。
 
         /// <summary>构造距离触发器。</summary>
-        /// <param name="args">强类型参数对象。</param>
+        /// <param name="args">纯运行时参数对象。</param>
         public InRangeTrigger(InRangeTriggerArgs args)
         {
             m_range = Mathf.Max(0.01f, args.Range);
@@ -100,50 +94,54 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>in_range 触发器构建器。</summary>
-    public sealed class InRangeTriggerBuilder : ITriggerBuilder<InRangeTriggerArgs>
+    /// <summary>InRange 触发器工厂构建器（仅在工厂边界读取 InRangeConditionConfig）。</summary>
+    public sealed class InRangeTriggerBuilder : ITriggerBuilder<InRangeConditionConfig>
     {
         /// <inheritdoc/>
-        public InRangeTriggerArgs ParseArgs(TriggerBuildContext context)
+        public ITrigger Build(InRangeConditionConfig config, TriggerBuildContext context)
         {
-            float range = context.Args.GetRequiredFloat("range");
-            string strategyRaw = context.Args.GetOptionalString("strategy", "nearest");
-            ETargetStrategy strategy = context.Args.ParseEnum<ETargetStrategy>(strategyRaw, "strategy");
-            string tagFilterRaw = context.Args.GetOptionalString("tagFilter", string.Empty);
+            if (config.Range <= 0f)
+            {
+                throw new FormatException($"[InRangeTrigger] {context.SourceContext} 的 range 必须大于 0。");
+            }
+
+            if (!Enum.IsDefined(typeof(ETargetStrategy), config.Strategy))
+            {
+                throw new FormatException($"[InRangeTrigger] {context.SourceContext} 的 strategy 非法。");
+            }
+
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilterRaw, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            return new InRangeTriggerArgs
+            return new InRangeTrigger(new InRangeTriggerArgs
             {
-                Range = range,
-                Strategy = strategy,
+                Range = config.Range,
+                Strategy = config.Strategy,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-            };
-        }
-
-        /// <inheritdoc/>
-        public ITrigger Build(InRangeTriggerArgs args)
-        {
-            return new InRangeTrigger(args);
+            });
         }
     }
 
-    /// <summary>interval 触发器强类型参数。</summary>
+    /// <summary>Interval 触发器纯运行时参数。</summary>
     public sealed class IntervalTriggerArgs
     {
         /// <summary>触发周期（秒）。</summary>
         public float Period { get; set; }
     }
 
-    /// <summary>周期触发器（interval）：遵循瞬时闩锁语义，到期置位后保持到最外层执行壳消费。</summary>
+    /// <summary>周期触发器（Interval）：遵循瞬时闩锁语义，到期置位后保持到最外层执行壳消费。</summary>
     public sealed class IntervalTrigger : ITrigger
     {
         private readonly float m_period; // 触发间隔周期（秒）。
 
         /// <summary>构造周期触发器。</summary>
-        /// <param name="args">强类型参数。</param>
+        /// <param name="args">纯运行时参数。</param>
         public IntervalTrigger(IntervalTriggerArgs args)
         {
             m_period = Mathf.Max(0.01f, args.Period);
@@ -178,29 +176,22 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>interval 触发器构建器。</summary>
-    public sealed class IntervalTriggerBuilder : ITriggerBuilder<IntervalTriggerArgs>
+    /// <summary>Interval 触发器工厂构建器。</summary>
+    public sealed class IntervalTriggerBuilder : ITriggerBuilder<IntervalConditionConfig>
     {
         /// <inheritdoc/>
-        public IntervalTriggerArgs ParseArgs(TriggerBuildContext context)
+        public ITrigger Build(IntervalConditionConfig config, TriggerBuildContext context)
         {
-            float period = context.Args.GetRequiredFloat("period");
-            if (period <= 0f)
+            if (config.Period <= 0f)
             {
                 throw new FormatException($"[IntervalTrigger] {context.SourceContext} 的 period 必须大于 0。");
             }
 
-            return new IntervalTriggerArgs { Period = period };
-        }
-
-        /// <inheritdoc/>
-        public ITrigger Build(IntervalTriggerArgs args)
-        {
-            return new IntervalTrigger(args);
+            return new IntervalTrigger(new IntervalTriggerArgs { Period = config.Period });
         }
     }
 
-    /// <summary>hp_below 触发器强类型参数。</summary>
+    /// <summary>HpBelow 触发器纯运行时参数。</summary>
     public sealed class HpBelowTriggerArgs
     {
         /// <summary>触发血量阈值比例（0~1）。</summary>
@@ -210,14 +201,14 @@ namespace Game.Battle
         public bool Once { get; set; }
     }
 
-    /// <summary>低血量触发器（hp_below）：血量比例小于等于阈值时成立，默认一次性触发。</summary>
+    /// <summary>低血量触发器（HpBelow）：血量比例小于等于阈值时成立。</summary>
     public sealed class HpBelowTrigger : ITrigger
     {
         private readonly float m_ratio; // 血量阈值比例。
         private readonly bool m_once; // 是否为一次性触发。
 
         /// <summary>构造低血量触发器。</summary>
-        /// <param name="args">强类型参数。</param>
+        /// <param name="args">纯运行时参数。</param>
         public HpBelowTrigger(HpBelowTriggerArgs args)
         {
             m_ratio = Mathf.Clamp01(args.Ratio);
@@ -245,38 +236,39 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>hp_below 触发器构建器。</summary>
-    public sealed class HpBelowTriggerBuilder : ITriggerBuilder<HpBelowTriggerArgs>
+    /// <summary>HpBelow 触发器工厂构建器。</summary>
+    public sealed class HpBelowTriggerBuilder : ITriggerBuilder<HpBelowConditionConfig>
     {
         /// <inheritdoc/>
-        public HpBelowTriggerArgs ParseArgs(TriggerBuildContext context)
+        public ITrigger Build(HpBelowConditionConfig config, TriggerBuildContext context)
         {
-            float ratio = context.Args.GetRequiredFloat("ratio");
-            bool once = context.Args.GetOptionalBool("once", true);
-            return new HpBelowTriggerArgs { Ratio = ratio, Once = once };
-        }
+            if (config.Ratio < 0f || config.Ratio > 1f)
+            {
+                throw new FormatException($"[HpBelowTrigger] {context.SourceContext} 的 ratio 必须在 [0, 1] 范围内。");
+            }
 
-        /// <inheritdoc/>
-        public ITrigger Build(HpBelowTriggerArgs args)
-        {
-            return new HpBelowTrigger(args);
+            return new HpBelowTrigger(new HpBelowTriggerArgs
+            {
+                Ratio = config.Ratio,
+                Once = config.Once,
+            });
         }
     }
 
-    /// <summary>on_event 触发器强类型参数。</summary>
+    /// <summary>OnEvent 触发器纯运行时参数。</summary>
     public sealed class OnEventTriggerArgs
     {
         /// <summary>监听的战斗事件枚举。</summary>
         public EGameEvent GameEvent { get; set; }
     }
 
-    /// <summary>事件触发器（on_event）：事件到达时置位闩锁，Check 只读不消费，最外层消费后清零。</summary>
+    /// <summary>事件触发器（OnEvent）：事件到达时置位闩锁，Check 只读不消费，最外层消费后清零。</summary>
     public sealed class OnEventTrigger : IEventTrigger
     {
         private readonly EGameEvent m_gameEvent; // 订阅的战斗事件类型。
 
         /// <summary>构造事件触发器。</summary>
-        /// <param name="args">强类型参数。</param>
+        /// <param name="args">纯运行时参数。</param>
         public OnEventTrigger(OnEventTriggerArgs args)
         {
             m_gameEvent = args.GameEvent;
@@ -313,21 +305,18 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>on_event 触发器构建器。</summary>
-    public sealed class OnEventTriggerBuilder : ITriggerBuilder<OnEventTriggerArgs>
+    /// <summary>OnEvent 触发器工厂构建器。</summary>
+    public sealed class OnEventTriggerBuilder : ITriggerBuilder<OnEventConditionConfig>
     {
         /// <inheritdoc/>
-        public OnEventTriggerArgs ParseArgs(TriggerBuildContext context)
+        public ITrigger Build(OnEventConditionConfig config, TriggerBuildContext context)
         {
-            string eventRaw = context.Args.GetRequiredString("event");
-            EGameEvent gameEvent = context.Args.ParseEnum<EGameEvent>(eventRaw, "event");
-            return new OnEventTriggerArgs { GameEvent = gameEvent };
-        }
+            if (!Enum.IsDefined(typeof(EGameEvent), config.GameEvent))
+            {
+                throw new FormatException($"[OnEventTrigger] {context.SourceContext} 的 game_event 非法。");
+            }
 
-        /// <inheritdoc/>
-        public ITrigger Build(OnEventTriggerArgs args)
-        {
-            return new OnEventTrigger(args);
+            return new OnEventTrigger(new OnEventTriggerArgs { GameEvent = config.GameEvent });
         }
     }
 }

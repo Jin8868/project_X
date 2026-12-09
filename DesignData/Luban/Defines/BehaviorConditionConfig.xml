@@ -1,9 +1,32 @@
 <module name="">
   <bean name="BehaviorConditionConfig">
     <var name="id" type="int"/>
-    <var name="behavior_id" type="int#ref=BehaviorConfigTable"/>
-    <var name="trigger" type="ETriggerType"/>
-    <var name="trigger_args" type="string"/>
+    <bean name="AlwaysConditionConfig" alias="Always">
+    </bean>
+    <bean name="InRangeConditionConfig" alias="InRange">
+      <var name="range" type="float"/>
+      <var name="strategy" type="ETargetStrategy"/>
+      <var name="tag_filter" type="string"/>
+    </bean>
+    <bean name="IntervalConditionConfig" alias="Interval">
+      <var name="period" type="float"/>
+    </bean>
+    <bean name="HpBelowConditionConfig" alias="HpBelow">
+      <var name="ratio" type="float"/>
+      <var name="once" type="bool"/>
+    </bean>
+    <bean name="OnEventConditionConfig" alias="OnEvent">
+      <var name="game_event" type="EGameEvent"/>
+    </bean>
+    <bean name="AllOfConditionConfig" alias="AllOf">
+      <var name="cond_ids" type="(list#sep=,),int#ref=BehaviorConditionConfigTable"/>
+    </bean>
+    <bean name="AnyOfConditionConfig" alias="AnyOf">
+      <var name="cond_ids" type="(list#sep=,),int#ref=BehaviorConditionConfigTable"/>
+    </bean>
+    <bean name="NotConditionConfig" alias="Not">
+      <var name="cond_id" type="int#ref=BehaviorConditionConfigTable"/>
+    </bean>
   </bean>
   <table name="BehaviorConditionConfigTable" value="BehaviorConditionConfig" input="BehaviorConditionConfig.xlsx" index="id" group="c"/>
 </module>

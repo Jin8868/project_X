@@ -12,15 +12,13 @@ using Luban;
 
 namespace Game.Config
 {
-public sealed partial class BulletConfig : Luban.BeanBase
+public abstract partial class BulletConfig : Luban.BeanBase
 {
     public BulletConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Mover = (EBulletMoverType)_buf.ReadInt();
-        MoverArgs = _buf.ReadString();
         HitType = (EBulletHitType)_buf.ReadInt();
-        HitArgs = _buf.ReadString();
+        MaxHit = _buf.ReadInt();
         {int n0 = _buf.ReadSize(); Effects = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); Effects.Add(_e0);}}
         ArtId = _buf.ReadInt();
         ArtId_Ref = null;
@@ -29,24 +27,26 @@ public sealed partial class BulletConfig : Luban.BeanBase
 
     public static BulletConfig DeserializeBulletConfig(ByteBuf _buf)
     {
-        return new BulletConfig(_buf);
+        switch (_buf.ReadInt())
+        {
+            case LineBulletConfig.__ID__: return new LineBulletConfig(_buf);
+            case HomingBulletConfig.__ID__: return new HomingBulletConfig(_buf);
+            case ParabolaBulletConfig.__ID__: return new ParabolaBulletConfig(_buf);
+            default: throw new SerializationException();
+        }
     }
 
     public readonly int Id;
-    public readonly EBulletMoverType Mover;
-    public readonly string MoverArgs;
     public readonly EBulletHitType HitType;
-    public readonly string HitArgs;
+    public readonly int MaxHit;
     public readonly System.Collections.Generic.List<int> Effects;
     public System.Collections.Generic.List<BulletEffectConfig> Effects_Ref;
     public readonly int ArtId;
     public ArtConfig ArtId_Ref;
     public readonly float Radius;
    
-    public const int __ID__ = 284876548;
-    public override int GetTypeId() => __ID__;
 
-    public  void ResolveRef(Tables tables)
+    public virtual void ResolveRef(Tables tables)
     {
         Effects_Ref = new System.Collections.Generic.List<BulletEffectConfig>();
         foreach (var _v in Effects) { Effects_Ref.Add(tables.BulletEffectConfigTable.GetOrDefault(_v)); }
@@ -58,10 +58,8 @@ public sealed partial class BulletConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
-        + "mover:" + Mover + ","
-        + "moverArgs:" + MoverArgs + ","
         + "hitType:" + HitType + ","
-        + "hitArgs:" + HitArgs + ","
+        + "maxHit:" + MaxHit + ","
         + "effects:" + Luban.StringUtil.CollectionToString(Effects) + ","
         + "artId:" + ArtId + ","
         + "radius:" + Radius + ","

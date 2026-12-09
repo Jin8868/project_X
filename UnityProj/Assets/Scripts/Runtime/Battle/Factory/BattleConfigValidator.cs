@@ -63,27 +63,9 @@ namespace Game.Battle
             {
                 BehaviorConditionConfig row = pair.Value;
                 string source = $"behavior_conditions#{row.Id}";
-
-                if (!repository.TryGetBehavior(row.BehaviorId, out _))
-                {
-                    errors.Add($"{source}: behavior_id={row.BehaviorId} 在 behaviors 表中不存在。");
-                }
-
-                if (!Enum.IsDefined(typeof(ETriggerType), row.Trigger))
-                {
-                    errors.Add($"{source}: trigger={row.Trigger} 不是合法 ETriggerType 枚举。");
-                    continue;
-                }
-
-                if (triggerFactory.IsCombinator(row.Trigger))
-                {
-                    errors.Add($"{source}: 子表禁止嵌套触发器组合器 '{row.Trigger}'（嵌套深度上限为 1）。");
-                    continue;
-                }
-
                 try
                 {
-                    triggerFactory.Create(row.Trigger, row.TriggerArgs, row.BehaviorId, source, 1, repository);
+                    triggerFactory.Create(row, 0, repository);
                 }
                 catch (Exception exception)
                 {
@@ -102,23 +84,6 @@ namespace Game.Battle
                 BehaviorStepConfig row = pair.Value;
                 string source = $"behavior_steps#{row.Id}";
 
-                if (!repository.TryGetBehavior(row.BehaviorId, out _))
-                {
-                    errors.Add($"{source}: behavior_id={row.BehaviorId} 在 behaviors 表中不存在。");
-                }
-
-                if (!Enum.IsDefined(typeof(EActionType), row.Action))
-                {
-                    errors.Add($"{source}: action={row.Action} 不是合法 EActionType 枚举。");
-                    continue;
-                }
-
-                if (actionFactory.IsCombinator(row.Action))
-                {
-                    errors.Add($"{source}: 子表禁止嵌套动作组合器 '{row.Action}'（嵌套深度上限为 1）。");
-                    continue;
-                }
-
                 if (row.Delay < 0f)
                 {
                     errors.Add($"{source}: delay={row.Delay} 不能为负数。");
@@ -126,7 +91,7 @@ namespace Game.Battle
 
                 try
                 {
-                    actionFactory.Create(row.Action, row.ActionArgs, row.BehaviorId, source, 1, repository);
+                    actionFactory.Create(row, 0, repository);
                 }
                 catch (Exception exception)
                 {
@@ -146,15 +111,15 @@ namespace Game.Battle
                 BehaviorConfig row = pair.Value;
                 string source = $"behaviors#{row.Id}";
 
-                if (!Enum.IsDefined(typeof(ETriggerType), row.Trigger))
+                if (!repository.TryGetCondition(row.TriggerId, out _))
                 {
-                    errors.Add($"{source}: trigger={row.Trigger} 不是合法 ETriggerType 枚举。");
+                    errors.Add($"{source}: trigger_id={row.TriggerId} 在 behavior_conditions 表中不存在。");
                 }
                 else
                 {
                     try
                     {
-                        triggerFactory.Create(row.Trigger, row.TriggerArgs, row.Id, source, 0, repository);
+                        triggerFactory.CreateByID(row.TriggerId, repository, 0, source);
                     }
                     catch (Exception exception)
                     {
@@ -162,15 +127,15 @@ namespace Game.Battle
                     }
                 }
 
-                if (!Enum.IsDefined(typeof(EActionType), row.Action))
+                if (!repository.TryGetStep(row.ActionId, out _))
                 {
-                    errors.Add($"{source}: action={row.Action} 不是合法 EActionType 枚举。");
+                    errors.Add($"{source}: action_id={row.ActionId} 在 behavior_steps 表中不存在。");
                 }
                 else
                 {
                     try
                     {
-                        actionFactory.Create(row.Action, row.ActionArgs, row.Id, source, 0, repository);
+                        actionFactory.CreateByID(row.ActionId, repository, 0, source);
                     }
                     catch (Exception exception)
                     {
@@ -371,14 +336,14 @@ namespace Game.Battle
                 BulletConfig bullet = pair.Value;
                 string source = $"bullets#{bullet.Id}";
 
-                if (!Enum.IsDefined(typeof(EBulletMoverType), bullet.Mover))
-                {
-                    errors.Add($"{source}: mover={bullet.Mover} 不是合法 EBulletMoverType 枚举。");
-                }
-
                 if (!Enum.IsDefined(typeof(EBulletHitType), bullet.HitType))
                 {
                     errors.Add($"{source}: hit_type={bullet.HitType} 不是合法 EBulletHitType 枚举。");
+                }
+
+                if (bullet.MaxHit <= 0)
+                {
+                    errors.Add($"{source}: max_hit={bullet.MaxHit} 必须大于 0。");
                 }
 
                 if (bullet.Radius <= 0f)

@@ -57,32 +57,32 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>aoe 动作构建器。</summary>
-    public sealed class AoeActionBuilder : IActionBuilder<AoeActionArgs>
+    /// <summary>Aoe 动作工厂构建器（仅在工厂边界读取 AoeStepConfig）。</summary>
+    public sealed class AoeActionBuilder : IActionBuilder<AoeStepConfig>
     {
         /// <inheritdoc/>
-        public AoeActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(AoeStepConfig config, ActionBuildContext context)
         {
-            float radius = context.Args.GetRequiredFloat("radius");
-            float atkRatio = context.Args.GetOptionalFloat("atkRatio", 1f);
-            string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
+            if (config.Radius <= 0f)
+            {
+                throw new FormatException($"[AoeAction] {context.SourceContext} 的 radius 必须大于 0。");
+            }
+
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilter, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            return new AoeActionArgs
+            return new AoeAction(new AoeActionArgs
             {
-                Radius = radius,
-                AtkRatio = atkRatio,
+                Radius = config.Radius,
+                AtkRatio = config.AtkRatio,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(AoeActionArgs args)
-        {
-            return new AoeAction(args);
+            });
         }
     }
 
@@ -112,20 +112,18 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>notify_display 动作构建器。</summary>
-    public sealed class NotifyDisplayActionBuilder : IActionBuilder<NotifyDisplayActionArgs>
+    /// <summary>NotifyDisplay 动作工厂构建器（仅在工厂边界读取 NotifyDisplayStepConfig）。</summary>
+    public sealed class NotifyDisplayActionBuilder : IActionBuilder<NotifyDisplayStepConfig>
     {
         /// <inheritdoc/>
-        public NotifyDisplayActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(NotifyDisplayStepConfig config, ActionBuildContext context)
         {
-            string eventName = context.Args.GetRequiredString("name");
-            return new NotifyDisplayActionArgs { EventName = eventName };
-        }
+            if (string.IsNullOrWhiteSpace(config.EventName))
+            {
+                throw new FormatException($"[NotifyDisplayAction] {context.SourceContext} 的 event_name 不能为空。");
+            }
 
-        /// <inheritdoc/>
-        public IAction Build(NotifyDisplayActionArgs args)
-        {
-            return new NotifyDisplayAction(args);
+            return new NotifyDisplayAction(new NotifyDisplayActionArgs { EventName = config.EventName });
         }
     }
 
@@ -155,20 +153,18 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>cast_display 动作构建器。</summary>
-    public sealed class CastDisplayActionBuilder : IActionBuilder<CastDisplayActionArgs>
+    /// <summary>CastDisplay 动作工厂构建器（仅在工厂边界读取 CastDisplayStepConfig）。</summary>
+    public sealed class CastDisplayActionBuilder : IActionBuilder<CastDisplayStepConfig>
     {
         /// <inheritdoc/>
-        public CastDisplayActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(CastDisplayStepConfig config, ActionBuildContext context)
         {
-            string animKey = context.Args.GetRequiredString("animKey");
-            return new CastDisplayActionArgs { AnimKey = animKey };
-        }
+            if (string.IsNullOrWhiteSpace(config.AnimKey))
+            {
+                throw new FormatException($"[CastDisplayAction] {context.SourceContext} 的 anim_key 不能为空。");
+            }
 
-        /// <inheritdoc/>
-        public IAction Build(CastDisplayActionArgs args)
-        {
-            return new CastDisplayAction(args);
+            return new CastDisplayAction(new CastDisplayActionArgs { AnimKey = config.AnimKey });
         }
     }
 
@@ -233,35 +229,38 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>dash 动作构建器。</summary>
-    public sealed class DashActionBuilder : IActionBuilder<DashActionArgs>
+    /// <summary>Dash 动作工厂构建器（仅在工厂边界读取 DashStepConfig）。</summary>
+    public sealed class DashActionBuilder : IActionBuilder<DashStepConfig>
     {
         /// <inheritdoc/>
-        public DashActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(DashStepConfig config, ActionBuildContext context)
         {
-            float speed = context.Args.GetRequiredFloat("speed");
-            float duration = context.Args.GetRequiredFloat("duration");
-            string strategyRaw = context.Args.GetOptionalString("strategy", "nearest");
-            ETargetStrategy strategy = context.Args.ParseEnum<ETargetStrategy>(strategyRaw, "strategy");
-            string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
+            if (config.Speed <= 0f || config.Duration <= 0f)
+            {
+                throw new FormatException($"[DashAction] {context.SourceContext} 的 speed 与 duration 必须大于 0。");
+            }
+
+            if (!Enum.IsDefined(typeof(ETargetStrategy), config.Strategy))
+            {
+                throw new FormatException($"[DashAction] {context.SourceContext} 的 strategy 非法。");
+            }
+
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilter, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            return new DashActionArgs
+            return new DashAction(new DashActionArgs
             {
-                Speed = speed,
-                Duration = duration,
-                Strategy = strategy,
+                Speed = config.Speed,
+                Duration = config.Duration,
+                Strategy = config.Strategy,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(DashActionArgs args)
-        {
-            return new DashAction(args);
+            });
         }
     }
 
@@ -312,32 +311,23 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>spawn 动作构建器。</summary>
-    public sealed class SpawnActionBuilder : IActionBuilder<SpawnActionArgs>
+    /// <summary>Spawn 动作工厂构建器（仅在工厂边界读取 SpawnStepConfig）。</summary>
+    public sealed class SpawnActionBuilder : IActionBuilder<SpawnStepConfig>
     {
         /// <inheritdoc/>
-        public SpawnActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(SpawnStepConfig config, ActionBuildContext context)
         {
-            int monsterID = context.Args.GetRequiredInt("monsterId");
-            int count = context.Args.GetOptionalInt("count", 1);
-            if (count <= 0)
+            if (config.Count <= 0)
             {
                 throw new FormatException($"[SpawnAction] {context.SourceContext} 的 count 必须大于 0。");
             }
 
-            float spread = context.Args.GetOptionalFloat("spread", 0.8f);
-            return new SpawnActionArgs
+            return new SpawnAction(new SpawnActionArgs
             {
-                MonsterID = monsterID,
-                Count = count,
-                Spread = spread,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(SpawnActionArgs args)
-        {
-            return new SpawnAction(args);
+                MonsterID = config.MonsterId,
+                Count = config.Count,
+                Spread = config.Spread,
+            });
         }
     }
 }

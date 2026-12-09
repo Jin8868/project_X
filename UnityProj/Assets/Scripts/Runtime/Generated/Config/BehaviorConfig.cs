@@ -17,10 +17,10 @@ public sealed partial class BehaviorConfig : Luban.BeanBase
     public BehaviorConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Trigger = (ETriggerType)_buf.ReadInt();
-        TriggerArgs = _buf.ReadString();
-        Action = (EActionType)_buf.ReadInt();
-        ActionArgs = _buf.ReadString();
+        TriggerId = _buf.ReadInt();
+        TriggerId_Ref = null;
+        ActionId = _buf.ReadInt();
+        ActionId_Ref = null;
         Cooldown = _buf.ReadFloat();
         Limit = _buf.ReadInt();
         Chance = _buf.ReadFloat();
@@ -32,10 +32,10 @@ public sealed partial class BehaviorConfig : Luban.BeanBase
     }
 
     public readonly int Id;
-    public readonly ETriggerType Trigger;
-    public readonly string TriggerArgs;
-    public readonly EActionType Action;
-    public readonly string ActionArgs;
+    public readonly int TriggerId;
+    public BehaviorConditionConfig TriggerId_Ref;
+    public readonly int ActionId;
+    public BehaviorStepConfig ActionId_Ref;
     public readonly float Cooldown;
     public readonly int Limit;
     public readonly float Chance;
@@ -45,16 +45,16 @@ public sealed partial class BehaviorConfig : Luban.BeanBase
 
     public  void ResolveRef(Tables tables)
     {
+        TriggerId_Ref = tables.BehaviorConditionConfigTable.GetOrDefault(TriggerId);
+        ActionId_Ref = tables.BehaviorStepConfigTable.GetOrDefault(ActionId);
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "trigger:" + Trigger + ","
-        + "triggerArgs:" + TriggerArgs + ","
-        + "action:" + Action + ","
-        + "actionArgs:" + ActionArgs + ","
+        + "triggerId:" + TriggerId + ","
+        + "actionId:" + ActionId + ","
         + "cooldown:" + Cooldown + ","
         + "limit:" + Limit + ","
         + "chance:" + Chance + ","

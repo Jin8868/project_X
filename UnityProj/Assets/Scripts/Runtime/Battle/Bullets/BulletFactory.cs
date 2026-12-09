@@ -5,43 +5,32 @@ using Game.Config;
 namespace Game.Battle
 {
     /// <summary>
-    /// 强类型子弹轨迹构建器接口。
+    /// 强类型多态子弹轨迹构建器接口（仅在工厂边界消费 Luban 多态子类，翻译为纯运行时 IBulletMover）。
     /// </summary>
-    /// <typeparam name="TArgs">轨迹强类型参数结构。</typeparam>
-    public interface IBulletMoverBuilder<TArgs>
+    /// <typeparam name="TConfig">Luban 多态子弹配置子类型。</typeparam>
+    public interface IBulletMoverBuilder<TConfig> where TConfig : BulletConfig
     {
-        /// <summary>解析配置参数字符串为强类型轨迹参数。</summary>
-        /// <param name="args">键值参数映射。</param>
+        /// <summary>由强类型多态配置构造运行时轨迹组件。</summary>
+        /// <param name="config">多态子弹配置。</param>
         /// <param name="sourceContext">报错定位来源。</param>
-        /// <returns>强类型参数对象。</returns>
-        TArgs ParseArgs(BehaviorArgsMap args, string sourceContext);
-
-        /// <summary>构造轨迹组件实例。</summary>
-        /// <param name="args">强类型参数对象。</param>
-        /// <returns>轨迹组件实例。</returns>
-        IBulletMover Build(TArgs args);
+        /// <returns>纯运行时轨迹组件实例。</returns>
+        IBulletMover Build(TConfig config, string sourceContext);
     }
 
     /// <summary>
-    /// 强类型子弹命中类型构建器接口。
+    /// 子弹命中类型构建器接口（仅在工厂边界消费 BulletConfig，翻译为纯运行时 IBulletHitType）。
     /// </summary>
-    /// <typeparam name="TArgs">命中类型强类型参数结构。</typeparam>
-    public interface IBulletHitTypeBuilder<TArgs>
+    public interface IBulletHitTypeBuilder
     {
-        /// <summary>解析配置参数字符串为强类型命中参数。</summary>
-        /// <param name="args">键值参数映射。</param>
+        /// <summary>由子弹配置构造运行时命中判定组件。</summary>
+        /// <param name="config">子弹配置。</param>
         /// <param name="sourceContext">报错定位来源。</param>
-        /// <returns>强类型参数对象。</returns>
-        TArgs ParseArgs(BehaviorArgsMap args, string sourceContext);
-
-        /// <summary>构造命中判定组件实例。</summary>
-        /// <param name="args">强类型参数对象。</param>
-        /// <returns>命中判定组件实例。</returns>
-        IBulletHitType Build(TArgs args);
+        /// <returns>纯运行时命中判定组件实例。</returns>
+        IBulletHitType Build(BulletConfig config, string sourceContext);
     }
 
     /// <summary>
-    /// 子弹效果构建上下文（携带配置仓库、报错来源与递归深度；强类型参数直接来自 Luban 多态配置类）。
+    /// 子弹效果构建上下文（携带配置仓库、报错来源与递归深度）。
     /// </summary>
     public readonly struct BulletEffectBuildContext
     {
@@ -70,142 +59,127 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 强类型多态子弹效果构建器接口（直接接收 Luban 生成的子类型配置，无需字符串参数解析）。
+    /// 强类型多态子弹效果构建器接口（仅在工厂边界消费 Luban 多态效果子类，翻译为纯运行时 IBulletEffect）。
     /// </summary>
     /// <typeparam name="TConfig">Luban 多态子弹效果子类型。</typeparam>
     public interface IBulletEffectBuilder<TConfig> where TConfig : BulletEffectConfig
     {
-        /// <summary>由强类型多态配置直接构造子弹效果组件实例。</summary>
+        /// <summary>由强类型多态配置构造运行时效果组件实例。</summary>
         /// <param name="config">强类型多态效果配置。</param>
         /// <param name="context">效果构建上下文。</param>
-        /// <returns>子弹效果组件实例。</returns>
+        /// <returns>纯运行时效果组件实例。</returns>
         IBulletEffect Build(TConfig config, BulletEffectBuildContext context);
     }
 
     /// <summary>
-    /// 子弹轨迹工厂：按 EBulletMoverType 枚举键注册并构造 IBulletMover（零闭包）。
+    /// 子弹轨迹工厂：按 Luban 多态 BulletConfig 子类型注册并构造纯运行时 IBulletMover（零闭包、零字符串解析）。
     /// </summary>
     public sealed class BulletMoverFactory
     {
         private interface IRegistration
         {
-            IBulletMover Create(BehaviorArgsMap args, string sourceContext);
+            IBulletMover Create(BulletConfig config, string sourceContext);
         }
 
-        private sealed class TypedRegistration<TArgs> : IRegistration
+        private sealed class TypedRegistration<TConfig> : IRegistration where TConfig : BulletConfig
         {
-            private readonly IBulletMoverBuilder<TArgs> m_builder; // 强类型轨迹构建器。
+            private readonly IBulletMoverBuilder<TConfig> m_builder; // 强类型多态轨迹构建器。
 
-            public TypedRegistration(IBulletMoverBuilder<TArgs> builder)
+            public TypedRegistration(IBulletMoverBuilder<TConfig> builder)
             {
                 m_builder = builder;
             }
 
-            public IBulletMover Create(BehaviorArgsMap args, string sourceContext)
+            public IBulletMover Create(BulletConfig config, string sourceContext)
             {
-                TArgs parsed = m_builder.ParseArgs(args, sourceContext);
-                return m_builder.Build(parsed);
+                return m_builder.Build((TConfig)config, sourceContext);
             }
         }
 
-        private readonly Dictionary<EBulletMoverType, IRegistration> m_registrations =
-            new Dictionary<EBulletMoverType, IRegistration>(); // 枚举到构建器注册映射。
+        private readonly Dictionary<Type, IRegistration> m_registrations =
+            new Dictionary<Type, IRegistration>(); // 多态子弹配置类型到轨迹构建器的映射。
 
-        /// <summary>注册一个强类型轨迹构建器。</summary>
-        /// <typeparam name="TArgs">强类型参数。</typeparam>
-        /// <param name="moverType">轨迹枚举键。</param>
+        /// <summary>按多态配置子类型注册一个轨迹构建器。</summary>
+        /// <typeparam name="TConfig">Luban 多态子弹配置子类型。</typeparam>
         /// <param name="builder">轨迹构建器。</param>
-        public void Register<TArgs>(EBulletMoverType moverType, IBulletMoverBuilder<TArgs> builder)
+        public void Register<TConfig>(IBulletMoverBuilder<TConfig> builder) where TConfig : BulletConfig
         {
             if (builder == null)
             {
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            m_registrations[moverType] = new TypedRegistration<TArgs>(builder);
+            m_registrations[typeof(TConfig)] = new TypedRegistration<TConfig>(builder);
         }
 
-        /// <summary>按枚举与参数串构造轨迹组件实例。</summary>
-        /// <param name="moverType">轨迹枚举。</param>
-        /// <param name="rawArgs">参数串。</param>
+        /// <summary>按多态子弹配置行直接构造纯运行时轨迹组件。</summary>
+        /// <param name="config">多态子弹配置行。</param>
         /// <param name="sourceContext">报错定位来源。</param>
         /// <returns>轨迹组件实例。</returns>
-        public IBulletMover Create(EBulletMoverType moverType, string rawArgs, string sourceContext)
+        public IBulletMover Create(BulletConfig config, string sourceContext)
         {
-            IRegistration registration;
-            if (!m_registrations.TryGetValue(moverType, out registration))
+            if (config == null)
             {
-                throw new KeyNotFoundException($"[BulletMoverFactory] {sourceContext} 未注册轨迹类型 '{moverType}'。");
+                throw new ArgumentNullException(nameof(config));
             }
 
-            BehaviorArgsMap argsMap = new BehaviorArgsMap(rawArgs, sourceContext);
-            return registration.Create(argsMap, sourceContext);
+            Type configType = config.GetType();
+            IRegistration registration;
+            if (!m_registrations.TryGetValue(configType, out registration))
+            {
+                throw new KeyNotFoundException(
+                    $"[BulletMoverFactory] {sourceContext} 未注册多态轨迹配置类型 '{configType.Name}'。");
+            }
+
+            return registration.Create(config, sourceContext);
         }
     }
 
     /// <summary>
-    /// 子弹命中类型工厂：按 EBulletHitType 枚举键注册并构造 IBulletHitType（零闭包）。
+    /// 子弹命中类型工厂：按 EBulletHitType 枚举键注册并构造纯运行时 IBulletHitType（零闭包、零字符串解析）。
     /// </summary>
     public sealed class BulletHitTypeFactory
     {
-        private interface IRegistration
-        {
-            IBulletHitType Create(BehaviorArgsMap args, string sourceContext);
-        }
+        private readonly Dictionary<EBulletHitType, IBulletHitTypeBuilder> m_builders =
+            new Dictionary<EBulletHitType, IBulletHitTypeBuilder>(); // 枚举到命中构建器的映射。
 
-        private sealed class TypedRegistration<TArgs> : IRegistration
-        {
-            private readonly IBulletHitTypeBuilder<TArgs> m_builder; // 强类型命中构建器。
-
-            public TypedRegistration(IBulletHitTypeBuilder<TArgs> builder)
-            {
-                m_builder = builder;
-            }
-
-            public IBulletHitType Create(BehaviorArgsMap args, string sourceContext)
-            {
-                TArgs parsed = m_builder.ParseArgs(args, sourceContext);
-                return m_builder.Build(parsed);
-            }
-        }
-
-        private readonly Dictionary<EBulletHitType, IRegistration> m_registrations =
-            new Dictionary<EBulletHitType, IRegistration>(); // 枚举到构建器注册映射。
-
-        /// <summary>注册一个强类型命中类型构建器。</summary>
-        /// <typeparam name="TArgs">强类型参数。</typeparam>
+        /// <summary>注册一个命中类型构建器。</summary>
         /// <param name="hitType">命中类型枚举键。</param>
         /// <param name="builder">命中构建器。</param>
-        public void Register<TArgs>(EBulletHitType hitType, IBulletHitTypeBuilder<TArgs> builder)
+        public void Register(EBulletHitType hitType, IBulletHitTypeBuilder builder)
         {
             if (builder == null)
             {
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            m_registrations[hitType] = new TypedRegistration<TArgs>(builder);
+            m_builders[hitType] = builder;
         }
 
-        /// <summary>按枚举与参数串构造命中判定组件实例。</summary>
-        /// <param name="hitType">命中类型枚举。</param>
-        /// <param name="rawArgs">参数串。</param>
+        /// <summary>按子弹配置行直接构造纯运行时命中判定组件。</summary>
+        /// <param name="config">子弹配置行。</param>
         /// <param name="sourceContext">报错定位来源。</param>
         /// <returns>命中判定组件实例。</returns>
-        public IBulletHitType Create(EBulletHitType hitType, string rawArgs, string sourceContext)
+        public IBulletHitType Create(BulletConfig config, string sourceContext)
         {
-            IRegistration registration;
-            if (!m_registrations.TryGetValue(hitType, out registration))
+            if (config == null)
             {
-                throw new KeyNotFoundException($"[BulletHitTypeFactory] {sourceContext} 未注册命中类型 '{hitType}'。");
+                throw new ArgumentNullException(nameof(config));
             }
 
-            BehaviorArgsMap argsMap = new BehaviorArgsMap(rawArgs, sourceContext);
-            return registration.Create(argsMap, sourceContext);
+            IBulletHitTypeBuilder builder;
+            if (!m_builders.TryGetValue(config.HitType, out builder))
+            {
+                throw new KeyNotFoundException(
+                    $"[BulletHitTypeFactory] {sourceContext} 未注册命中类型 '{config.HitType}'。");
+            }
+
+            return builder.Build(config, sourceContext);
         }
     }
 
     /// <summary>
-    /// 子弹效果工厂：按 Luban 多态配置子类型注册并递归装配 IBulletEffect（支持 AOE 嵌套，零闭包、零字符串解析）。
+    /// 子弹效果工厂：按 Luban 多态配置子类型注册并递归装配纯运行时 IBulletEffect（支持 AOE 嵌套，零闭包）。
     /// </summary>
     public sealed class BulletEffectFactory
     {
@@ -245,7 +219,7 @@ namespace Game.Battle
             m_registrations[typeof(TConfig)] = new TypedRegistration<TConfig>(builder);
         }
 
-        /// <summary>按效果配置 ID 从配置仓库递归构造 IBulletEffect 实例。</summary>
+        /// <summary>按效果配置 ID 从配置仓库递归构造纯运行时 IBulletEffect 实例。</summary>
         /// <param name="effectID">效果配置 ID。</param>
         /// <param name="repository">战斗配置仓库。</param>
         /// <param name="depth">当前递归深度（顶层为 0）。</param>
@@ -272,7 +246,7 @@ namespace Game.Battle
             return Create(config, repository, depth);
         }
 
-        /// <summary>按多态效果配置行直接构造 IBulletEffect 实例。</summary>
+        /// <summary>按多态效果配置行直接构造纯运行时 IBulletEffect 实例。</summary>
         /// <param name="config">多态效果配置行。</param>
         /// <param name="repository">战斗配置仓库。</param>
         /// <param name="depth">当前递归深度。</param>
@@ -329,10 +303,10 @@ namespace Game.Battle
                 throw new ArgumentNullException(nameof(effectFactory));
             }
 
-            // 1. 注册全部轨迹原子：直线、追踪、抛物线。
-            moverFactory.Register(EBulletMoverType.Line, new LineMoverBuilder());
-            moverFactory.Register(EBulletMoverType.Homing, new HomingMoverBuilder());
-            moverFactory.Register(EBulletMoverType.Parabola, new ParabolaMoverBuilder());
+            // 1. 注册全部多态轨迹原子：直线、追踪、抛物线。
+            moverFactory.Register(new LineMoverBuilder());
+            moverFactory.Register(new HomingMoverBuilder());
+            moverFactory.Register(new ParabolaMoverBuilder());
 
             // 2. 注册全部命中类型原子：单体、穿透。
             hitTypeFactory.Register(EBulletHitType.Single, new SingleHitTypeBuilder());
@@ -347,7 +321,7 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 配置驱动子弹总装工厂：根据 bulletId 查配置并递归装配 Mover + HitType + Effects 为纯 C# Bullet。
+    /// 配置驱动子弹总装工厂：在工厂边界消费多态 BulletConfig 并翻译为纯运行时 Bullet 实例（无子弹子类）。
     /// </summary>
     public sealed class BulletFactory
     {
@@ -422,8 +396,8 @@ namespace Game.Battle
             }
 
             string source = $"bullets#{config.Id}";
-            IBulletMover mover = m_moverFactory.Create(config.Mover, config.MoverArgs, $"{source}.mover_args");
-            IBulletHitType hitType = m_hitTypeFactory.Create(config.HitType, config.HitArgs, $"{source}.hit_args");
+            IBulletMover mover = m_moverFactory.Create(config, source);
+            IBulletHitType hitType = m_hitTypeFactory.Create(config, source);
 
             int effectCount = config.Effects != null ? config.Effects.Count : 0;
             IBulletEffect[] effects = effectCount > 0

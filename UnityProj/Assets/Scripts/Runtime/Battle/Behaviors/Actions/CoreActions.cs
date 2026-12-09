@@ -14,17 +14,11 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>move_forward 动作构建器。</summary>
-    public sealed class MoveForwardActionBuilder : IActionBuilder<EmptyBehaviorArgs>
+    /// <summary>MoveForward 动作工厂构建器（仅在工厂边界消费配置）。</summary>
+    public sealed class MoveForwardActionBuilder : IActionBuilder<MoveForwardStepConfig>
     {
         /// <inheritdoc/>
-        public EmptyBehaviorArgs ParseArgs(ActionBuildContext context)
-        {
-            return default;
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(EmptyBehaviorArgs args)
+        public IAction Build(MoveForwardStepConfig config, ActionBuildContext context)
         {
             return new MoveForwardAction();
         }
@@ -40,17 +34,11 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>stop 动作构建器。</summary>
-    public sealed class StopActionBuilder : IActionBuilder<EmptyBehaviorArgs>
+    /// <summary>Stop 动作工厂构建器（仅在工厂边界消费配置）。</summary>
+    public sealed class StopActionBuilder : IActionBuilder<StopStepConfig>
     {
         /// <inheritdoc/>
-        public EmptyBehaviorArgs ParseArgs(ActionBuildContext context)
-        {
-            return default;
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(EmptyBehaviorArgs args)
+        public IAction Build(StopStepConfig config, ActionBuildContext context)
         {
             return new StopAction();
         }
@@ -121,32 +109,27 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>melee_attack 动作构建器。</summary>
-    public sealed class MeleeAttackActionBuilder : IActionBuilder<MeleeAttackActionArgs>
+    /// <summary>MeleeAttack 动作工厂构建器（仅在工厂边界读取 MeleeAttackStepConfig）。</summary>
+    public sealed class MeleeAttackActionBuilder : IActionBuilder<MeleeAttackStepConfig>
     {
         /// <inheritdoc/>
-        public MeleeAttackActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(MeleeAttackStepConfig config, ActionBuildContext context)
         {
-            float atkRatio = context.Args.GetOptionalFloat("atkRatio", 1f);
-            float range = context.Args.GetOptionalFloat("range", 0f);
-            string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilter, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            return new MeleeAttackActionArgs
+            return new MeleeAttackAction(new MeleeAttackActionArgs
             {
-                AtkRatio = atkRatio,
-                Range = range,
+                AtkRatio = config.AtkRatio,
+                Range = config.Range,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(MeleeAttackActionArgs args)
-        {
-            return new MeleeAttackAction(args);
+            });
         }
     }
 
@@ -267,39 +250,35 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>shoot 动作构建器。</summary>
-    public sealed class ShootActionBuilder : IActionBuilder<ShootActionArgs>
+    /// <summary>Shoot 动作工厂构建器（仅在工厂边界读取 ShootStepConfig）。</summary>
+    public sealed class ShootActionBuilder : IActionBuilder<ShootStepConfig>
     {
         /// <inheritdoc/>
-        public ShootActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(ShootStepConfig config, ActionBuildContext context)
         {
-            int bulletID = context.Args.GetRequiredInt("bulletId");
-            string strategyRaw = context.Args.GetOptionalString("strategy", "Nearest");
-            ETargetStrategy strategy = context.Args.ParseEnum<ETargetStrategy>(strategyRaw, "strategy");
-            float range = context.Args.GetOptionalFloat("range", 0f);
-            bool ignoreCooldown = context.Args.GetOptionalBool("ignoreAtkSpeed", context.Depth > 0);
-            bool useWeapon = context.Args.GetOptionalBool("useWeapon", !ignoreCooldown);
-            string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
+            if (!System.Enum.IsDefined(typeof(ETargetStrategy), config.Strategy))
+            {
+                throw new System.FormatException($"[ShootAction] {context.SourceContext} 的 strategy 非法。");
+            }
+
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilter, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            return new ShootActionArgs
+            return new ShootAction(new ShootActionArgs
             {
-                BulletID = bulletID,
-                Strategy = strategy,
-                Range = range,
-                IgnoreAttackSpeedCooldown = ignoreCooldown,
-                UseEquippedWeapon = useWeapon,
+                BulletID = config.BulletId,
+                Strategy = config.Strategy,
+                Range = config.Range,
+                IgnoreAttackSpeedCooldown = config.IgnoreAtkSpeed,
+                UseEquippedWeapon = config.UseWeapon,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(ShootActionArgs args)
-        {
-            return new ShootAction(args);
+            });
         }
     }
 }

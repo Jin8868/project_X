@@ -12,45 +12,46 @@ using Luban;
 
 namespace Game.Config
 {
-public sealed partial class BehaviorStepConfig : Luban.BeanBase
+public abstract partial class BehaviorStepConfig : Luban.BeanBase
 {
     public BehaviorStepConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        BehaviorId = _buf.ReadInt();
-        BehaviorId_Ref = null;
-        Action = (EActionType)_buf.ReadInt();
-        ActionArgs = _buf.ReadString();
         Delay = _buf.ReadFloat();
     }
 
     public static BehaviorStepConfig DeserializeBehaviorStepConfig(ByteBuf _buf)
     {
-        return new BehaviorStepConfig(_buf);
+        switch (_buf.ReadInt())
+        {
+            case MoveForwardStepConfig.__ID__: return new MoveForwardStepConfig(_buf);
+            case StopStepConfig.__ID__: return new StopStepConfig(_buf);
+            case MeleeAttackStepConfig.__ID__: return new MeleeAttackStepConfig(_buf);
+            case ShootStepConfig.__ID__: return new ShootStepConfig(_buf);
+            case AoeStepConfig.__ID__: return new AoeStepConfig(_buf);
+            case NotifyDisplayStepConfig.__ID__: return new NotifyDisplayStepConfig(_buf);
+            case CastDisplayStepConfig.__ID__: return new CastDisplayStepConfig(_buf);
+            case DashStepConfig.__ID__: return new DashStepConfig(_buf);
+            case SpawnStepConfig.__ID__: return new SpawnStepConfig(_buf);
+            case ApplyBuffStepConfig.__ID__: return new ApplyBuffStepConfig(_buf);
+            case SequenceStepConfig.__ID__: return new SequenceStepConfig(_buf);
+            case RandomOneStepConfig.__ID__: return new RandomOneStepConfig(_buf);
+            default: throw new SerializationException();
+        }
     }
 
     public readonly int Id;
-    public readonly int BehaviorId;
-    public BehaviorConfig BehaviorId_Ref;
-    public readonly EActionType Action;
-    public readonly string ActionArgs;
     public readonly float Delay;
    
-    public const int __ID__ = -1075562176;
-    public override int GetTypeId() => __ID__;
 
-    public  void ResolveRef(Tables tables)
+    public virtual void ResolveRef(Tables tables)
     {
-        BehaviorId_Ref = tables.BehaviorConfigTable.GetOrDefault(BehaviorId);
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "behaviorId:" + BehaviorId + ","
-        + "action:" + Action + ","
-        + "actionArgs:" + ActionArgs + ","
         + "delay:" + Delay + ","
         + "}";
     }

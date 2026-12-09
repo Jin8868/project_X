@@ -113,20 +113,8 @@ namespace Game.Battle
             }
 
             string source = $"behaviors#{config.Id}";
-            ITrigger trigger = m_triggerFactory.Create(
-                config.Trigger,
-                config.TriggerArgs,
-                config.Id,
-                source,
-                0,
-                m_repository);
-            IAction action = m_actionFactory.Create(
-                config.Action,
-                config.ActionArgs,
-                config.Id,
-                source,
-                0,
-                m_repository);
+            ITrigger trigger = m_triggerFactory.CreateByID(config.TriggerId, m_repository, 0, source);
+            IAction action = m_actionFactory.CreateByID(config.ActionId, m_repository, 0, source);
 
             return new BehaviorEntry(
                 config.Id,

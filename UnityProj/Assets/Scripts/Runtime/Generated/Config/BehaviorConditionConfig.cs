@@ -12,43 +12,40 @@ using Luban;
 
 namespace Game.Config
 {
-public sealed partial class BehaviorConditionConfig : Luban.BeanBase
+public abstract partial class BehaviorConditionConfig : Luban.BeanBase
 {
     public BehaviorConditionConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        BehaviorId = _buf.ReadInt();
-        BehaviorId_Ref = null;
-        Trigger = (ETriggerType)_buf.ReadInt();
-        TriggerArgs = _buf.ReadString();
     }
 
     public static BehaviorConditionConfig DeserializeBehaviorConditionConfig(ByteBuf _buf)
     {
-        return new BehaviorConditionConfig(_buf);
+        switch (_buf.ReadInt())
+        {
+            case AlwaysConditionConfig.__ID__: return new AlwaysConditionConfig(_buf);
+            case InRangeConditionConfig.__ID__: return new InRangeConditionConfig(_buf);
+            case IntervalConditionConfig.__ID__: return new IntervalConditionConfig(_buf);
+            case HpBelowConditionConfig.__ID__: return new HpBelowConditionConfig(_buf);
+            case OnEventConditionConfig.__ID__: return new OnEventConditionConfig(_buf);
+            case AllOfConditionConfig.__ID__: return new AllOfConditionConfig(_buf);
+            case AnyOfConditionConfig.__ID__: return new AnyOfConditionConfig(_buf);
+            case NotConditionConfig.__ID__: return new NotConditionConfig(_buf);
+            default: throw new SerializationException();
+        }
     }
 
     public readonly int Id;
-    public readonly int BehaviorId;
-    public BehaviorConfig BehaviorId_Ref;
-    public readonly ETriggerType Trigger;
-    public readonly string TriggerArgs;
    
-    public const int __ID__ = -1314911381;
-    public override int GetTypeId() => __ID__;
 
-    public  void ResolveRef(Tables tables)
+    public virtual void ResolveRef(Tables tables)
     {
-        BehaviorId_Ref = tables.BehaviorConfigTable.GetOrDefault(BehaviorId);
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "behaviorId:" + BehaviorId + ","
-        + "trigger:" + Trigger + ","
-        + "triggerArgs:" + TriggerArgs + ","
         + "}";
     }
 }

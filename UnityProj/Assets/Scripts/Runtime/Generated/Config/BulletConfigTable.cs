@@ -34,6 +34,8 @@ public partial class BulletConfigTable
     public System.Collections.Generic.IReadOnlyDictionary<int, BulletConfig> DataMap => _dataMap;
     public System.Collections.Generic.IReadOnlyList<BulletConfig> DataList => _dataList;
 
+    public T GetOrDefaultAs<T>(int key) where T : BulletConfig => _dataMap.TryGetValue(key, out var v) ? (T)v : default;
+    public T GetAs<T>(int key) where T : BulletConfig => (T)_dataMap[key];
     public BulletConfig GetOrDefault(int key) => _dataMap.TryGetValue(key, out var v) ? v : default;
     public BulletConfig Get(int key) => _dataMap[key];
     public BulletConfig this[int key] => _dataMap[key];

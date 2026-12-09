@@ -4,15 +4,8 @@ using Game.Config;
 
 namespace Game.Battle
 {
-    /// <summary>sequence 动作组合器强类型参数。</summary>
-    public sealed class SequenceActionArgs
-    {
-        /// <summary>按执行顺序排列的步骤列表（含每步 delay）。</summary>
-        public BehaviorTimelineStep[] Steps { get; set; }
-    }
-
     /// <summary>
-    /// 顺序执行动作组合器（sequence）：全部 delay=0 时当帧顺序执行；任意步骤 delay>0 时自动走施法时间轴。
+    /// 顺序执行动作组合器（Sequence）：全部 delay=0 时当帧顺序执行；任意步骤 delay>0 时自动走施法时间轴。
     /// </summary>
     public sealed class SequenceAction : ITimelineAction
     {
@@ -25,7 +18,7 @@ namespace Game.Battle
         {
             if (steps == null || steps.Length == 0)
             {
-                throw new ArgumentException("sequence 至少需要一个子动作步骤。", nameof(steps));
+                throw new ArgumentException("Sequence 至少需要一个子动作步骤。", nameof(steps));
             }
 
             m_steps = steps;
@@ -55,18 +48,8 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>random_one 动作组合器强类型参数。</summary>
-    public sealed class RandomOneActionArgs
-    {
-        /// <summary>候选动作数组。</summary>
-        public IAction[] Actions { get; set; }
-
-        /// <summary>对应权重数组。</summary>
-        public float[] Weights { get; set; }
-    }
-
     /// <summary>
-    /// 按权重随机执行单个子动作的组合器（random_one）。
+    /// 按权重随机执行单个子动作的组合器（RandomOne）。
     /// </summary>
     public sealed class RandomOneAction : IAction
     {
@@ -81,12 +64,12 @@ namespace Game.Battle
         {
             if (actions == null || actions.Length == 0)
             {
-                throw new ArgumentException("random_one 至少需要一个候选子动作。", nameof(actions));
+                throw new ArgumentException("RandomOne 至少需要一个候选子动作。", nameof(actions));
             }
 
             if (weights == null || weights.Length != actions.Length)
             {
-                throw new ArgumentException("random_one 权重数量必须与子动作数量一致。", nameof(weights));
+                throw new ArgumentException("RandomOne 权重数量必须与子动作数量一致。", nameof(weights));
             }
 
             m_actions = actions;
@@ -120,12 +103,12 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>sequence 动作组合器构建器：从 behavior_steps 子表装配有序步骤与 delay 时间轴。</summary>
-    public sealed class SequenceActionBuilder : IActionBuilder<SequenceActionArgs>
+    /// <summary>Sequence 动作组合器工厂构建器：仅在工厂边界读取 SequenceStepConfig 递归装配子动作。</summary>
+    public sealed class SequenceActionBuilder : IActionBuilder<SequenceStepConfig>
     {
         private readonly ActionFactory m_factory; // 动作工厂引用。
 
-        /// <summary>构造 sequence 构建器。</summary>
+        /// <summary>构造 Sequence 构建器。</summary>
         /// <param name="factory">动作工厂。</param>
         public SequenceActionBuilder(ActionFactory factory)
         {
@@ -133,56 +116,44 @@ namespace Game.Battle
         }
 
         /// <inheritdoc/>
-        public SequenceActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(SequenceStepConfig config, ActionBuildContext context)
         {
             if (context.Repository == null)
             {
                 throw new InvalidOperationException(
-                    $"[SequenceAction] {context.SourceContext} 缺少 BattleConfigRepository，无法装配子步骤表。");
+                    $"[SequenceAction] {context.SourceContext} 缺少 BattleConfigRepository。");
             }
 
-            List<int> explicitIds = context.Args.GetOptionalIntList("steps");
-            List<BehaviorStepConfig> rows = explicitIds.Count > 0
-                ? context.Repository.GetStepConfigsByIds(explicitIds, context.SourceContext)
-                : context.Repository.GetStepConfigsByBehavior(context.BehaviorID);
-
-            if (rows.Count == 0)
+            List<int> stepIDs = config.StepIds;
+            if (stepIDs == null || stepIDs.Count == 0)
             {
-                throw new FormatException(
-                    $"[SequenceAction] {context.SourceContext} 未找到任何子步骤行（组合器参数不可为空）。");
+                throw new FormatException($"[SequenceAction] {context.SourceContext} 的 step_ids 不能为空。");
             }
 
-            BehaviorTimelineStep[] steps = new BehaviorTimelineStep[rows.Count];
-            for (int index = 0; index < rows.Count; index++)
+            BehaviorTimelineStep[] steps = new BehaviorTimelineStep[stepIDs.Count];
+            for (int index = 0; index < stepIDs.Count; index++)
             {
-                BehaviorStepConfig row = rows[index];
-                string stepSource = $"behavior_steps#{row.Id}(behavior={context.BehaviorID})";
-                IAction subAction = m_factory.Create(
-                    row.Action,
-                    row.ActionArgs,
-                    context.BehaviorID,
-                    stepSource,
-                    context.Depth + 1,
-                    context.Repository);
-                steps[index] = new BehaviorTimelineStep(subAction, row.Delay);
+                BehaviorStepConfig stepRow;
+                if (!context.Repository.TryGetStep(stepIDs[index], out stepRow))
+                {
+                    throw new KeyNotFoundException(
+                        $"[SequenceAction] {context.SourceContext} 引用了不存在的 behavior_steps ID={stepIDs[index]}。");
+                }
+
+                IAction subAction = m_factory.Create(stepRow, context.Depth + 1, context.Repository);
+                steps[index] = new BehaviorTimelineStep(subAction, stepRow.Delay);
             }
 
-            return new SequenceActionArgs { Steps = steps };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(SequenceActionArgs args)
-        {
-            return new SequenceAction(args.Steps);
+            return new SequenceAction(steps);
         }
     }
 
-    /// <summary>random_one 动作组合器构建器：从 behavior_steps 子表装配候选动作与权重。</summary>
-    public sealed class RandomOneActionBuilder : IActionBuilder<RandomOneActionArgs>
+    /// <summary>RandomOne 动作组合器工厂构建器：仅在工厂边界读取 RandomOneStepConfig 递归装配候选动作。</summary>
+    public sealed class RandomOneActionBuilder : IActionBuilder<RandomOneStepConfig>
     {
         private readonly ActionFactory m_factory; // 动作工厂引用。
 
-        /// <summary>构造 random_one 构建器。</summary>
+        /// <summary>构造 RandomOne 构建器。</summary>
         /// <param name="factory">动作工厂。</param>
         public RandomOneActionBuilder(ActionFactory factory)
         {
@@ -190,54 +161,37 @@ namespace Game.Battle
         }
 
         /// <inheritdoc/>
-        public RandomOneActionArgs ParseArgs(ActionBuildContext context)
+        public IAction Build(RandomOneStepConfig config, ActionBuildContext context)
         {
             if (context.Repository == null)
             {
                 throw new InvalidOperationException(
-                    $"[RandomOneAction] {context.SourceContext} 缺少 BattleConfigRepository，无法装配子步骤表。");
+                    $"[RandomOneAction] {context.SourceContext} 缺少 BattleConfigRepository。");
             }
 
-            List<int> explicitIds = context.Args.GetOptionalIntList("steps");
-            List<BehaviorStepConfig> rows = explicitIds.Count > 0
-                ? context.Repository.GetStepConfigsByIds(explicitIds, context.SourceContext)
-                : context.Repository.GetStepConfigsByBehavior(context.BehaviorID);
-
-            if (rows.Count == 0)
+            List<int> stepIDs = config.StepIds;
+            if (stepIDs == null || stepIDs.Count == 0)
             {
-                throw new FormatException(
-                    $"[RandomOneAction] {context.SourceContext} 未找到任何候选子步骤行（组合器参数不可为空）。");
+                throw new FormatException($"[RandomOneAction] {context.SourceContext} 的 step_ids 不能为空。");
             }
 
-            List<int> weightInts = context.Args.GetOptionalIntList("weights");
-            IAction[] actions = new IAction[rows.Count];
-            float[] weights = new float[rows.Count];
+            List<int> weightInts = config.Weights;
+            IAction[] actions = new IAction[stepIDs.Count];
+            float[] weights = new float[stepIDs.Count];
 
-            for (int index = 0; index < rows.Count; index++)
+            for (int index = 0; index < stepIDs.Count; index++)
             {
-                BehaviorStepConfig row = rows[index];
-                string stepSource = $"behavior_steps#{row.Id}(behavior={context.BehaviorID})";
-                actions[index] = m_factory.Create(
-                    row.Action,
-                    row.ActionArgs,
-                    context.BehaviorID,
-                    stepSource,
+                actions[index] = m_factory.CreateByID(
+                    stepIDs[index],
+                    context.Repository,
                     context.Depth + 1,
-                    context.Repository);
-                weights[index] = index < weightInts.Count && weightInts[index] > 0 ? weightInts[index] : 1f;
+                    context.SourceContext);
+                weights[index] = weightInts != null && index < weightInts.Count && weightInts[index] > 0
+                    ? weightInts[index]
+                    : 1f;
             }
 
-            return new RandomOneActionArgs
-            {
-                Actions = actions,
-                Weights = weights,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IAction Build(RandomOneActionArgs args)
-        {
-            return new RandomOneAction(args.Actions, args.Weights);
+            return new RandomOneAction(actions, weights);
         }
     }
 }

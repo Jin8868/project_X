@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using Game.Config;
 using UnityEngine;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 单体命中策略（Single）：首次命中目标即标记回收。
+    /// 单体命中策略（Single）：首次命中目标即标记回收（纯运行时对象）。
     /// </summary>
     public sealed class SingleBulletHitType : IBulletHitType
     {
@@ -86,48 +87,28 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>单体命中策略构建器。</summary>
-    public sealed class SingleHitTypeBuilder : IBulletHitTypeBuilder<EmptyBehaviorArgs>
+    /// <summary>单体命中策略构建器（仅在工厂边界读取配置）。</summary>
+    public sealed class SingleHitTypeBuilder : IBulletHitTypeBuilder
     {
         /// <inheritdoc/>
-        public EmptyBehaviorArgs ParseArgs(BehaviorArgsMap args, string sourceContext)
-        {
-            return default;
-        }
-
-        /// <inheritdoc/>
-        public IBulletHitType Build(EmptyBehaviorArgs args)
+        public IBulletHitType Build(BulletConfig config, string sourceContext)
         {
             return new SingleBulletHitType();
         }
     }
 
-    /// <summary>穿透命中策略强类型参数。</summary>
-    public sealed class PierceHitTypeArgs
-    {
-        /// <summary>最大可命中目标数。</summary>
-        public int MaxHit { get; set; }
-    }
-
-    /// <summary>穿透命中策略构建器。</summary>
-    public sealed class PierceHitTypeBuilder : IBulletHitTypeBuilder<PierceHitTypeArgs>
+    /// <summary>穿透命中策略构建器（仅在工厂边界读取 max_hit 字段）。</summary>
+    public sealed class PierceHitTypeBuilder : IBulletHitTypeBuilder
     {
         /// <inheritdoc/>
-        public PierceHitTypeArgs ParseArgs(BehaviorArgsMap args, string sourceContext)
+        public IBulletHitType Build(BulletConfig config, string sourceContext)
         {
-            int maxHit = args.GetRequiredInt("maxHit");
-            if (maxHit <= 0)
+            if (config.MaxHit <= 0)
             {
-                throw new FormatException($"[BulletHitType] {sourceContext} 的 maxHit 必须大于 0。");
+                throw new FormatException($"[BulletHitType] {sourceContext} 的 max_hit 必须大于 0。");
             }
 
-            return new PierceHitTypeArgs { MaxHit = maxHit };
-        }
-
-        /// <inheritdoc/>
-        public IBulletHitType Build(PierceHitTypeArgs args)
-        {
-            return new PierceBulletHitType(args.MaxHit);
+            return new PierceBulletHitType(config.MaxHit);
         }
     }
 }

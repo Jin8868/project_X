@@ -1,13 +1,25 @@
 <module name="">
   <bean name="BulletConfig">
     <var name="id" type="int"/>
-    <var name="mover" type="EBulletMoverType"/>
-    <var name="mover_args" type="string"/>
     <var name="hit_type" type="EBulletHitType"/>
-    <var name="hit_args" type="string"/>
+    <var name="max_hit" type="int"/>
     <var name="effects" type="(list#sep=,),int#ref=BulletEffectConfigTable"/>
     <var name="art_id" type="int#ref=ArtConfigTable"/>
     <var name="radius" type="float"/>
+    <bean name="LineBulletConfig" alias="Line">
+      <var name="speed" type="float"/>
+      <var name="max_range" type="float"/>
+    </bean>
+    <bean name="HomingBulletConfig" alias="Homing">
+      <var name="speed" type="float"/>
+      <var name="turn_rate" type="float"/>
+      <var name="max_range" type="float"/>
+      <var name="on_lost" type="EHomingLostPolicy"/>
+    </bean>
+    <bean name="ParabolaBulletConfig" alias="Parabola">
+      <var name="speed" type="float"/>
+      <var name="height" type="float"/>
+    </bean>
   </bean>
   <table name="BulletConfigTable" value="BulletConfig" input="BulletConfig.xlsx" index="id" group="c"/>
 </module>

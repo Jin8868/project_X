@@ -4,15 +4,8 @@ using Game.Config;
 
 namespace Game.Battle
 {
-    /// <summary>触发器组合器强类型参数。</summary>
-    public sealed class TriggerCombinatorArgs
-    {
-        /// <summary>子触发器数组（深度严格为 1，不允许再包含组合器）。</summary>
-        public ITrigger[] Children { get; set; }
-    }
-
     /// <summary>
-    /// 逻辑与组合器（all_of）：所有子条件各自持有独立状态槽且只读评估，全部成立时返回 true。
+    /// 逻辑与组合器（AllOf）：所有子条件各自持有独立状态槽且只读评估，全部成立时返回 true。
     /// </summary>
     public sealed class AllOfTrigger : IEventTrigger
     {
@@ -24,7 +17,7 @@ namespace Game.Battle
         {
             if (children == null || children.Length == 0)
             {
-                throw new ArgumentException("all_of 至少需要一个子触发器。", nameof(children));
+                throw new ArgumentException("AllOf 至少需要一个子触发器。", nameof(children));
             }
 
             m_children = children;
@@ -81,7 +74,7 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 逻辑或组合器（any_of）：任一子条件成立时返回 true，子条件各自持独立状态槽且只读不消费。
+    /// 逻辑或组合器（AnyOf）：任一子条件成立时返回 true，子条件各自持独立状态槽且只读不消费。
     /// </summary>
     public sealed class AnyOfTrigger : IEventTrigger
     {
@@ -93,7 +86,7 @@ namespace Game.Battle
         {
             if (children == null || children.Length == 0)
             {
-                throw new ArgumentException("any_of 至少需要一个子触发器。", nameof(children));
+                throw new ArgumentException("AnyOf 至少需要一个子触发器。", nameof(children));
             }
 
             m_children = children;
@@ -149,7 +142,7 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 逻辑非组合器（not）：对单个子触发器取反。
+    /// 逻辑非组合器（Not）：对单个子触发器取反。
     /// </summary>
     public sealed class NotTrigger : IEventTrigger
     {
@@ -189,107 +182,112 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>
-    /// 触发器组合器（all_of / any_of / not）统一构建器：从 behavior_conditions 子表递归装配子触发器。
-    /// </summary>
-    public sealed class TriggerCombinatorBuilder : ITriggerBuilder<TriggerCombinatorArgs>
+    /// <summary>AllOf 触发器组合器工厂构建器。</summary>
+    public sealed class AllOfTriggerBuilder : ITriggerBuilder<AllOfConditionConfig>
     {
-        private enum ECombinatorKind
-        {
-            AllOf,
-            AnyOf,
-            Not,
-        }
+        private readonly TriggerFactory m_factory; // 触发器工厂引用。
 
-        private readonly TriggerFactory m_factory; // 触发器工厂引用，用于递归构造子条件。
-        private readonly ECombinatorKind m_kind; // 当前组合器类型。
-
-        private TriggerCombinatorBuilder(TriggerFactory factory, ECombinatorKind kind)
+        /// <summary>构造 AllOf 构建器。</summary>
+        /// <param name="factory">触发器工厂。</param>
+        public AllOfTriggerBuilder(TriggerFactory factory)
         {
             m_factory = factory ?? throw new ArgumentNullException(nameof(factory));
-            m_kind = kind;
-        }
-
-        /// <summary>创建 all_of 构建器。</summary>
-        /// <param name="factory">触发器工厂。</param>
-        /// <returns>all_of 构建器实例。</returns>
-        public static TriggerCombinatorBuilder CreateAllOf(TriggerFactory factory)
-        {
-            return new TriggerCombinatorBuilder(factory, ECombinatorKind.AllOf);
-        }
-
-        /// <summary>创建 any_of 构建器。</summary>
-        /// <param name="factory">触发器工厂。</param>
-        /// <returns>any_of 构建器实例。</returns>
-        public static TriggerCombinatorBuilder CreateAnyOf(TriggerFactory factory)
-        {
-            return new TriggerCombinatorBuilder(factory, ECombinatorKind.AnyOf);
-        }
-
-        /// <summary>创建 not 构建器。</summary>
-        /// <param name="factory">触发器工厂。</param>
-        /// <returns>not 构建器实例。</returns>
-        public static TriggerCombinatorBuilder CreateNot(TriggerFactory factory)
-        {
-            return new TriggerCombinatorBuilder(factory, ECombinatorKind.Not);
         }
 
         /// <inheritdoc/>
-        public TriggerCombinatorArgs ParseArgs(TriggerBuildContext context)
+        public ITrigger Build(AllOfConditionConfig config, TriggerBuildContext context)
+        {
+            ITrigger[] children = TriggerCombinatorHelper.BuildChildren(
+                m_factory,
+                config.CondIds,
+                context);
+            return new AllOfTrigger(children);
+        }
+    }
+
+    /// <summary>AnyOf 触发器组合器工厂构建器。</summary>
+    public sealed class AnyOfTriggerBuilder : ITriggerBuilder<AnyOfConditionConfig>
+    {
+        private readonly TriggerFactory m_factory; // 触发器工厂引用。
+
+        /// <summary>构造 AnyOf 构建器。</summary>
+        /// <param name="factory">触发器工厂。</param>
+        public AnyOfTriggerBuilder(TriggerFactory factory)
+        {
+            m_factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        }
+
+        /// <inheritdoc/>
+        public ITrigger Build(AnyOfConditionConfig config, TriggerBuildContext context)
+        {
+            ITrigger[] children = TriggerCombinatorHelper.BuildChildren(
+                m_factory,
+                config.CondIds,
+                context);
+            return new AnyOfTrigger(children);
+        }
+    }
+
+    /// <summary>Not 触发器组合器工厂构建器。</summary>
+    public sealed class NotTriggerBuilder : ITriggerBuilder<NotConditionConfig>
+    {
+        private readonly TriggerFactory m_factory; // 触发器工厂引用。
+
+        /// <summary>构造 Not 构建器。</summary>
+        /// <param name="factory">触发器工厂。</param>
+        public NotTriggerBuilder(TriggerFactory factory)
+        {
+            m_factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        }
+
+        /// <inheritdoc/>
+        public ITrigger Build(NotConditionConfig config, TriggerBuildContext context)
         {
             if (context.Repository == null)
             {
                 throw new InvalidOperationException(
-                    $"[TriggerCombinator] {context.SourceContext} 缺少 BattleConfigRepository，无法装配子条件表。");
+                    $"[TriggerCombinator] {context.SourceContext} 缺少 BattleConfigRepository。");
             }
 
-            // 优先按 triggerArgs 中的 conds=id1,id2 装配；未填 conds 时自动读取 behavior_id 归属的全部子行。
-            List<int> explicitIds = context.Args.GetOptionalIntList("conds");
-            List<BehaviorConditionConfig> rows = explicitIds.Count > 0
-                ? context.Repository.GetConditionConfigsByIds(explicitIds, context.SourceContext)
-                : context.Repository.GetConditionConfigsByBehavior(context.BehaviorID);
-
-            if (rows.Count == 0)
-            {
-                throw new FormatException(
-                    $"[TriggerCombinator] {context.SourceContext} 未找到任何子条件行（组合器参数不可为空）。");
-            }
-
-            if (m_kind == ECombinatorKind.Not && rows.Count != 1)
-            {
-                throw new FormatException(
-                    $"[TriggerCombinator] {context.SourceContext} 的 not 组合器必须且只能有 1 个子条件，当前={rows.Count}。");
-            }
-
-            ITrigger[] children = new ITrigger[rows.Count];
-            for (int index = 0; index < rows.Count; index++)
-            {
-                BehaviorConditionConfig row = rows[index];
-                string childSource = $"behavior_conditions#{row.Id}(behavior={context.BehaviorID})";
-                children[index] = m_factory.Create(
-                    row.Trigger,
-                    row.TriggerArgs,
-                    context.BehaviorID,
-                    childSource,
-                    context.Depth + 1,
-                    context.Repository);
-            }
-
-            return new TriggerCombinatorArgs { Children = children };
+            ITrigger child = m_factory.CreateByID(
+                config.CondId,
+                context.Repository,
+                context.Depth + 1,
+                context.SourceContext);
+            return new NotTrigger(child);
         }
+    }
 
-        /// <inheritdoc/>
-        public ITrigger Build(TriggerCombinatorArgs args)
+    internal static class TriggerCombinatorHelper
+    {
+        public static ITrigger[] BuildChildren(
+            TriggerFactory factory,
+            List<int> condIDs,
+            TriggerBuildContext context)
         {
-            switch (m_kind)
+            if (context.Repository == null)
             {
-                case ECombinatorKind.AnyOf:
-                    return new AnyOfTrigger(args.Children);
-                case ECombinatorKind.Not:
-                    return new NotTrigger(args.Children[0]);
-                default:
-                    return new AllOfTrigger(args.Children);
+                throw new InvalidOperationException(
+                    $"[TriggerCombinator] {context.SourceContext} 缺少 BattleConfigRepository。");
             }
+
+            if (condIDs == null || condIDs.Count == 0)
+            {
+                throw new FormatException(
+                    $"[TriggerCombinator] {context.SourceContext} 的 cond_ids 不能为空。");
+            }
+
+            ITrigger[] children = new ITrigger[condIDs.Count];
+            for (int index = 0; index < condIDs.Count; index++)
+            {
+                children[index] = factory.CreateByID(
+                    condIDs[index],
+                    context.Repository,
+                    context.Depth + 1,
+                    context.SourceContext);
+            }
+
+            return children;
         }
     }
 }
