@@ -1,0 +1,17 @@
+<module name="">
+  <bean name="ArtConfig">
+    <var name="id" type="int"/>
+    <var name="name_key" type="string"/>
+    <var name="prefab_path" type="string"/>
+    <var name="spine_path" type="string"/>
+    <var name="portrait" type="string"/>
+    <var name="hit_fx" type="string"/>
+    <var name="death_fx" type="string"/>
+    <var name="anim_idle" type="string"/>
+    <var name="anim_move" type="string"/>
+    <var name="anim_hit" type="string"/>
+    <var name="anim_death" type="string"/>
+    <var name="anim_map" type="string"/>
+  </bean>
+  <table name="ArtConfigTable" value="ArtConfig" input="ArtConfig.xlsx" index="id" group="c"/>
+</module>

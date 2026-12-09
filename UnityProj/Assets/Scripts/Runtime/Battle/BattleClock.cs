@@ -6,7 +6,7 @@ namespace Game.Battle
     /// <summary>
     /// 独立于全局 Time.timeScale 的战斗逻辑时钟，支持玩家 1~3 倍速、GM 最高 8 倍速与暂停冻结。
     /// </summary>
-    public sealed class BattleClock
+    public sealed class BattleClock : IBattleTimeSource
     {
         /// <summary>战斗允许的最低倍速。</summary>
         public const float MINBATTLESPEED = 1f;

@@ -1,0 +1,49 @@
+namespace Game.Battle
+{
+    /// <summary>
+    /// 属性修正合成提供者接口（为后续 Buff 系统预留扩展口）。
+    /// </summary>
+    public interface IAttrModifierProvider
+    {
+        /// <summary>
+        /// 获取指定属性的加值修正总量。
+        /// </summary>
+        /// <param name="attrType">目标属性类型。</param>
+        /// <returns>加值修正（可正可负）。</returns>
+        float GetAdditiveBonus(EAttrType attrType);
+
+        /// <summary>
+        /// 获取指定属性的百分比倍率修正（0 表示无额外倍率，0.2 表示 +20%）。
+        /// </summary>
+        /// <param name="attrType">目标属性类型。</param>
+        /// <returns>百分比倍率增量。</returns>
+        float GetMultiplierBonus(EAttrType attrType);
+    }
+
+    /// <summary>
+    /// 受击伤害修正接口（为后续 Buff 护盾/减伤/易伤系统预留扩展口）。
+    /// </summary>
+    public interface IDamageModifier
+    {
+        /// <summary>
+        /// 在扣除血量前修正本次伤害值。
+        /// </summary>
+        /// <param name="target">受击单位。</param>
+        /// <param name="attacker">攻击来源单位（环境伤害时可为空）。</param>
+        /// <param name="damage">当前待结算伤害。</param>
+        /// <returns>修正后的伤害值。</returns>
+        float ModifyIncomingDamage(CombatUnitBase target, CombatUnitBase attacker, float damage);
+    }
+
+    /// <summary>
+    /// 玩家武器预留接口（弹丸系统接入前可空置，支持运行时动态切换武器）。
+    /// </summary>
+    public interface IWeapon
+    {
+        /// <summary>获取武器默认弹丸配置 ID。</summary>
+        int DefaultBulletID { get; }
+
+        /// <summary>获取武器基础攻击倍率。</summary>
+        float DamageMultiplier { get; }
+    }
+}

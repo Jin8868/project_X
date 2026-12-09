@@ -90,7 +90,8 @@ namespace Game.Battle
 
         private void StepBattleSimulation(float stepDelta)
         {
-            // TODO：按 stepDelta（<= BattleClock.MAXSIMULATIONSTEP）推进刷怪计时、怪物位移、英雄射击与伤害判定。
+            // 按安全子步长推进纯 C# 战斗世界（单位行为、移动、临时弹丸与帧末 mark & sweep 清扫）。
+            Context.Simulation?.Step(stepDelta);
         }
     }
 }

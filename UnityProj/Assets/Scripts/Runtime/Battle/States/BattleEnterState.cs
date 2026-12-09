@@ -54,7 +54,12 @@ namespace Game.Battle
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // TODO：在此挂载战斗场景/背景图、城墙、英雄与战斗 HUD 初始化逻辑。
+                // 初始化本局纯 C# 战斗世界与单位装配工厂，供波次刷怪与战斗模拟使用。
+                if (GameConfig.StartupTables != null)
+                {
+                    Context.InitializeSimulation(GameConfig.StartupTables);
+                }
+
                 Context.ResetWaveRuntimeState();
                 m_isEnterCompleted = true;
             }

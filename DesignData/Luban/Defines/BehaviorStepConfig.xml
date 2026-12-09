@@ -1,0 +1,10 @@
+<module name="">
+  <bean name="BehaviorStepConfig">
+    <var name="id" type="int"/>
+    <var name="behavior_id" type="int#ref=BehaviorConfigTable"/>
+    <var name="action" type="EActionType"/>
+    <var name="action_args" type="string"/>
+    <var name="delay" type="float"/>
+  </bean>
+  <table name="BehaviorStepConfigTable" value="BehaviorStepConfig" input="BehaviorStepConfig.xlsx" index="id" group="c"/>
+</module>

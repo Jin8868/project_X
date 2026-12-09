@@ -24,6 +24,11 @@ namespace Game
             "monsterconfigtable",
             "waveconfigtable",
             "levelconfigtable",
+            "artconfigtable",
+            "behaviorconfigtable",
+            "behaviorconditionconfigtable",
+            "behaviorstepconfigtable",
+            "unitconfigtable",
         };
 
         // 启动配置资源句柄列表。

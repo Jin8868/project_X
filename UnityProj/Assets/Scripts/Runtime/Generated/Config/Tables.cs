@@ -13,28 +13,43 @@ namespace Game.Config
 {
 public partial class Tables
 {
+    public ArtConfigTable ArtConfigTable {get; }
+    public BehaviorConditionConfigTable BehaviorConditionConfigTable {get; }
+    public BehaviorConfigTable BehaviorConfigTable {get; }
+    public BehaviorStepConfigTable BehaviorStepConfigTable {get; }
     public ItemConfigTable ItemConfigTable {get; }
     public LevelConfigTable LevelConfigTable {get; }
     public MonsterConfigTable MonsterConfigTable {get; }
     public UIJumpConfigTable UIJumpConfigTable {get; }
+    public UnitConfigTable UnitConfigTable {get; }
     public WaveConfigTable WaveConfigTable {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
+        ArtConfigTable = new ArtConfigTable(loader("artconfigtable"));
+        BehaviorConditionConfigTable = new BehaviorConditionConfigTable(loader("behaviorconditionconfigtable"));
+        BehaviorConfigTable = new BehaviorConfigTable(loader("behaviorconfigtable"));
+        BehaviorStepConfigTable = new BehaviorStepConfigTable(loader("behaviorstepconfigtable"));
         ItemConfigTable = new ItemConfigTable(loader("itemconfigtable"));
         LevelConfigTable = new LevelConfigTable(loader("levelconfigtable"));
         MonsterConfigTable = new MonsterConfigTable(loader("monsterconfigtable"));
         UIJumpConfigTable = new UIJumpConfigTable(loader("uijumpconfigtable"));
+        UnitConfigTable = new UnitConfigTable(loader("unitconfigtable"));
         WaveConfigTable = new WaveConfigTable(loader("waveconfigtable"));
         ResolveRef();
     }
     
     private void ResolveRef()
     {
+        ArtConfigTable.ResolveRef(this);
+        BehaviorConditionConfigTable.ResolveRef(this);
+        BehaviorConfigTable.ResolveRef(this);
+        BehaviorStepConfigTable.ResolveRef(this);
         ItemConfigTable.ResolveRef(this);
         LevelConfigTable.ResolveRef(this);
         MonsterConfigTable.ResolveRef(this);
         UIJumpConfigTable.ResolveRef(this);
+        UnitConfigTable.ResolveRef(this);
         WaveConfigTable.ResolveRef(this);
     }
 }

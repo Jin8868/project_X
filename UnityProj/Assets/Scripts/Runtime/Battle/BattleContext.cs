@@ -15,6 +15,9 @@ namespace Game.Battle
         private readonly List<WaveConfig> m_waves = new List<WaveConfig>(); // 当前关卡按顺序排列的波次配置。
         private readonly BattleResourceCache m_resourceCache = new BattleResourceCache(); // 当前关卡资源缓存。
         private readonly BattleClock m_clock = new BattleClock(); // 独立战斗逻辑倍速时钟。
+        private BattleSimulation m_simulation; // 本局纯 C# 战斗逻辑世界。
+        private BattleConfigRepository m_configRepository; // 本局单位/行为配置仓库。
+        private UnitFactory m_unitFactory; // 本局战斗单位装配工厂。
         private Action m_onCleanupCompleted; // 清理状态完成后通知流程管理器的回调。
 
         /// <summary>
@@ -153,6 +156,21 @@ namespace Game.Battle
         /// 获取当前关卡的独立战斗倍速时钟。
         /// </summary>
         public BattleClock Clock => m_clock;
+
+        /// <summary>
+        /// 获取本局纯 C# 战斗逻辑世界（进入关卡状态初始化，回收状态释放）。
+        /// </summary>
+        public BattleSimulation Simulation => m_simulation;
+
+        /// <summary>
+        /// 获取本局战斗配置仓库。
+        /// </summary>
+        public BattleConfigRepository ConfigRepository => m_configRepository;
+
+        /// <summary>
+        /// 获取本局战斗单位装配工厂。
+        /// </summary>
+        public UnitFactory UnitFactory => m_unitFactory;
 
         /// <summary>
         /// 为新一局关卡重置上下文状态。
@@ -301,10 +319,31 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 初始化本局纯 C# 战斗逻辑世界、行为工厂与单位装配工厂。
+        /// </summary>
+        /// <param name="tables">已加载的 Luban 配置表集合。</param>
+        public void InitializeSimulation(Tables tables)
+        {
+            m_simulation?.Clear();
+            m_configRepository = BattleConfigRepository.FromTables(tables);
+            TriggerFactory triggerFactory = new TriggerFactory();
+            ActionFactory actionFactory = new ActionFactory();
+            BattleBehaviorBootstrap.RegisterAllBuiltins(triggerFactory, actionFactory);
+
+            m_simulation = new BattleSimulation(m_clock);
+            m_unitFactory = new UnitFactory(m_configRepository, triggerFactory, actionFactory, m_simulation);
+            m_simulation.SetUnitSpawner(m_unitFactory);
+        }
+
+        /// <summary>
         /// 清理本局运行时引用与资源句柄，并冻结时钟（保留外部对时钟倍速的持久订阅）。
         /// </summary>
         public void ClearSession()
         {
+            m_simulation?.Clear();
+            m_simulation = null;
+            m_unitFactory = null;
+            m_configRepository = null;
             m_resourceCache.ReleaseAll();
             m_clock.SetPaused(true);
             LevelConfig = null;

@@ -97,5 +97,15 @@ namespace Game.Battle
         {
             BattleFlowManager.Instance.ConfirmExitResult();
         }
+
+        /// <summary>
+        /// 运行战斗系统 1~10 阶段无渲染纯逻辑验证套件。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/运行10阶段无渲染验证")]
+        public void RunAllBattleVerification()
+        {
+            BattleSystemVerifier.RunAll(GameConfig.StartupTables);
+        }
     }
 }

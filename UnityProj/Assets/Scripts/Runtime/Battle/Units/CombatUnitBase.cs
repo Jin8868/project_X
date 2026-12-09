@@ -1,0 +1,441 @@
+using System;
+using System.Collections.Generic;
+using Game.Config;
+using UnityEngine;
+
+namespace Game.Battle
+{
+    /// <summary>
+    /// 战斗单位纯 C# 基类：组合属性容器、标签、行为列表与事件桶，不依赖任何 MonoBehaviour。
+    /// </summary>
+    public abstract class CombatUnitBase : LifecycleEntity
+    {
+        private readonly AttrContainer m_attr = new AttrContainer(); // 属性与血量容器。
+        private readonly List<BehaviorEntry> m_allBehaviors = new List<BehaviorEntry>(); // 全部行为（严格保持配置顺序）。
+        private readonly List<BehaviorEntry> m_pollingBehaviors = new List<BehaviorEntry>(); // 轮询更新行为列表。
+        private readonly Dictionary<EGameEvent, List<BehaviorEntry>> m_eventBuckets =
+            new Dictionary<EGameEvent, List<BehaviorEntry>>(); // 事件驱动行为分桶字典。
+
+        private IDamageModifier m_damageModifier; // 预留的 Buff 受击伤害修正接口。
+        private BehaviorEntry m_activeCastBehavior; // 当前正在占用施法态的行为条目。
+        private bool m_isDead; // 是否已判定死亡（等待帧末清扫）。
+        private bool m_isDashing; // 是否正处于冲锋位移覆盖期。
+        private Vector2 m_dashDirection; // 冲锋单位方向向量。
+        private float m_dashSpeed; // 冲锋速度。
+        private float m_dashRemainingTime; // 冲锋剩余持续秒数。
+        private Vector2 m_moveIntent; // 本帧普通移动意图向量（每帧结束清零）。
+        private bool m_isMovementStopped; // 本帧是否被 stop 动作显式禁止普通移动。
+
+        /// <summary>
+        /// 构造指定阵营的战斗单位。
+        /// </summary>
+        /// <param name="faction">单位所属阵营。</param>
+        protected CombatUnitBase(EBattleFaction faction)
+        {
+            Faction = faction;
+            ForwardDirection = faction == EBattleFaction.Enemy ? Vector2.down : Vector2.up;
+        }
+
+        /// <summary>单位出生启用时发出的表现事件。</summary>
+        public event Action<CombatUnitBase> OnSpawn;
+
+        /// <summary>单位受击掉血时发出的表现事件（参数：受击单位、攻击者、最终伤害）。</summary>
+        public event Action<CombatUnitBase, CombatUnitBase, float> OnHurt;
+
+        /// <summary>单位死亡时发出的表现事件（参数：死亡单位、击杀者）。</summary>
+        public event Action<CombatUnitBase, CombatUnitBase> OnDeath;
+
+        /// <summary>单位开始施法时发出的语义动画事件（参数：施法单位、语义动画键如 skill1）。</summary>
+        public event Action<CombatUnitBase, string> OnCastStart;
+
+        /// <summary>单位发出的通用语义表现事件（参数：来源单位、表现语义名如 camera_shake / roar）。</summary>
+        public event Action<CombatUnitBase, string> OnDisplayEvent;
+
+        /// <summary>获取或设置实例级唯一运行时 ID。</summary>
+        public int InstanceID { get; internal set; }
+
+        /// <summary>获取或设置来源单位配置 ID。</summary>
+        public int UnitConfigID { get; set; }
+
+        /// <summary>获取或设置来源美术配置 ID。</summary>
+        public int ArtID { get; set; }
+
+        /// <summary>获取单位所属阵营。</summary>
+        public EBattleFaction Faction { get; }
+
+        /// <summary>获取或设置单位语义标签位掩码。</summary>
+        public EUnitTag Tags { get; set; }
+
+        /// <summary>获取或设置单位逻辑世界坐标（2D 平面）。</summary>
+        public Vector2 Position { get; set; }
+
+        /// <summary>获取或设置单位前进默认朝向。</summary>
+        public Vector2 ForwardDirection { get; set; }
+
+        /// <summary>获取或设置单位逻辑碰撞半径。</summary>
+        public float Radius { get; set; } = 0.5f;
+
+        /// <summary>获取属性容器。</summary>
+        public AttrContainer Attr => m_attr;
+
+        /// <summary>获取所属战斗世界模拟上下文。</summary>
+        public BattleSimulation Simulation { get; internal set; }
+
+        /// <summary>获取当前单位是否存活（已启用、未死亡且未打移除标记）。</summary>
+        public bool IsAlive => IsEnabled && !m_isDead && !IsMarkedForRemoval;
+
+        /// <summary>获取当前单位是否正处于施法时间轴独占期。</summary>
+        public bool IsCasting => m_activeCastBehavior != null;
+
+        /// <summary>获取当前正在施法的行为条目（未施法时为 null）。</summary>
+        public BehaviorEntry ActiveCastBehavior => m_activeCastBehavior;
+
+        /// <summary>获取当前单位是否处于冲锋状态。</summary>
+        public bool IsDashing => m_isDashing;
+
+        /// <summary>获取按配置先后顺序排列的全部行为只读列表。</summary>
+        public IReadOnlyList<BehaviorEntry> AllBehaviors => m_allBehaviors;
+
+        /// <summary>
+        /// 绑定外部伤害修正器（预留 Buff 系统挂点）。
+        /// </summary>
+        /// <param name="modifier">伤害修正器；传 null 解除绑定。</param>
+        public void SetDamageModifier(IDamageModifier modifier)
+        {
+            m_damageModifier = modifier;
+        }
+
+        /// <summary>
+        /// 判断当前单位是否拥有指定语义标签。
+        /// </summary>
+        /// <param name="tag">要检查的标签。</param>
+        /// <returns>包含该标签时返回 true。</returns>
+        public bool HasTag(EUnitTag tag)
+        {
+            return tag != EUnitTag.None && (Tags & tag) == tag;
+        }
+
+        /// <summary>
+        /// 装配一条行为：保留总列表顺序，并按是否实现 IEventTrigger 自动分拣到事件桶或轮询列表。
+        /// </summary>
+        /// <param name="entry">已装配的行为条目。</param>
+        /// <exception cref="ArgumentNullException">行为条目为空时抛出。</exception>
+        public void AddBehavior(BehaviorEntry entry)
+        {
+            if (entry == null)
+            {
+                throw new ArgumentNullException(nameof(entry));
+            }
+
+            m_allBehaviors.Add(entry);
+            if (entry.IsEventDriven)
+            {
+                IReadOnlyList<EGameEvent> events = entry.SubscribedEvents;
+                for (int index = 0; index < events.Count; index++)
+                {
+                    EGameEvent gameEvent = events[index];
+                    List<BehaviorEntry> bucket;
+                    if (!m_eventBuckets.TryGetValue(gameEvent, out bucket))
+                    {
+                        bucket = new List<BehaviorEntry>();
+                        m_eventBuckets.Add(gameEvent, bucket);
+                    }
+
+                    if (!bucket.Contains(entry))
+                    {
+                        bucket.Add(entry);
+                    }
+                }
+            }
+            else
+            {
+                m_pollingBehaviors.Add(entry);
+            }
+        }
+
+        /// <summary>
+        /// 清空已装配的全部行为条目（重新装配或彻底销毁前调用）。
+        /// </summary>
+        public void ClearBehaviors()
+        {
+            if (m_activeCastBehavior != null)
+            {
+                m_activeCastBehavior.InterruptCast(this);
+            }
+
+            m_allBehaviors.Clear();
+            m_pollingBehaviors.Clear();
+            m_eventBuckets.Clear();
+        }
+
+        /// <summary>
+        /// 统一受击伤害流水线：判活 → Buff 修正与防御减免 → 掉血 → 受击事件 → 死亡标记（不立即 OnDisable）。
+        /// </summary>
+        /// <param name="attacker">伤害来源单位（环境伤害可为空）。</param>
+        /// <param name="rawDamage">原始伤害值。</param>
+        /// <returns>实际扣除的伤害值。</returns>
+        public float TakeDamage(CombatUnitBase attacker, float rawDamage)
+        {
+            if (!IsAlive || rawDamage <= 0f)
+            {
+                return 0f;
+            }
+
+            // 1. Buff 伤害修正预留环节 + 防御力结算（至少造成 1 点保底伤害）。
+            float modifiedDamage = m_damageModifier != null
+                ? m_damageModifier.ModifyIncomingDamage(this, attacker, rawDamage)
+                : rawDamage;
+            float defense = m_attr.Get(EAttrType.Defense);
+            float finalDamage = Mathf.Max(1f, modifiedDamage - defense);
+
+            // 2. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件。
+            m_attr.ChangeHp(-finalDamage);
+            OnHurt?.Invoke(this, attacker, finalDamage);
+            DispatchEvent(EGameEvent.OnHurt);
+
+            // 3. 生命归零时判定死亡：发事件、触发 OnDeath / 击杀者 OnKill、打移除标记等待帧末清扫。
+            if (m_attr.CurrentHp <= 0f)
+            {
+                m_isDead = true;
+                if (m_activeCastBehavior != null)
+                {
+                    m_activeCastBehavior.InterruptCast(this);
+                }
+
+                OnDeath?.Invoke(this, attacker);
+                DispatchEvent(EGameEvent.OnDeath);
+                if (attacker != null && attacker.IsAlive)
+                {
+                    attacker.DispatchEvent(EGameEvent.OnKill);
+                }
+
+                MarkForRemoval();
+            }
+
+            return finalDamage;
+        }
+
+        /// <summary>
+        /// 按事件类型直达分发给对应的事件触发器桶。
+        /// </summary>
+        /// <param name="gameEvent">发生的战斗事件。</param>
+        public void DispatchEvent(EGameEvent gameEvent)
+        {
+            List<BehaviorEntry> bucket;
+            if (!m_eventBuckets.TryGetValue(gameEvent, out bucket))
+            {
+                return;
+            }
+
+            for (int index = 0; index < bucket.Count; index++)
+            {
+                bucket[index].NotifyEvent(gameEvent, this);
+            }
+        }
+
+        /// <summary>
+        /// 设置本帧普通移动意图（会被 stop 与 dash 覆盖）。
+        /// </summary>
+        /// <param name="velocity">本帧期望的逻辑速度向量。</param>
+        public void SetMoveIntent(Vector2 velocity)
+        {
+            m_moveIntent = velocity;
+        }
+
+        /// <summary>
+        /// 声明本帧停止普通移动（如进入攻击距离后由 stop 动作调用）。
+        /// </summary>
+        public void StopMovement()
+        {
+            m_isMovementStopped = true;
+            m_moveIntent = Vector2.zero;
+        }
+
+        /// <summary>
+        /// 启动冲锋状态，在持续时间内覆盖普通移动意图并高速朝目标方向位移。
+        /// </summary>
+        /// <param name="direction">冲锋方向向量。</param>
+        /// <param name="speed">冲锋速度（单位/秒）。</param>
+        /// <param name="duration">冲锋持续时长（秒）。</param>
+        public void StartDash(Vector2 direction, float speed, float duration)
+        {
+            if (speed <= 0f || duration <= 0f)
+            {
+                return;
+            }
+
+            m_dashDirection = direction.sqrMagnitude > 0.0001f ? direction.normalized : ForwardDirection;
+            m_dashSpeed = speed;
+            m_dashRemainingTime = duration;
+            m_isDashing = true;
+        }
+
+        /// <summary>
+        /// 发出施法动画语义事件（供 cast_display 动作调用，表现层经 art 表 animMap 映射真实 Spine 动画）。
+        /// </summary>
+        /// <param name="animKey">语义动画名（如 skill1）。</param>
+        public void RaiseCastStart(string animKey)
+        {
+            OnCastStart?.Invoke(this, animKey);
+        }
+
+        /// <summary>
+        /// 发出通用语义表现事件（供 notify_display 动作调用，同时广播到单位事件与全局表现总线）。
+        /// </summary>
+        /// <param name="eventName">表现语义名（如 camera_shake、roar）。</param>
+        public void RaiseDisplayEvent(string eventName)
+        {
+            OnDisplayEvent?.Invoke(this, eventName);
+            Simulation?.DisplayBus.Publish(this, eventName);
+        }
+
+        /// <summary>
+        /// 进入施法独占期（由 BehaviorEntry 时间轴内部调用）。
+        /// </summary>
+        /// <param name="behavior">当前占用的施法行为。</param>
+        internal void BeginCasting(BehaviorEntry behavior)
+        {
+            m_activeCastBehavior = behavior;
+            StopMovement();
+        }
+
+        /// <summary>
+        /// 退出施法独占期（由 BehaviorEntry 时间轴内部调用）。
+        /// </summary>
+        /// <param name="behavior">结束占用的施法行为。</param>
+        internal void EndCasting(BehaviorEntry behavior)
+        {
+            if (ReferenceEquals(m_activeCastBehavior, behavior))
+            {
+                m_activeCastBehavior = null;
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override void OnEnableInternal()
+        {
+            // 池化复用与首次出生均完整重置血量、状态位与全部行为状态槽。
+            m_isDead = false;
+            m_activeCastBehavior = null;
+            m_isDashing = false;
+            m_dashRemainingTime = 0f;
+            m_moveIntent = Vector2.zero;
+            m_isMovementStopped = false;
+            m_attr.Reset();
+
+            for (int index = 0; index < m_allBehaviors.Count; index++)
+            {
+                m_allBehaviors[index].Reset();
+            }
+
+            OnSpawn?.Invoke(this);
+            DispatchEvent(EGameEvent.OnSpawn);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnUpdateInternal(float deltaTime)
+        {
+            if (m_isDead)
+            {
+                return;
+            }
+
+            m_moveIntent = Vector2.zero;
+            m_isMovementStopped = false;
+
+            // 1. 施法态优先独占：仅推进正在施法的行为时间轴，其余行为只走冷却不抢占执行。
+            if (m_activeCastBehavior != null)
+            {
+                BehaviorEntry castingBehavior = m_activeCastBehavior;
+                for (int index = 0; index < m_allBehaviors.Count; index++)
+                {
+                    BehaviorEntry entry = m_allBehaviors[index];
+                    if (!ReferenceEquals(entry, castingBehavior))
+                    {
+                        entry.TickCooldownOnly(deltaTime);
+                    }
+                }
+
+                castingBehavior.Tick(this, deltaTime);
+            }
+            else
+            {
+                // 2. 非施法态：事件行为推进冷却，轮询行为按配置先后顺序执行。
+                for (int index = 0; index < m_allBehaviors.Count; index++)
+                {
+                    BehaviorEntry entry = m_allBehaviors[index];
+                    if (entry.IsEventDriven)
+                    {
+                        entry.TickCooldownOnly(deltaTime);
+                    }
+                    else
+                    {
+                        entry.Tick(this, deltaTime);
+                        if (m_isDead || m_activeCastBehavior != null)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 3. 统一结算本帧位移：冲锋覆盖普通移动意图；施法与 stop 禁止普通位移。
+            ApplyMovement(deltaTime);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDisableInternal()
+        {
+            if (m_activeCastBehavior != null)
+            {
+                m_activeCastBehavior.InterruptCast(this);
+            }
+
+            m_isDashing = false;
+            m_dashRemainingTime = 0f;
+            m_moveIntent = Vector2.zero;
+            m_isMovementStopped = false;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDestroyInternal()
+        {
+            ClearBehaviors();
+            OnSpawn = null;
+            OnHurt = null;
+            OnDeath = null;
+            OnCastStart = null;
+            OnDisplayEvent = null;
+            m_damageModifier = null;
+            m_attr.SetModifierProvider(null);
+            Simulation = null;
+        }
+
+        private void ApplyMovement(float deltaTime)
+        {
+            if (m_isDashing)
+            {
+                float step = Mathf.Min(deltaTime, m_dashRemainingTime);
+                Position += m_dashDirection * (m_dashSpeed * step);
+                m_dashRemainingTime -= deltaTime;
+                if (m_dashRemainingTime <= 0f)
+                {
+                    m_isDashing = false;
+                    m_dashRemainingTime = 0f;
+                }
+
+                return;
+            }
+
+            if (m_isMovementStopped || m_activeCastBehavior != null)
+            {
+                return;
+            }
+
+            if (m_moveIntent.sqrMagnitude > 0f)
+            {
+                Position += m_moveIntent * deltaTime;
+            }
+        }
+    }
+}

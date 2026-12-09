@@ -1,0 +1,13 @@
+<module name="">
+  <bean name="BehaviorConfig">
+    <var name="id" type="int"/>
+    <var name="trigger" type="ETriggerType"/>
+    <var name="trigger_args" type="string"/>
+    <var name="action" type="EActionType"/>
+    <var name="action_args" type="string"/>
+    <var name="cooldown" type="float"/>
+    <var name="limit" type="int"/>
+    <var name="chance" type="float"/>
+  </bean>
+  <table name="BehaviorConfigTable" value="BehaviorConfig" input="BehaviorConfig.xlsx" index="id" group="c"/>
+</module>

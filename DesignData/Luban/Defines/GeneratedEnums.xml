@@ -1,13 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <module name="">
+  <enum name="EBattleFaction">
+    <var name="Player" value="0" />
+    <var name="Enemy" value="1" />
+    <var name="Neutral" value="2" />
+  </enum>
+  <enum name="EActionType">
+    <var name="MoveForward" value="0" />
+    <var name="Stop" value="1" />
+    <var name="MeleeAttack" value="2" />
+    <var name="Shoot" value="3" />
+    <var name="Aoe" value="4" />
+    <var name="NotifyDisplay" value="5" />
+    <var name="CastDisplay" value="6" />
+    <var name="Dash" value="7" />
+    <var name="Spawn" value="8" />
+    <var name="Sequence" value="9" />
+    <var name="RandomOne" value="10" />
+  </enum>
+  <enum name="ETriggerType">
+    <var name="Always" value="0" />
+    <var name="InRange" value="1" />
+    <var name="Interval" value="2" />
+    <var name="HpBelow" value="3" />
+    <var name="OnEvent" value="4" />
+    <var name="AllOf" value="5" />
+    <var name="AnyOf" value="6" />
+    <var name="Not" value="7" />
+  </enum>
+  <enum name="ETargetStrategy">
+    <var name="Nearest" value="0" />
+    <var name="LowestHp" value="1" />
+    <var name="Frontmost" value="2" />
+  </enum>
+  <enum name="EUIJumpMode">
+    <var name="Overlay" value="0" />
+    <var name="Push" value="1" />
+  </enum>
   <enum name="EUIBackMode">
     <var name="ReturnToSource" value="0" />
     <var name="InheritSource" value="1" />
     <var name="Explicit" value="2" />
     <var name="Disabled" value="3" />
   </enum>
-  <enum name="EUIJumpMode">
-    <var name="Overlay" value="0" />
-    <var name="Push" value="1" />
+  <enum name="EGameEvent">
+    <var name="OnSpawn" value="0" />
+    <var name="OnHurt" value="1" />
+    <var name="OnDeath" value="2" />
+    <var name="OnKill" value="3" />
   </enum>
 </module>

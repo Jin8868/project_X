@@ -1,0 +1,16 @@
+<module name="">
+  <bean name="UnitConfig">
+    <var name="id" type="int"/>
+    <var name="faction" type="EBattleFaction"/>
+    <var name="max_hp" type="float"/>
+    <var name="atk" type="float"/>
+    <var name="attack_speed" type="float"/>
+    <var name="defense" type="float"/>
+    <var name="move_speed" type="float"/>
+    <var name="radius" type="float"/>
+    <var name="tags" type="(list#sep=,),string"/>
+    <var name="behaviors" type="(list#sep=,),int#ref=BehaviorConfigTable"/>
+    <var name="art_id" type="int#ref=ArtConfigTable"/>
+  </bean>
+  <table name="UnitConfigTable" value="UnitConfig" input="UnitConfig.xlsx" index="id" group="c"/>
+</module>

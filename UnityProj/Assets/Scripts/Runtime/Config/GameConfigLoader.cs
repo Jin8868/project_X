@@ -23,6 +23,11 @@ namespace Game
             config.Register(new MonsterConfigTableProvider(tables.MonsterConfigTable));
             config.Register(new WaveConfigTableProvider(tables.WaveConfigTable));
             config.Register(new LevelConfigTableProvider(tables.LevelConfigTable));
+            config.Register(new ArtConfigTableProvider(tables.ArtConfigTable));
+            config.Register(new BehaviorConfigTableProvider(tables.BehaviorConfigTable));
+            config.Register(new BehaviorConditionConfigTableProvider(tables.BehaviorConditionConfigTable));
+            config.Register(new BehaviorStepConfigTableProvider(tables.BehaviorStepConfigTable));
+            config.Register(new UnitConfigTableProvider(tables.UnitConfigTable));
         }
 
         /// <summary>

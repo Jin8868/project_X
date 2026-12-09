@@ -1,0 +1,9 @@
+<module name="">
+  <bean name="BehaviorConditionConfig">
+    <var name="id" type="int"/>
+    <var name="behavior_id" type="int#ref=BehaviorConfigTable"/>
+    <var name="trigger" type="ETriggerType"/>
+    <var name="trigger_args" type="string"/>
+  </bean>
+  <table name="BehaviorConditionConfigTable" value="BehaviorConditionConfig" input="BehaviorConditionConfig.xlsx" index="id" group="c"/>
+</module>

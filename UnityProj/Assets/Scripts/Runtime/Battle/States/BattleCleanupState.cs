@@ -40,7 +40,8 @@ namespace Game.Battle
         {
             try
             {
-                // TODO：在此回收战场对象池实体、销毁战斗场景节点并关闭战斗 HUD/结算弹窗。
+                // 清理本局纯 C# 战斗世界实体并释放全部预加载资源句柄。
+                Context.Simulation?.Clear();
                 Context.ResourceCache.ReleaseAll();
 
                 // 释放 YooAsset 闲置资源包与未被引用的纹理/骨骼资产。
