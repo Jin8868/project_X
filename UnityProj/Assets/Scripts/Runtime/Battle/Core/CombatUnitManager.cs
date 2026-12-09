@@ -49,6 +49,17 @@ namespace Game.Battle
         /// <summary>获取只读活跃单位列表。</summary>
         public IReadOnlyList<CombatUnitBase> ActiveUnits => m_activeUnits;
 
+        /// <summary>
+        /// 按阵营获取只读活跃单位桶（零分配，供子弹扫掠碰撞检测按阵营直接遍历）。
+        /// </summary>
+        /// <param name="faction">目标阵营。</param>
+        /// <returns>对应阵营的活跃单位只读列表；无记录时返回 null。</returns>
+        public IReadOnlyList<CombatUnitBase> GetFactionBucket(EBattleFaction faction)
+        {
+            List<CombatUnitBase> bucket;
+            return m_factionBuckets.TryGetValue(faction, out bucket) ? bucket : null;
+        }
+
         /// <summary>获取当前绑定的单一时间源。</summary>
         public IBattleTimeSource TimeSource => m_timeSource;
 
@@ -228,6 +239,21 @@ namespace Game.Battle
                 return null;
             }
 
+            if (strategy == ETargetStrategy.Densest)
+            {
+                CombatUnitBase anchor;
+                Vector2 center;
+                bool found = FindDensestEnemyPoint(
+                    requester,
+                    2.5f,
+                    maxRange,
+                    requiredTags,
+                    excludedTags,
+                    out anchor,
+                    out center);
+                return found ? anchor : null;
+            }
+
             EBattleFaction enemyFaction = ResolveEnemyFaction(requester.Faction);
             List<CombatUnitBase> candidates = QueryFactionUnitsIntoBuffer(
                 enemyFaction,
@@ -256,6 +282,104 @@ namespace Game.Battle
             }
 
             return bestTarget;
+        }
+
+        /// <summary>
+        /// 索敌策略 Densest：对敌方存活单位执行密度采样，选出怪最密集的簇并计算加权中心坐标（零 GC 分配）。
+        /// </summary>
+        /// <param name="requester">发起索敌的单位。</param>
+        /// <param name="clusterRadius">单簇密度采样半径。</param>
+        /// <param name="maxRange">最大搜索距离（小于等于 0 表示不限距离）。</param>
+        /// <param name="requiredTags">要求包含的标签掩码。</param>
+        /// <param name="excludedTags">要求排除的标签掩码。</param>
+        /// <param name="anchorTarget">输出最密集簇的锚点敌方单位。</param>
+        /// <param name="weightedCenter">输出该最密集簇的加权中心坐标。</param>
+        /// <returns>存在符合条件的敌方单位时返回 true。</returns>
+        public bool FindDensestEnemyPoint(
+            CombatUnitBase requester,
+            float clusterRadius,
+            float maxRange,
+            EUnitTag requiredTags,
+            EUnitTag excludedTags,
+            out CombatUnitBase anchorTarget,
+            out Vector2 weightedCenter)
+        {
+            anchorTarget = null;
+            weightedCenter = Vector2.zero;
+            if (requester == null)
+            {
+                return false;
+            }
+
+            EBattleFaction enemyFaction = ResolveEnemyFaction(requester.Faction);
+            List<CombatUnitBase> candidates = QueryFactionUnitsIntoBuffer(
+                enemyFaction,
+                requester.Position,
+                maxRange,
+                requiredTags,
+                excludedTags,
+                includeTargetRadius: true);
+
+            int count = candidates.Count;
+            if (count == 0)
+            {
+                return false;
+            }
+
+            if (count == 1)
+            {
+                anchorTarget = candidates[0];
+                weightedCenter = anchorTarget.Position;
+                return true;
+            }
+
+            float sampleRadius = Mathf.Max(0.5f, clusterRadius);
+            float radiusSq = sampleRadius * sampleRadius;
+            float bestDensityScore = -1f;
+            float bestDistanceTieBreak = float.MaxValue;
+            CombatUnitBase bestAnchor = candidates[0];
+            Vector2 bestWeightedCenter = candidates[0].Position;
+
+            // 以每个候选单位为采样核心，统计采样半径内的近邻加权密度，选出密度最高的怪堆中心。
+            for (int outer = 0; outer < count; outer++)
+            {
+                CombatUnitBase core = candidates[outer];
+                Vector2 corePos = core.Position;
+                float densityScore = 0f;
+                float totalWeight = 0f;
+                Vector2 weightedPosSum = Vector2.zero;
+
+                for (int inner = 0; inner < count; inner++)
+                {
+                    Vector2 otherPos = candidates[inner].Position;
+                    float distSq = (otherPos - corePos).sqrMagnitude;
+                    if (distSq > radiusSq)
+                    {
+                        continue;
+                    }
+
+                    // 距离越近权重越高（[1, 2]），兼顾簇内怪数量与紧凑度。
+                    float weight = 2f - (distSq / radiusSq);
+                    densityScore += weight;
+                    totalWeight += weight;
+                    weightedPosSum += otherPos * weight;
+                }
+
+                float distToRequesterSq = (corePos - requester.Position).sqrMagnitude;
+                if (densityScore > bestDensityScore + 0.0001f ||
+                    (Mathf.Abs(densityScore - bestDensityScore) <= 0.0001f &&
+                     distToRequesterSq < bestDistanceTieBreak))
+                {
+                    bestDensityScore = densityScore;
+                    bestDistanceTieBreak = distToRequesterSq;
+                    bestAnchor = core;
+                    bestWeightedCenter = totalWeight > 0f ? weightedPosSum / totalWeight : corePos;
+                }
+            }
+
+            anchorTarget = bestAnchor;
+            weightedCenter = bestWeightedCenter;
+            return true;
         }
 
         /// <summary>

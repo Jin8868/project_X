@@ -19,20 +19,18 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 单局纯 C# 战斗逻辑世界：聚合 CombatUnitManager、临时直线弹列表、表现总线与随机数源，可无渲染独立运行。
+    /// 单局纯 C# 战斗逻辑世界：聚合 CombatUnitManager、BulletManager、表现总线与随机数源，可无渲染独立运行。
     /// </summary>
     public sealed class BattleSimulation
     {
         private readonly CombatUnitManager m_unitManager; // 战斗单位调度与索敌管理器。
+        private readonly BulletManager m_bulletManager; // 子弹对象池与碰撞调度管理器。
         private readonly BattleDisplayBus m_displayBus = new BattleDisplayBus(); // 全局表现语义事件总线。
-        private readonly List<SimpleProjectile> m_projectiles = new List<SimpleProjectile>(); // 活跃临时弹丸列表。
-        private readonly List<SimpleProjectile> m_pendingProjectiles = new List<SimpleProjectile>(); // 延迟入列弹丸。
-        private readonly List<CombatUnitBase> m_sharedQueryBuffer = new List<CombatUnitBase>(); // AOE/碰撞复用缓冲。
+        private readonly List<CombatUnitBase> m_sharedQueryBuffer = new List<CombatUnitBase>(); // AOE 查询复用缓冲。
         private readonly System.Random m_random; // 确定性随机数源（便于无渲染测试复现）。
 
         private IUnitSpawner m_unitSpawner; // 单位工厂召唤接口。
-        private BattleConfigRepository m_configRepository; // 战斗配置仓库（供 BuffContainer 查 BuffDefinition）。
-        private bool m_isSteppingProjectiles; // 是否正处于弹丸更新遍历期间。
+        private BattleConfigRepository m_configRepository; // 战斗配置仓库（供 BuffContainer 与 BulletFactory 查表）。
         private int m_lastAliveEnemyCount; // 上一帧存活敌方数量，用于检测全怪清空钩子。
 
         /// <summary>
@@ -43,17 +41,18 @@ namespace Game.Battle
         public BattleSimulation(IBattleTimeSource timeSource = null, int randomSeed = 12345)
         {
             m_unitManager = new CombatUnitManager(timeSource);
+            m_bulletManager = new BulletManager(this);
             m_random = new System.Random(randomSeed);
         }
 
-        /// <summary>当临时直线弹发射时发出（可供表现层绘制子弹视觉占位）。</summary>
-        public event Action<CombatUnitBase, SimpleProjectile> ProjectileSpawned;
-
-        /// <summary>当场上存活敌方单位从有变为全清空时触发（阶段 10.1 波次结束钩子）。</summary>
+        /// <summary>当场上存活敌方单位从有变为全清空时触发（波次结束钩子）。</summary>
         public event Action AllEnemiesCleared;
 
         /// <summary>获取战斗单位调度与索敌管理器。</summary>
         public CombatUnitManager UnitManager => m_unitManager;
+
+        /// <summary>获取子弹对象池与碰撞调度管理器。</summary>
+        public BulletManager BulletManager => m_bulletManager;
 
         /// <summary>获取全局表现语义事件总线。</summary>
         public BattleDisplayBus DisplayBus => m_displayBus;
@@ -61,8 +60,8 @@ namespace Game.Battle
         /// <summary>获取绑定的战斗配置仓库。</summary>
         public BattleConfigRepository ConfigRepository => m_configRepository;
 
-        /// <summary>获取当前活跃临时直线弹数量。</summary>
-        public int ActiveProjectileCount => m_projectiles.Count + m_pendingProjectiles.Count;
+        /// <summary>获取当前活跃子弹总数。</summary>
+        public int ActiveBulletCount => m_bulletManager.ActiveCount;
 
         /// <summary>获取当前累计战斗逻辑时长（若已绑定时间源）。</summary>
         public float ElapsedBattleTime =>
@@ -78,12 +77,13 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 绑定战斗配置仓库（供单位 BuffContainer 查表挂载 Buff）。
+        /// 绑定战斗配置仓库（同时自动配置 BuffContainer 查表与 BulletFactory 子弹装配工厂）。
         /// </summary>
         /// <param name="repository">战斗配置仓库。</param>
         public void SetConfigRepository(BattleConfigRepository repository)
         {
             m_configRepository = repository;
+            m_bulletManager.SetFactory(repository != null ? new BulletFactory(repository) : null);
         }
 
         /// <summary>
@@ -127,84 +127,6 @@ namespace Game.Battle
             }
 
             return m_unitSpawner.SpawnUnit(unitConfigID, position);
-        }
-
-        /// <summary>
-        /// 发射一枚临时直线弹（弹丸系统接入前的占位实现）。
-        /// </summary>
-        /// <param name="owner">发射者单位。</param>
-        /// <param name="bulletID">弹丸配置 ID。</param>
-        /// <param name="direction">飞行方向。</param>
-        /// <param name="damage">命中伤害值。</param>
-        /// <param name="requiredTags">要求命中的标签掩码。</param>
-        /// <param name="excludedTags">排除命中的标签掩码。</param>
-        /// <param name="onHitBuffID">命中附加 Buff ID（0 表示无）。</param>
-        /// <param name="onHitBuffStacks">命中附加 Buff 层数。</param>
-        /// <param name="aoeRadius">命中爆炸半径（0 表示单体）。</param>
-        /// <returns>创建并入列的临时弹丸对象。</returns>
-        public SimpleProjectile SpawnSimpleProjectile(
-            CombatUnitBase owner,
-            int bulletID,
-            Vector2 direction,
-            float damage,
-            EUnitTag requiredTags = EUnitTag.None,
-            EUnitTag excludedTags = EUnitTag.None,
-            int onHitBuffID = 0,
-            int onHitBuffStacks = 1,
-            float aoeRadius = 0f)
-        {
-            SimpleProjectile projectile = new SimpleProjectile();
-            projectile.Setup(
-                owner,
-                bulletID,
-                owner.Position,
-                direction,
-                damage,
-                requiredTags,
-                excludedTags,
-                onHitBuffID: onHitBuffID,
-                onHitBuffStacks: onHitBuffStacks,
-                aoeRadius: aoeRadius);
-            projectile.OnEnable();
-
-            if (m_isSteppingProjectiles)
-            {
-                m_pendingProjectiles.Add(projectile);
-            }
-            else
-            {
-                m_projectiles.Add(projectile);
-            }
-
-            ProjectileSpawned?.Invoke(owner, projectile);
-            return projectile;
-        }
-
-        /// <summary>
-        /// 查找以指定坐标为中心与弹丸圆碰撞的首个敌方存活单位（零分配）。
-        /// </summary>
-        /// <param name="attacker">攻击者单位。</param>
-        /// <param name="center">检测圆心。</param>
-        /// <param name="radius">检测半径。</param>
-        /// <param name="requiredTags">要求包含的标签。</param>
-        /// <param name="excludedTags">要求排除的标签。</param>
-        /// <returns>首个命中的敌方单位；无命中返回 null。</returns>
-        public CombatUnitBase FindFirstHitEnemy(
-            CombatUnitBase attacker,
-            Vector2 center,
-            float radius,
-            EUnitTag requiredTags,
-            EUnitTag excludedTags)
-        {
-            m_unitManager.QueryEnemiesInRadius(
-                attacker,
-                center,
-                radius,
-                requiredTags,
-                excludedTags,
-                m_sharedQueryBuffer);
-
-            return m_sharedQueryBuffer.Count > 0 ? m_sharedQueryBuffer[0] : null;
         }
 
         /// <summary>
@@ -302,7 +224,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 推进一帧纯逻辑战斗模拟（先驱动全部战斗单位，再驱动临时弹丸，均走 mark &amp; sweep）。
+        /// 推进一帧纯逻辑战斗模拟（先驱动全部战斗单位，再驱动子弹对象池，均走帧末 mark &amp; sweep）。
         /// </summary>
         /// <param name="deltaTime">本步战斗逻辑增量时间（秒）。</param>
         public void Step(float deltaTime)
@@ -315,11 +237,11 @@ namespace Game.Battle
             // 1. 驱动全部活跃单位及帧末清扫。
             m_unitManager.Step(deltaTime);
 
-            // 2. 驱动临时直线弹及帧末清扫（命中可能造成单位死亡，清扫后再补一次单位清扫）。
-            StepProjectiles(deltaTime);
+            // 2. 驱动子弹池及帧末归还（命中可能造成单位死亡，清扫后再补一次单位清扫）。
+            m_bulletManager.Step(deltaTime);
             m_unitManager.SweepMarkedUnits();
 
-            // 3. 阶段 10.1 波次结束钩子：检测敌方存活数由正数清零时广播 AllEnemiesCleared。
+            // 3. 波次结束钩子：检测敌方存活数由正数清零时广播 AllEnemiesCleared。
             int aliveEnemies = m_unitManager.CountAlive(Game.Config.EBattleFaction.Enemy);
             if (m_lastAliveEnemyCount > 0 && aliveEnemies == 0)
             {
@@ -333,83 +255,18 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 清理本局全部单位、弹丸与事件订阅。
+        /// 清理本局全部单位、子弹池与事件订阅。
         /// </summary>
         public void Clear()
         {
             m_unitManager.ClearAll(destroyUnits: true);
-            ClearProjectiles();
+            m_bulletManager.ClearAll();
             m_sharedQueryBuffer.Clear();
             m_displayBus.Clear();
-            ProjectileSpawned = null;
             AllEnemiesCleared = null;
             m_unitSpawner = null;
             m_configRepository = null;
             m_lastAliveEnemyCount = 0;
-        }
-
-        private void StepProjectiles(float deltaTime)
-        {
-            m_isSteppingProjectiles = true;
-            try
-            {
-                int count = m_projectiles.Count;
-                for (int index = 0; index < count; index++)
-                {
-                    SimpleProjectile projectile = m_projectiles[index];
-                    if (projectile.IsMarkedForRemoval || !projectile.IsEnabled)
-                    {
-                        continue;
-                    }
-
-                    projectile.OnUpdate(deltaTime);
-                }
-            }
-            finally
-            {
-                m_isSteppingProjectiles = false;
-            }
-
-            // 并入本帧新发射的弹丸。
-            if (m_pendingProjectiles.Count > 0)
-            {
-                for (int index = 0; index < m_pendingProjectiles.Count; index++)
-                {
-                    m_projectiles.Add(m_pendingProjectiles[index]);
-                }
-
-                m_pendingProjectiles.Clear();
-            }
-
-            // 清扫已命中或超时的弹丸。
-            for (int index = m_projectiles.Count - 1; index >= 0; index--)
-            {
-                SimpleProjectile projectile = m_projectiles[index];
-                if (!projectile.IsMarkedForRemoval)
-                {
-                    continue;
-                }
-
-                m_projectiles.RemoveAt(index);
-                projectile.OnDisable();
-            }
-        }
-
-        private void ClearProjectiles()
-        {
-            for (int index = 0; index < m_pendingProjectiles.Count; index++)
-            {
-                m_pendingProjectiles[index].OnDestroy();
-            }
-
-            m_pendingProjectiles.Clear();
-
-            for (int index = 0; index < m_projectiles.Count; index++)
-            {
-                m_projectiles[index].OnDestroy();
-            }
-
-            m_projectiles.Clear();
         }
     }
 }

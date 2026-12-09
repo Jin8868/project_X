@@ -1,0 +1,13 @@
+<module name="">
+  <bean name="BulletConfig">
+    <var name="id" type="int"/>
+    <var name="mover" type="EBulletMoverType"/>
+    <var name="mover_args" type="string"/>
+    <var name="hit_type" type="EBulletHitType"/>
+    <var name="hit_args" type="string"/>
+    <var name="effects" type="(list#sep=,),int#ref=BulletEffectConfigTable"/>
+    <var name="art_id" type="int#ref=ArtConfigTable"/>
+    <var name="radius" type="float"/>
+  </bean>
+  <table name="BulletConfigTable" value="BulletConfig" input="BulletConfig.xlsx" index="id" group="c"/>
+</module>

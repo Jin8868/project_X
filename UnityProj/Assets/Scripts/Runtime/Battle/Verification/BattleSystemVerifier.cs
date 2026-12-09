@@ -79,8 +79,8 @@ namespace Game.Battle
             public readonly List<float> EventTimes = new List<float>(); // 对应事件触发时的战斗逻辑时刻。
             public readonly List<string> CastKeys = new List<string>(); // 收集到的施法语义动画名。
             public readonly List<float> CastTimes = new List<float>(); // 对应施法动画触发时刻。
-            public int ProjectileCount; // 累计发射弹丸次数。
-            public float LastProjectileTime; // 最近一次发弹时刻。
+            public int BulletCount; // 累计发射子弹次数。
+            public float LastBulletTime; // 最近一次发弹时刻。
             private readonly BattleSimulation m_simulation; // 用于读取当前逻辑时间。
 
             public DisplayEventRecorder(BattleSimulation simulation)
@@ -100,10 +100,10 @@ namespace Game.Battle
                 CastTimes.Add(m_simulation.ElapsedBattleTime);
             }
 
-            public void HandleProjectileSpawned(CombatUnitBase owner, SimpleProjectile projectile)
+            public void HandleBulletSpawned(Bullet bullet)
             {
-                ProjectileCount++;
-                LastProjectileTime = m_simulation.ElapsedBattleTime;
+                BulletCount++;
+                LastBulletTime = m_simulation.ElapsedBattleTime;
             }
         }
 
@@ -257,7 +257,6 @@ namespace Game.Battle
                 {
                     BulletID = 1,
                     Strategy = ETargetStrategy.Nearest,
-                    AtkRatio = 1f,
                 })));
 
             MonsterUnit zombie = new MonsterUnit();
@@ -457,7 +456,7 @@ namespace Game.Battle
                 logBehaviorOrder: false);
 
             DisplayEventRecorder recorder = new DisplayEventRecorder(simulation);
-            simulation.ProjectileSpawned += recorder.HandleProjectileSpawned;
+            simulation.BulletManager.BulletSpawned += recorder.HandleBulletSpawned;
 
             // 装配技能1时间轴(3006: cast_display 0s -> shoot 0.8s -> cast_display 0.4s) + 普通移动(2001)。
             MonsterUnit boss = new MonsterUnit();
@@ -495,7 +494,7 @@ namespace Game.Battle
             }
 
             Assert(Mathf.Approximately(boss.Position.y, castPosY), "施法独占期间移动行为应被执行壳跳过。");
-            Assert(recorder.ProjectileCount == 0, "未满 0.8s delay 时不应提前发射弹丸。");
+            Assert(recorder.BulletCount == 0, "未满 0.8s delay 时不应提前发射子弹。");
 
             // 再推进 0.8s（覆盖 0.8s 发弹与 0.4s 收招）：应发弹并退出施法态。
             for (int step = 0; step < 16; step++)
@@ -504,7 +503,7 @@ namespace Game.Battle
                 simulation.Step(dt);
             }
 
-            Assert(recorder.ProjectileCount == 1, "到达 0.8s delay 后应准确发射 1 发技能弹丸。");
+            Assert(recorder.BulletCount == 1, "到达 0.8s delay 后应准确发射 1 发技能子弹。");
             Assert(!boss.IsCasting && recorder.CastKeys.Contains("recover"), "执行完收招步骤后应退出施法态。");
         }
 

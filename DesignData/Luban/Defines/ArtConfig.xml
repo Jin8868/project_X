@@ -1,10 +1,14 @@
 <module name="">
   <bean name="ArtConfig">
     <var name="id" type="int"/>
+    <var name="type" type="EArtType"/>
     <var name="name_key" type="string"/>
     <var name="prefab_path" type="string"/>
     <var name="spine_path" type="string"/>
     <var name="portrait" type="string"/>
+    <var name="sprite" type="string"/>
+    <var name="trail_fx" type="string"/>
+    <var name="muzzle_fx" type="string"/>
     <var name="hit_fx" type="string"/>
     <var name="death_fx" type="string"/>
     <var name="anim_idle" type="string"/>

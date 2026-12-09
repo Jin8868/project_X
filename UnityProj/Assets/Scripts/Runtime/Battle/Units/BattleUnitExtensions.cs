@@ -36,11 +36,11 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 玩家武器预留接口（弹丸系统接入前可空置，支持运行时动态切换武器）。
+    /// 玩家武器预留接口（支持自定义武器扩展，默认武器直接走 WeaponConfig）。
     /// </summary>
     public interface IWeapon
     {
-        /// <summary>获取武器默认弹丸配置 ID。</summary>
+        /// <summary>获取武器默认子弹配置 ID。</summary>
         int DefaultBulletID { get; }
 
         /// <summary>获取武器基础攻击倍率。</summary>

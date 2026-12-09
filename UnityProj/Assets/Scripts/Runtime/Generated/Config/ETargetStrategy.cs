@@ -16,6 +16,7 @@ namespace Game.Config
         Nearest = 0,
         LowestHp = 1,
         Frontmost = 2,
+        Densest = 3,
     }
 
 } 

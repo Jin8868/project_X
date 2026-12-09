@@ -5,7 +5,7 @@ using Game.Config;
 namespace Game.Battle
 {
     /// <summary>
-    /// 战斗单位与行为配置仓库：索引 Luban 导出的 5 张表，维护子表按 behavior_id 分组及 art.animMap 缓存。
+    /// 战斗配置仓库：索引 Luban 导出的单位、行为、Buff、技能、子弹、效果与武器配置表。
     /// </summary>
     public sealed class BattleConfigRepository
     {
@@ -29,6 +29,12 @@ namespace Game.Battle
             new Dictionary<int, BuffDefinition>(); // 聚合后的运行时 BuffDefinition 字典。
         private readonly Dictionary<int, SkillConfig> m_skills =
             new Dictionary<int, SkillConfig>(); // 技能配置表。
+        private readonly Dictionary<int, BulletEffectConfig> m_bulletEffects =
+            new Dictionary<int, BulletEffectConfig>(); // 子弹效果配置表。
+        private readonly Dictionary<int, BulletConfig> m_bullets =
+            new Dictionary<int, BulletConfig>(); // 子弹配置表。
+        private readonly Dictionary<int, WeaponConfig> m_weapons =
+            new Dictionary<int, WeaponConfig>(); // 武器配置表。
 
         /// <summary>获取全部单位配置只读集合。</summary>
         public IReadOnlyDictionary<int, UnitConfig> Units => m_units;
@@ -54,6 +60,15 @@ namespace Game.Battle
         /// <summary>获取全部技能配置只读集合。</summary>
         public IReadOnlyDictionary<int, SkillConfig> Skills => m_skills;
 
+        /// <summary>获取全部子弹效果配置只读集合。</summary>
+        public IReadOnlyDictionary<int, BulletEffectConfig> BulletEffects => m_bulletEffects;
+
+        /// <summary>获取全部子弹配置只读集合。</summary>
+        public IReadOnlyDictionary<int, BulletConfig> Bullets => m_bullets;
+
+        /// <summary>获取全部武器配置只读集合。</summary>
+        public IReadOnlyDictionary<int, WeaponConfig> Weapons => m_weapons;
+
         /// <summary>
         /// 从已加载的 Luban Tables 集合构建战斗配置仓库。
         /// </summary>
@@ -75,7 +90,10 @@ namespace Game.Battle
                 tables.BehaviorConditionConfigTable.DataList,
                 tables.BehaviorStepConfigTable.DataList,
                 tables.BuffConfigTable.DataList,
-                tables.SkillConfigTable.DataList);
+                tables.SkillConfigTable.DataList,
+                tables.BulletEffectConfigTable.DataList,
+                tables.BulletConfigTable.DataList,
+                tables.WeaponConfigTable.DataList);
             return repository;
         }
 
@@ -89,6 +107,9 @@ namespace Game.Battle
         /// <param name="steps">动作子表列表。</param>
         /// <param name="buffs">Buff 原始行列表（支持同 id 多行多修正）。</param>
         /// <param name="skills">技能配置列表。</param>
+        /// <param name="bulletEffects">子弹效果配置列表。</param>
+        /// <param name="bullets">子弹配置列表。</param>
+        /// <param name="weapons">武器配置列表。</param>
         public void LoadFromLists(
             IReadOnlyList<UnitConfig> units,
             IReadOnlyList<ArtConfig> arts,
@@ -96,7 +117,10 @@ namespace Game.Battle
             IReadOnlyList<BehaviorConditionConfig> conditions,
             IReadOnlyList<BehaviorStepConfig> steps,
             IReadOnlyList<BuffConfig> buffs = null,
-            IReadOnlyList<SkillConfig> skills = null)
+            IReadOnlyList<SkillConfig> skills = null,
+            IReadOnlyList<BulletEffectConfig> bulletEffects = null,
+            IReadOnlyList<BulletConfig> bullets = null,
+            IReadOnlyList<WeaponConfig> weapons = null)
         {
             Clear();
 
@@ -178,6 +202,60 @@ namespace Game.Battle
                     m_skills[skill.Id] = skill;
                 }
             }
+
+            if (bulletEffects != null)
+            {
+                for (int index = 0; index < bulletEffects.Count; index++)
+                {
+                    BulletEffectConfig effect = bulletEffects[index];
+                    m_bulletEffects[effect.Id] = effect;
+                }
+            }
+
+            if (bullets != null)
+            {
+                for (int index = 0; index < bullets.Count; index++)
+                {
+                    BulletConfig bullet = bullets[index];
+                    m_bullets[bullet.Id] = bullet;
+                }
+            }
+
+            if (weapons != null)
+            {
+                for (int index = 0; index < weapons.Count; index++)
+                {
+                    WeaponConfig weapon = weapons[index];
+                    m_weapons[weapon.Id] = weapon;
+                }
+            }
+        }
+
+        /// <summary>尝试按 ID 获取子弹效果配置。</summary>
+        /// <param name="effectID">子弹效果 ID。</param>
+        /// <param name="config">输出子弹效果配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetBulletEffect(int effectID, out BulletEffectConfig config)
+        {
+            return m_bulletEffects.TryGetValue(effectID, out config);
+        }
+
+        /// <summary>尝试按 ID 获取子弹配置。</summary>
+        /// <param name="bulletID">子弹 ID。</param>
+        /// <param name="config">输出子弹配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetBullet(int bulletID, out BulletConfig config)
+        {
+            return m_bullets.TryGetValue(bulletID, out config);
+        }
+
+        /// <summary>尝试按 ID 获取武器配置。</summary>
+        /// <param name="weaponID">武器 ID。</param>
+        /// <param name="config">输出武器配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetWeapon(int weaponID, out WeaponConfig config)
+        {
+            return m_weapons.TryGetValue(weaponID, out config);
         }
 
         /// <summary>尝试按 ID 获取聚合后的运行时 BuffDefinition。</summary>
@@ -336,6 +414,9 @@ namespace Game.Battle
             m_rawBuffRows.Clear();
             m_buffDefinitions.Clear();
             m_skills.Clear();
+            m_bulletEffects.Clear();
+            m_bullets.Clear();
+            m_weapons.Clear();
         }
 
         private void AggregateBuffDefinitions(IReadOnlyList<BuffConfig> buffs)

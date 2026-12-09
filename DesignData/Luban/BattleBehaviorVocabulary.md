@@ -33,7 +33,7 @@
 | `MoveForward` | 无 | 按合成后的 `MoveSpeed` 属性沿单位前进方向移动 | （留空） |
 | `Stop` | 无 | 清除本帧普通移动意图（不打断冲锋） | （留空） |
 | `MeleeAttack` | `atkRatio` (`float`, 默认 `1`)、`range` (`float`, 可选)、`tagFilter` (`string`, 可选) | 按 `AttackSpeed` 节流，对锁定目标或最近敌方造成近战伤害 | `atkRatio=1.0;range=1.5` |
-| `Shoot` | `bulletId` (`int`, 必填)、`strategy` (`ETargetStrategy`, 默认 `Nearest`)、`range` (`float`, 默认 `0` 全场)、`atkRatio` (`float`, 默认 `1`)、`tagFilter` (`string`, 可选)、`ignoreAtkSpeed` (`bool`, 顶层默认 `false`，子步骤默认 `true`) | 索敌并发射弹丸（弹丸系统接入前使用临时直线弹占位） | `bulletId=1;strategy=Nearest;tagFilter=elite` |
+| `Shoot` | `bulletId` (`int`, 必填)、`strategy` (`ETargetStrategy`, 默认 `Nearest`，支持 `Densest`)、`range` (`float`, 默认 `0` 全场)、`tagFilter` (`string`, 可选)、`ignoreAtkSpeed` (`bool`, 顶层默认 `false`，子步骤默认 `true`)、`useWeapon` (`bool`, 默认 `!ignoreAtkSpeed`) | 索敌并经 `BulletManager` 发射子弹；玩家主射击装备武器时射速、散布与子弹全跟随 `WeaponConfig`（`fireInterval / attackSpeed`） | `bulletId=1;strategy=Nearest;tagFilter=elite` |
 | `Aoe` | `radius` (`float`, 必填)、`atkRatio` (`float`, 默认 `1`)、`tagFilter` (`string`, 可选，支持 `!boss` 排除) | 以自身为中心对半径内符合过滤条件的敌方结算范围伤害 | `radius=3.0;atkRatio=2.0;tagFilter=!boss` |
 | `NotifyDisplay` | `name` (`string`, 必填) | 发出语义表现事件（震屏、吼叫、红圈预警等），逻辑侧零副作用 | `name=camera_shake` |
 | `CastDisplay` | `animKey` (`string`, 必填) | 发出 `OnCastStart` 语义动画事件，由表现层经 `ArtConfig.anim_map` 映射到真实 Spine 动画名 | `animKey=skill1` |
@@ -79,3 +79,33 @@
 2. **语义解耦**：行为表中 `CastDisplay` 只填语义名（如 `skill1`），真实 Spine 动画名统一维护在 `ArtConfig.anim_map`（如 `skill1=attack`）；美术换皮或重命名动画只需改 `ArtConfig`。
 3. **提交流程纪律**：美术调整技能动画前摇/关键帧时长时，**同一提交必须同步更新 `BehaviorStepConfig.xlsx` 中对应的 `delay` 列并重新导表**。
 4. **后续演进（方案 C 触发条件）**：当动画迭代频繁导致手动对齐 `delay` 开始出现漏改时，再立项编写编辑器扫描 Spine 命名事件（`fire / aoe_hit / muzzle`）自动回写 `delay` 列的离线同步工具，运行时权威仍保持不变。
+
+---
+
+## 五、子弹与武器词表（`BulletConfig` / `BulletEffectConfig` / `WeaponConfig`）
+
+> 子弹不是战斗单位（无 HP、不挂 Buff、不进 `UnitRegistry`），由 **轨迹（Mover） × 命中类型（HitType） × 效果列表（Effects）** 纯配置组合，无子弹子类。命中/爆炸特效跟 `BulletEffectConfig.art_id` 走，弹体外观/拖尾/枪口闪光跟 `BulletConfig.art_id`（`ArtConfig.type = Bullet`）走，逻辑回收绝不等待表现特效。
+
+### 5.1 轨迹词表（`EBulletMoverType`）
+
+| 枚举名 | `mover_args` 参数（`key=value;`） | 含义 | 示例 |
+| --- | --- | --- | --- |
+| `Line` | `speed` (`float`, 必填 > 0)、`maxRange` (`float`, 可选默认 `24`) | 沿固定方向匀速直线飞行，扫掠线段防隧穿，超射程/出界自动归还池 | `speed=24;maxRange=24` |
+| `Homing` | `speed` (`float`, 必填 > 0)、`turnRate` (`float`, 必填 >= 0，度/秒)、`maxRange` (`float`, 可选默认 `26`)、`onLost` (`EHomingLostPolicy`, 默认 `FlyStraight`，可选 `Despawn`) | 追踪锁定目标转向飞行；目标死亡时按 `onLost` 降级为继续直飞或直接消失 | `speed=16;turnRate=360;onLost=FlyStraight` |
+| `Parabola` | `speed` (`float`, 必填 > 0)、`height` (`float`, 必填 >= 0) | 发射时锁定固定落点，飞行途中不碰撞（视觉拱起 `VisualHeight`），抵达落点触发效果 | `speed=10;height=3.0` |
+
+### 5.2 命中类型词表（`EBulletHitType`）
+
+| 枚举名 | `hit_args` 参数（`key=value;`） | 含义 | 示例 |
+| --- | --- | --- | --- |
+| `Single` | 无 | 单体命中即执行效果并标记归还对象池 | （留空） |
+| `Pierce` | `maxHit` (`int`, 必填 > 0) | 穿透命中多目标，内部记录已命中列表防止同一目标重复结算，达到上限后归还池 | `maxHit=3` |
+
+### 5.3 效果词表（`EBulletEffectType`）
+
+| 枚举名 | `args` 参数（`key=value;`） | 含义 | 示例 |
+| --- | --- | --- | --- |
+| `Damage` | `atkRatio` (`float`, 默认 `1`) | 取发射者合成后 `Atk × atkRatio`，走目标 `TakeDamage` 统一伤害流水线 | `atkRatio=2.2` |
+| `Aoe` | `radius` (`float`, 必填 > 0)、`atkRatio` (`float`, 默认 `0`)、`effects` (`int` 列表，逗号分隔，可选，嵌套深度 ≤ 1)、`tagFilter` (`string`, 可选) | 以命中/落点为中心圈选敌方结算范围伤害并递归执行子效果，支持 `!boss` 等标签过滤 | `radius=2.5;atkRatio=1.5;effects=104` |
+| `Knockback` | `distance` (`float`, 必填 > 0) | 对命中目标写入击退移动意图（`AddKnockbackIntent`），不直接篡改坐标 | `distance=0.8` |
+| `ApplyBuff` | `buffId` (`int`, 必填，须存在于 `BuffConfig`)、`stackCount` (`int`, 默认 `1`) | 直接调用目标 `BuffContainer.AddBuff` 挂载 Buff（走叠层、标签与免疫校验） | `buffId=105;stackCount=1` |

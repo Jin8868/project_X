@@ -122,4 +122,64 @@ namespace Game
             return config != null;
         }
     }
+
+    internal sealed class BulletEffectConfigTableProvider : IAlloyConfigTable<BulletEffectConfig>
+    {
+        private readonly BulletEffectConfigTable m_table; // Luban 生成的子弹效果配置表。
+
+        public BulletEffectConfigTableProvider(BulletEffectConfigTable table)
+        {
+            m_table = table;
+        }
+
+        /// <summary>尝试按效果 ID 获取子弹效果配置。</summary>
+        /// <param name="configID">子弹效果配置的唯一标识。</param>
+        /// <param name="config">成功时返回子弹效果配置。</param>
+        /// <returns>找到记录时返回 true，否则返回 false。</returns>
+        public bool TryGet(int configID, out BulletEffectConfig config)
+        {
+            config = m_table.GetOrDefault(configID);
+            return config != null;
+        }
+    }
+
+    internal sealed class BulletConfigTableProvider : IAlloyConfigTable<BulletConfig>
+    {
+        private readonly BulletConfigTable m_table; // Luban 生成的子弹配置表。
+
+        public BulletConfigTableProvider(BulletConfigTable table)
+        {
+            m_table = table;
+        }
+
+        /// <summary>尝试按子弹 ID 获取子弹配置。</summary>
+        /// <param name="configID">子弹配置的唯一标识。</param>
+        /// <param name="config">成功时返回子弹配置。</param>
+        /// <returns>找到记录时返回 true，否则返回 false。</returns>
+        public bool TryGet(int configID, out BulletConfig config)
+        {
+            config = m_table.GetOrDefault(configID);
+            return config != null;
+        }
+    }
+
+    internal sealed class WeaponConfigTableProvider : IAlloyConfigTable<WeaponConfig>
+    {
+        private readonly WeaponConfigTable m_table; // Luban 生成的武器配置表。
+
+        public WeaponConfigTableProvider(WeaponConfigTable table)
+        {
+            m_table = table;
+        }
+
+        /// <summary>尝试按武器 ID 获取武器配置。</summary>
+        /// <param name="configID">武器配置的唯一标识。</param>
+        /// <param name="config">成功时返回武器配置。</param>
+        /// <returns>找到记录时返回 true，否则返回 false。</returns>
+        public bool TryGet(int configID, out WeaponConfig config)
+        {
+            config = m_table.GetOrDefault(configID);
+            return config != null;
+        }
+    }
 }

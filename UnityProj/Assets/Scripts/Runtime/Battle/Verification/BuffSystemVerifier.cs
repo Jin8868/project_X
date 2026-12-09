@@ -86,7 +86,7 @@ namespace Game.Battle
             allPassed &= RunStage("阶段1-Buff挂载到期与OnDisable全清", repository, VerifyStage1);
             allPassed &= RunStage("阶段2-三层合成与MaxHp增减血规则", repository, VerifyStage2);
             allPassed &= RunStage("阶段3-buffs表校验与首三条纯配置生效", repository, VerifyStage3);
-            allPassed &= RunStage("阶段4-Boss残血狂暴apply_buff与弹丸挂Buff", repository, VerifyStage4);
+            allPassed &= RunStage("阶段4-Boss残血狂暴apply_buff与子弹挂Buff", repository, VerifyStage4);
             allPassed &= RunStage("阶段5-refresh/stack/once叠加规则", repository, VerifyStage5);
             allPassed &= RunStage("阶段6-affectTags拒绝与immuneTags免控", repository, VerifyStage6);
             allPassed &= RunStage("阶段7-灼烧DoT与死亡立即停止", repository, VerifyStage7);
@@ -212,18 +212,18 @@ namespace Game.Battle
             Assert(Mathf.Approximately(boss.Attr.Get(EAttrType.MoveSpeed), baseSpeed * 1.5f),
                 "Boss 狂暴期间移速应提升 1.5 倍。");
 
-            // 2. 弹丸命中挂 Buff(105 减速)。
+            // 2. 子弹命中挂 Buff(105 减速)：使用配置表水枪子弹(101)，效果包含 Damage + ApplyBuff(105) + Knockback。
             PlayerUnit shooter = new PlayerUnit();
             shooter.Position = new Vector2(0f, -3f);
             shooter.Attr.InitializeBaseValues(200f, 10f, 1f, 0f, 0f);
             sim.RegisterUnit(shooter);
-            sim.SpawnSimpleProjectile(shooter, 99, Vector2.up, 10f, onHitBuffID: 105, onHitBuffStacks: 1);
+            sim.BulletManager.Fire(101, shooter, boss);
             for (int step = 0; step < 15 && !boss.Buffs.HasBuff(105); step++)
             {
                 sim.Step(0.05f);
             }
 
-            Assert(boss.Buffs.HasBuff(105), "弹丸命中目标后应成功附加 Buff 105。");
+            Assert(boss.Buffs.HasBuff(105), "子弹命中目标后应成功附加 Buff 105。");
         }
 
         private static void VerifyStage5(BattleConfigRepository repository)

@@ -6,12 +6,12 @@ using Game.Config;
 namespace Game.Battle
 {
     /// <summary>
-    /// 战斗配置静态校验器：验证引用完整性、枚举合法值、Tag 词表、组合器深度 &lt;= 1 及参数可装配性。
+    /// 战斗配置静态校验器：验证引用完整性、枚举合法值、Tag 词表、组合器深度 &lt;= 1、子弹/效果/武器装配合法性。
     /// </summary>
     public static class BattleConfigValidator
     {
         /// <summary>
-        /// 对配置仓库中的全部 5 张战斗表执行完整校验，返回发现的全部错误列表（为空表示全部通过）。
+        /// 对配置仓库中的全部战斗表（单位、行为、Buff、技能、子弹、效果、武器）执行完整校验，返回错误列表。
         /// </summary>
         /// <param name="repository">待校验的配置仓库。</param>
         /// <param name="triggerFactory">已注册全部内置触发器的工厂。</param>
@@ -44,6 +44,12 @@ namespace Game.Battle
 
             // 5. 校验技能表（behaviorId / levelUpBehaviorId 存在性、权重、上限与互斥组）。
             ValidateSkillTable(repository, errors);
+
+            // 6. 校验子弹效果表、子弹表与武器表（效果/美术引用、art.type=Bullet、轨迹/命中/效果递归装配与武器策略）。
+            BulletFactory bulletFactory = new BulletFactory(repository);
+            ValidateBulletEffectTable(repository, bulletFactory.EffectFactory, errors);
+            ValidateBulletTable(repository, bulletFactory, errors);
+            ValidateWeaponTable(repository, errors);
 
             return errors;
         }
@@ -317,6 +323,154 @@ namespace Game.Battle
                 if (skill.MutexGroup < 0)
                 {
                     errors.Add($"{source}: mutex_group={skill.MutexGroup} 不能为负数。");
+                }
+            }
+        }
+
+        private static void ValidateBulletEffectTable(
+            BattleConfigRepository repository,
+            BulletEffectFactory effectFactory,
+            List<string> errors)
+        {
+            foreach (KeyValuePair<int, BulletEffectConfig> pair in repository.BulletEffects)
+            {
+                BulletEffectConfig effect = pair.Value;
+                string source = $"bullet_effects#{effect.Id}";
+
+                if (!Enum.IsDefined(typeof(EBulletEffectType), effect.Type))
+                {
+                    errors.Add($"{source}: type={effect.Type} 不是合法 EBulletEffectType 枚举。");
+                    continue;
+                }
+
+                if (effect.ArtId > 0)
+                {
+                    ArtConfig effectArt;
+                    if (!repository.TryGetArt(effect.ArtId, out effectArt))
+                    {
+                        errors.Add($"{source}: art_id={effect.ArtId} 在 art 表中不存在。");
+                    }
+                    else if (effectArt.Type != EArtType.Effect)
+                    {
+                        errors.Add($"{source}: art_id={effect.ArtId} 的 art.type={effectArt.Type}，预期为 Effect。");
+                    }
+                }
+
+                try
+                {
+                    effectFactory.Create(effect, repository, 0);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add($"{source}: {exception.Message}");
+                }
+            }
+        }
+
+        private static void ValidateBulletTable(
+            BattleConfigRepository repository,
+            BulletFactory bulletFactory,
+            List<string> errors)
+        {
+            foreach (KeyValuePair<int, BulletConfig> pair in repository.Bullets)
+            {
+                BulletConfig bullet = pair.Value;
+                string source = $"bullets#{bullet.Id}";
+
+                if (!Enum.IsDefined(typeof(EBulletMoverType), bullet.Mover))
+                {
+                    errors.Add($"{source}: mover={bullet.Mover} 不是合法 EBulletMoverType 枚举。");
+                }
+
+                if (!Enum.IsDefined(typeof(EBulletHitType), bullet.HitType))
+                {
+                    errors.Add($"{source}: hit_type={bullet.HitType} 不是合法 EBulletHitType 枚举。");
+                }
+
+                if (bullet.Radius <= 0f)
+                {
+                    errors.Add($"{source}: radius={bullet.Radius} 必须大于 0。");
+                }
+
+                ArtConfig bulletArt;
+                if (!repository.TryGetArt(bullet.ArtId, out bulletArt))
+                {
+                    errors.Add($"{source}: art_id={bullet.ArtId} 在 art 表中不存在。");
+                }
+                else if (bulletArt.Type != EArtType.Bullet)
+                {
+                    errors.Add($"{source}: art_id={bullet.ArtId} 的 art.type={bulletArt.Type}，子弹美术必须为 Bullet。");
+                }
+
+                if (bullet.Effects == null || bullet.Effects.Count == 0)
+                {
+                    errors.Add($"{source}: effects 列表不能为空。");
+                }
+                else
+                {
+                    for (int index = 0; index < bullet.Effects.Count; index++)
+                    {
+                        int effectID = bullet.Effects[index];
+                        if (!repository.TryGetBulletEffect(effectID, out _))
+                        {
+                            errors.Add($"{source}: effects 引用了不存在的效果 ID={effectID}。");
+                        }
+                    }
+                }
+
+                try
+                {
+                    bulletFactory.CreateBullet(bullet.Id);
+                }
+                catch (Exception exception)
+                {
+                    errors.Add($"{source}: {exception.Message}");
+                }
+            }
+        }
+
+        private static void ValidateWeaponTable(BattleConfigRepository repository, List<string> errors)
+        {
+            foreach (KeyValuePair<int, WeaponConfig> pair in repository.Weapons)
+            {
+                WeaponConfig weapon = pair.Value;
+                string source = $"weapons#{weapon.Id}";
+
+                if (weapon.FireInterval <= 0f)
+                {
+                    errors.Add($"{source}: fire_interval={weapon.FireInterval} 必须大于 0。");
+                }
+
+                if (weapon.BulletCount <= 0)
+                {
+                    errors.Add($"{source}: bullet_count={weapon.BulletCount} 必须大于 0。");
+                }
+
+                if (weapon.Spread < 0f)
+                {
+                    errors.Add($"{source}: spread={weapon.Spread} 不能为负数。");
+                }
+
+                if (!Enum.IsDefined(typeof(ETargetStrategy), weapon.Targeting))
+                {
+                    errors.Add($"{source}: targeting={weapon.Targeting} 不是合法 ETargetStrategy 枚举。");
+                }
+
+                if (!repository.TryGetBullet(weapon.BulletId, out _))
+                {
+                    errors.Add($"{source}: bullet_id={weapon.BulletId} 在 bullets 表中不存在。");
+                }
+
+                if (!string.IsNullOrWhiteSpace(weapon.TagFilter))
+                {
+                    try
+                    {
+                        UnitTagRegistry.ParseTagFilter(weapon.TagFilter, $"{source}.tag_filter", out _, out _);
+                    }
+                    catch (Exception exception)
+                    {
+                        errors.Add($"{source}: {exception.Message}");
+                    }
                 }
             }
         }

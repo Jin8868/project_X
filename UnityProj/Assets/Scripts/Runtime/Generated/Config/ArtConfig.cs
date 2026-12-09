@@ -17,10 +17,14 @@ public sealed partial class ArtConfig : Luban.BeanBase
     public ArtConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
+        Type = (EArtType)_buf.ReadInt();
         NameKey = _buf.ReadString();
         PrefabPath = _buf.ReadString();
         SpinePath = _buf.ReadString();
         Portrait = _buf.ReadString();
+        Sprite = _buf.ReadString();
+        TrailFx = _buf.ReadString();
+        MuzzleFx = _buf.ReadString();
         HitFx = _buf.ReadString();
         DeathFx = _buf.ReadString();
         AnimIdle = _buf.ReadString();
@@ -36,10 +40,14 @@ public sealed partial class ArtConfig : Luban.BeanBase
     }
 
     public readonly int Id;
+    public readonly EArtType Type;
     public readonly string NameKey;
     public readonly string PrefabPath;
     public readonly string SpinePath;
     public readonly string Portrait;
+    public readonly string Sprite;
+    public readonly string TrailFx;
+    public readonly string MuzzleFx;
     public readonly string HitFx;
     public readonly string DeathFx;
     public readonly string AnimIdle;
@@ -59,10 +67,14 @@ public sealed partial class ArtConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
+        + "type:" + Type + ","
         + "nameKey:" + NameKey + ","
         + "prefabPath:" + PrefabPath + ","
         + "spinePath:" + SpinePath + ","
         + "portrait:" + Portrait + ","
+        + "sprite:" + Sprite + ","
+        + "trailFx:" + TrailFx + ","
+        + "muzzleFx:" + MuzzleFx + ","
         + "hitFx:" + HitFx + ","
         + "deathFx:" + DeathFx + ","
         + "animIdle:" + AnimIdle + ","

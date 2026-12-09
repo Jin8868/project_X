@@ -70,15 +70,6 @@ namespace Game.Battle
 
         /// <summary>要求目标排除的标签掩码。</summary>
         public EUnitTag ExcludedTags { get; set; }
-
-        /// <summary>弹丸命中时附加的 Buff ID（0 表示无，回填弹丸篇 2.8 apply_buff 效果）。</summary>
-        public int OnHitBuffID { get; set; }
-
-        /// <summary>弹丸命中附加 Buff 的层数。</summary>
-        public int OnHitBuffStacks { get; set; }
-
-        /// <summary>弹丸命中范围爆炸半径（0 表示单体，用于炸弹类投掷技能）。</summary>
-        public float AoeRadius { get; set; }
     }
 
     /// <summary>近战攻击动作（melee_attack）：按 attackSpeed 节流并对目标造成近战伤害。</summary>
@@ -162,50 +153,38 @@ namespace Game.Battle
     /// <summary>shoot 动作强类型参数。</summary>
     public sealed class ShootActionArgs
     {
-        /// <summary>弹丸配置 ID（接入弹丸系统前作为占位参数传递）。</summary>
+        /// <summary>子弹配置 ID（装备武器时优先由武器表提供）。</summary>
         public int BulletID { get; set; }
 
-        /// <summary>索敌策略（默认 nearest）。</summary>
+        /// <summary>索敌策略（默认 Nearest，支持 Densest 怪堆密度中心）。</summary>
         public ETargetStrategy Strategy { get; set; }
 
         /// <summary>最大射程（0 表示全场索敌）。</summary>
         public float Range { get; set; }
 
-        /// <summary>伤害倍率（默认 1）。</summary>
-        public float AtkRatio { get; set; }
-
         /// <summary>是否忽略攻速内部冷却（用于技能时间轴中的定点击发步骤）。</summary>
         public bool IgnoreAttackSpeedCooldown { get; set; }
+
+        /// <summary>玩家单位执行普攻射击时是否优先采用当前装备的 WeaponConfig（技能独立发弹时为 false）。</summary>
+        public bool UseEquippedWeapon { get; set; } = true;
 
         /// <summary>要求目标包含的标签掩码。</summary>
         public EUnitTag RequiredTags { get; set; }
 
         /// <summary>要求目标排除的标签掩码。</summary>
         public EUnitTag ExcludedTags { get; set; }
-
-        /// <summary>弹丸命中时附加的 Buff ID（0 表示无，回填弹丸篇 2.8 apply_buff 效果）。</summary>
-        public int OnHitBuffID { get; set; }
-
-        /// <summary>弹丸命中附加 Buff 的层数。</summary>
-        public int OnHitBuffStacks { get; set; }
-
-        /// <summary>弹丸命中范围爆炸半径（0 表示单体，用于炸弹类投掷技能）。</summary>
-        public float AoeRadius { get; set; }
     }
 
-    /// <summary>射击动作（shoot）：内部冷却取 attackSpeed 属性，按索敌策略发射临时直线弹。</summary>
+    /// <summary>射击动作（shoot）：接入 BulletManager；装备武器时按武器 fireInterval / attackSpeed 冷却并全参数跟随武器表。</summary>
     public sealed class ShootAction : IAction
     {
-        private readonly int m_bulletID; // 弹丸配置 ID。
+        private readonly int m_bulletID; // 子弹配置 ID。
         private readonly ETargetStrategy m_strategy; // 索敌策略。
         private readonly float m_range; // 最大射程。
-        private readonly float m_atkRatio; // 伤害倍率。
-        private readonly bool m_ignoreAttackSpeedCooldown; // 技能时间轴中是否跳过普攻攻速冷却。
+        private readonly bool m_ignoreAttackSpeedCooldown; // 技能时间轴中是否跳过攻速冷却。
+        private readonly bool m_useEquippedWeapon; // 是否采用玩家当前装备的武器配置。
         private readonly EUnitTag m_requiredTags; // 要求包含标签。
         private readonly EUnitTag m_excludedTags; // 要求排除标签。
-        private readonly int m_onHitBuffID; // 命中附加 Buff ID。
-        private readonly int m_onHitBuffStacks; // 命中附加 Buff 层数。
-        private readonly float m_aoeRadius; // 命中爆炸范围半径。
 
         /// <summary>构造射击动作。</summary>
         /// <param name="args">强类型参数。</param>
@@ -214,13 +193,10 @@ namespace Game.Battle
             m_bulletID = args.BulletID;
             m_strategy = args.Strategy;
             m_range = Mathf.Max(0f, args.Range);
-            m_atkRatio = Mathf.Max(0f, args.AtkRatio);
             m_ignoreAttackSpeedCooldown = args.IgnoreAttackSpeedCooldown;
+            m_useEquippedWeapon = args.UseEquippedWeapon;
             m_requiredTags = args.RequiredTags;
             m_excludedTags = args.ExcludedTags;
-            m_onHitBuffID = args.OnHitBuffID;
-            m_onHitBuffStacks = args.OnHitBuffStacks > 0 ? args.OnHitBuffStacks : 1;
-            m_aoeRadius = Mathf.Max(0f, args.AoeRadius);
         }
 
         /// <inheritdoc/>
@@ -236,49 +212,58 @@ namespace Game.Battle
                 return;
             }
 
-            CombatUnitBase target = unit.Simulation.UnitManager.FindEnemyTarget(
+            BulletManager bulletManager = unit.Simulation.BulletManager;
+            float attackSpeed = Mathf.Max(0.05f, unit.Attr.Get(EAttrType.AttackSpeed));
+
+            // 1. 玩家主射击且已装备配置表武器：射速、子弹、散布与索敌全由武器配置决定，attackSpeed 作为全局乘算修正。
+            PlayerUnit player = unit as PlayerUnit;
+            if (m_useEquippedWeapon && player != null && player.EquippedWeapon != null)
+            {
+                WeaponConfig weapon = player.EquippedWeapon;
+                int firedCount = bulletManager.FireWeapon(weapon, player, m_range);
+                if (firedCount > 0 && !m_ignoreAttackSpeedCooldown)
+                {
+                    state.ActionCooldown = Mathf.Max(0.02f, weapon.FireInterval) / attackSpeed;
+                }
+
+                return;
+            }
+
+            // 2. 怪物、炮台、技能独立投掷或未装备武器时：按行为配置的 bulletId 与索敌策略发弹。
+            CombatUnitBase target;
+            Vector2 aimPoint;
+            if (!bulletManager.TryResolveTargetAndAimPoint(
                 unit,
                 m_strategy,
                 m_range,
                 m_requiredTags,
-                m_excludedTags);
-            if (target == null)
+                m_excludedTags,
+                out target,
+                out aimPoint))
             {
                 return;
             }
 
             if (!m_ignoreAttackSpeedCooldown)
             {
-                float attackSpeed = unit.Attr.Get(EAttrType.AttackSpeed);
-                state.ActionCooldown = 1f / Mathf.Max(0.05f, attackSpeed);
+                state.ActionCooldown = 1f / attackSpeed;
             }
 
-            // 若单位为携带武器的玩家单位，应用武器倍率与默认弹丸覆盖。
             int bulletID = m_bulletID;
-            float weaponMultiplier = 1f;
-            PlayerUnit player = unit as PlayerUnit;
-            if (player != null && player.Weapon != null)
+            if (bulletID <= 0 && player != null && player.Weapon != null)
             {
-                if (bulletID <= 0)
-                {
-                    bulletID = player.Weapon.DefaultBulletID;
-                }
-
-                weaponMultiplier = player.Weapon.DamageMultiplier;
+                bulletID = player.Weapon.DefaultBulletID;
             }
 
-            Vector2 direction = target.Position - unit.Position;
-            float damage = unit.Attr.Get(EAttrType.Atk) * m_atkRatio * weaponMultiplier;
-            unit.Simulation.SpawnSimpleProjectile(
-                unit,
+            Vector2 direction = aimPoint - unit.Position;
+            bulletManager.Fire(
                 bulletID,
+                unit,
+                target,
                 direction,
-                damage,
+                aimPoint,
                 m_requiredTags,
-                m_excludedTags,
-                m_onHitBuffID,
-                m_onHitBuffStacks,
-                m_aoeRadius);
+                m_excludedTags);
         }
     }
 
@@ -289,14 +274,11 @@ namespace Game.Battle
         public ShootActionArgs ParseArgs(ActionBuildContext context)
         {
             int bulletID = context.Args.GetRequiredInt("bulletId");
-            string strategyRaw = context.Args.GetOptionalString("strategy", "nearest");
+            string strategyRaw = context.Args.GetOptionalString("strategy", "Nearest");
             ETargetStrategy strategy = context.Args.ParseEnum<ETargetStrategy>(strategyRaw, "strategy");
             float range = context.Args.GetOptionalFloat("range", 0f);
-            float atkRatio = context.Args.GetOptionalFloat("atkRatio", 1f);
             bool ignoreCooldown = context.Args.GetOptionalBool("ignoreAtkSpeed", context.Depth > 0);
-            int onHitBuffID = context.Args.GetOptionalInt("onHitBuffId", 0);
-            int onHitBuffStacks = context.Args.GetOptionalInt("onHitBuffStacks", 1);
-            float aoeRadius = context.Args.GetOptionalFloat("aoeRadius", 0f);
+            bool useWeapon = context.Args.GetOptionalBool("useWeapon", !ignoreCooldown);
             string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
             EUnitTag requiredTags;
             EUnitTag excludedTags;
@@ -307,13 +289,10 @@ namespace Game.Battle
                 BulletID = bulletID,
                 Strategy = strategy,
                 Range = range,
-                AtkRatio = atkRatio,
                 IgnoreAttackSpeedCooldown = ignoreCooldown,
+                UseEquippedWeapon = useWeapon,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
-                OnHitBuffID = onHitBuffID,
-                OnHitBuffStacks = onHitBuffStacks,
-                AoeRadius = aoeRadius,
             };
         }
 

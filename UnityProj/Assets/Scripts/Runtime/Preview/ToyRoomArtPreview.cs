@@ -59,7 +59,7 @@ namespace Game
         private Bone m_muzzleBone; // 士兵枪口的发射点。
         private bool m_shotFired; // 在射击动画的发射帧置位。
 
-        private LineRenderer m_tracer; // 弹丸飞行时短暂可见的渐细拖尾。
+        private LineRenderer m_tracer; // 子弹飞行时短暂可见的渐细拖尾。
         private Vector3 m_cameraRest; // 镜头震动的静止位置。
         private float m_impactStrength; // 当前落地或重击产生的震幅。
         private float m_impactAge; // 从震动开始经过的秒数。
@@ -216,7 +216,7 @@ namespace Game
         private IEnumerator Shoot(ToyMonsterView view)
         {
             SkeletonAnimation monster = view.Spine;
-            // 枪口关键帧决定出弹时刻，枪身和士兵可以在弹丸飞行期间继续回稳。
+            // 枪口关键帧决定出弹时刻，枪身和士兵可以在子弹飞行期间继续回稳。
             m_shotFired = false;
             TrackEntry shot = m_soldier.AnimationState.SetAnimation(1, GetShotAnimation(), false);
             shot.TimeScale = Mathf.Max(0.1f, m_attackSpeed);

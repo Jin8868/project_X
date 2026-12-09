@@ -1,0 +1,9 @@
+<module name="">
+  <bean name="BulletEffectConfig">
+    <var name="id" type="int"/>
+    <var name="type" type="EBulletEffectType"/>
+    <var name="args" type="string"/>
+    <var name="art_id" type="int"/>
+  </bean>
+  <table name="BulletEffectConfigTable" value="BulletEffectConfig" input="BulletEffectConfig.xlsx" index="id" group="c"/>
+</module>

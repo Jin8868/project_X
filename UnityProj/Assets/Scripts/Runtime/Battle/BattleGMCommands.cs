@@ -117,5 +117,15 @@ namespace Game.Battle
         {
             BuffSystemVerifier.RunAll(GameConfig.StartupTables);
         }
+
+        /// <summary>
+        /// 运行子弹与武器系统 1~4 阶段无渲染纯逻辑验证套件（含 60+ 池复用压力验证）。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/运行子弹与武器全阶段验证")]
+        public void RunAllBulletVerification()
+        {
+            BulletSystemVerifier.RunAll(GameConfig.StartupTables);
+        }
     }
 }

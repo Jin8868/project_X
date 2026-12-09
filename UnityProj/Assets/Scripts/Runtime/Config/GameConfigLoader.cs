@@ -29,6 +29,9 @@ namespace Game
             config.Register(new BehaviorStepConfigTableProvider(tables.BehaviorStepConfigTable));
             config.Register(new UnitConfigTableProvider(tables.UnitConfigTable));
             config.Register(new SkillConfigTableProvider(tables.SkillConfigTable));
+            config.Register(new BulletEffectConfigTableProvider(tables.BulletEffectConfigTable));
+            config.Register(new BulletConfigTableProvider(tables.BulletConfigTable));
+            config.Register(new WeaponConfigTableProvider(tables.WeaponConfigTable));
         }
 
         /// <summary>

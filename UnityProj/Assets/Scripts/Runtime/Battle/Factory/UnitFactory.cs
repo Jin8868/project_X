@@ -37,6 +37,10 @@ namespace Game.Battle
             m_actionFactory = actionFactory ?? throw new ArgumentNullException(nameof(actionFactory));
             m_simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
             m_logBehaviorOrder = logBehaviorOrder;
+            if (m_simulation.ConfigRepository == null)
+            {
+                m_simulation.SetConfigRepository(m_repository);
+            }
         }
 
         /// <summary>

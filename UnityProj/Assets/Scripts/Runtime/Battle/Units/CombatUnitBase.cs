@@ -26,6 +26,7 @@ namespace Game.Battle
         private float m_dashSpeed; // 冲锋速度。
         private float m_dashRemainingTime; // 冲锋剩余持续秒数。
         private Vector2 m_moveIntent; // 本帧普通移动意图向量（每帧结束清零）。
+        private Vector2 m_knockbackIntent; // 外部击退位移意图（由子弹击退效果写入，统一在位移阶段结算并清零）。
         private bool m_isMovementStopped; // 本帧是否被 stop 动作显式禁止普通移动。
 
         /// <summary>
@@ -311,6 +312,18 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 写入击退位移意图（由子弹击退等外部效果调用，统一在单位位移管线结算，不直接篡改坐标）。
+        /// </summary>
+        /// <param name="displacement">本次击退位移向量。</param>
+        public void AddKnockbackIntent(Vector2 displacement)
+        {
+            if (IsAlive && displacement.sqrMagnitude > 0f)
+            {
+                m_knockbackIntent += displacement;
+            }
+        }
+
+        /// <summary>
         /// 声明本帧停止普通移动（如进入攻击距离后由 stop 动作调用）。
         /// </summary>
         public void StopMovement()
@@ -389,6 +402,7 @@ namespace Game.Battle
             m_isDashing = false;
             m_dashRemainingTime = 0f;
             m_moveIntent = Vector2.zero;
+            m_knockbackIntent = Vector2.zero;
             m_isMovementStopped = false;
             m_buffs.Clear();
             m_attr.Reset();
@@ -429,9 +443,10 @@ namespace Game.Battle
             }
 
             m_moveIntent = Vector2.zero;
+            m_knockbackIntent = Vector2.zero;
             m_isMovementStopped = false;
 
-            // 3. 眩晕控制期间仅走技能冷却，不执行行为与移动（带 immuneTags 免疫的 Boss 不受影响）。
+            // 3. 眩晕控制期间仅走技能冷却与外部击退结算，不执行自主行为与移动。
             if (IsStunned)
             {
                 for (int index = 0; index < m_allBehaviors.Count; index++)
@@ -439,6 +454,7 @@ namespace Game.Battle
                     m_allBehaviors[index].TickCooldownOnly(deltaTime);
                 }
 
+                ApplyKnockbackIntent();
                 return;
             }
 
@@ -495,6 +511,7 @@ namespace Game.Battle
             m_isDashing = false;
             m_dashRemainingTime = 0f;
             m_moveIntent = Vector2.zero;
+            m_knockbackIntent = Vector2.zero;
             m_isMovementStopped = false;
         }
 
@@ -527,17 +544,24 @@ namespace Game.Battle
                     m_dashRemainingTime = 0f;
                 }
 
+                ApplyKnockbackIntent();
                 return;
             }
 
-            if (m_isMovementStopped || m_activeCastBehavior != null)
-            {
-                return;
-            }
-
-            if (m_moveIntent.sqrMagnitude > 0f)
+            if (!m_isMovementStopped && m_activeCastBehavior == null && m_moveIntent.sqrMagnitude > 0f)
             {
                 Position += m_moveIntent * deltaTime;
+            }
+
+            ApplyKnockbackIntent();
+        }
+
+        private void ApplyKnockbackIntent()
+        {
+            if (m_knockbackIntent.sqrMagnitude > 0f)
+            {
+                Position += m_knockbackIntent;
+                m_knockbackIntent = Vector2.zero;
             }
         }
     }

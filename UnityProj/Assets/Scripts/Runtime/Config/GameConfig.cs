@@ -31,6 +31,9 @@ namespace Game
             "unitconfigtable",
             "buffconfigtable",
             "skillconfigtable",
+            "bulleteffectconfigtable",
+            "bulletconfigtable",
+            "weaponconfigtable",
         };
 
         // 启动配置资源句柄列表。

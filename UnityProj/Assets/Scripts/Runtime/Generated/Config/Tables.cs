@@ -18,6 +18,8 @@ public partial class Tables
     public BehaviorConfigTable BehaviorConfigTable {get; }
     public BehaviorStepConfigTable BehaviorStepConfigTable {get; }
     public BuffConfigTable BuffConfigTable {get; }
+    public BulletConfigTable BulletConfigTable {get; }
+    public BulletEffectConfigTable BulletEffectConfigTable {get; }
     public ItemConfigTable ItemConfigTable {get; }
     public LevelConfigTable LevelConfigTable {get; }
     public MonsterConfigTable MonsterConfigTable {get; }
@@ -25,6 +27,7 @@ public partial class Tables
     public UIJumpConfigTable UIJumpConfigTable {get; }
     public UnitConfigTable UnitConfigTable {get; }
     public WaveConfigTable WaveConfigTable {get; }
+    public WeaponConfigTable WeaponConfigTable {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
@@ -33,6 +36,8 @@ public partial class Tables
         BehaviorConfigTable = new BehaviorConfigTable(loader("behaviorconfigtable"));
         BehaviorStepConfigTable = new BehaviorStepConfigTable(loader("behaviorstepconfigtable"));
         BuffConfigTable = new BuffConfigTable(loader("buffconfigtable"));
+        BulletConfigTable = new BulletConfigTable(loader("bulletconfigtable"));
+        BulletEffectConfigTable = new BulletEffectConfigTable(loader("bulleteffectconfigtable"));
         ItemConfigTable = new ItemConfigTable(loader("itemconfigtable"));
         LevelConfigTable = new LevelConfigTable(loader("levelconfigtable"));
         MonsterConfigTable = new MonsterConfigTable(loader("monsterconfigtable"));
@@ -40,6 +45,7 @@ public partial class Tables
         UIJumpConfigTable = new UIJumpConfigTable(loader("uijumpconfigtable"));
         UnitConfigTable = new UnitConfigTable(loader("unitconfigtable"));
         WaveConfigTable = new WaveConfigTable(loader("waveconfigtable"));
+        WeaponConfigTable = new WeaponConfigTable(loader("weaponconfigtable"));
         ResolveRef();
     }
     
@@ -50,6 +56,8 @@ public partial class Tables
         BehaviorConfigTable.ResolveRef(this);
         BehaviorStepConfigTable.ResolveRef(this);
         BuffConfigTable.ResolveRef(this);
+        BulletConfigTable.ResolveRef(this);
+        BulletEffectConfigTable.ResolveRef(this);
         ItemConfigTable.ResolveRef(this);
         LevelConfigTable.ResolveRef(this);
         MonsterConfigTable.ResolveRef(this);
@@ -57,6 +65,7 @@ public partial class Tables
         UIJumpConfigTable.ResolveRef(this);
         UnitConfigTable.ResolveRef(this);
         WaveConfigTable.ResolveRef(this);
+        WeaponConfigTable.ResolveRef(this);
     }
 }
 

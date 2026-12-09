@@ -1,18 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <module name="">
-  <enum name="EBattleFaction">
-    <var name="Player" value="0" />
-    <var name="Enemy" value="1" />
-    <var name="Neutral" value="2" />
+  <enum name="EGameEvent">
+    <var name="OnSpawn" value="0" />
+    <var name="OnHurt" value="1" />
+    <var name="OnDeath" value="2" />
+    <var name="OnKill" value="3" />
+    <var name="OnPickup" value="4" />
+  </enum>
+  <enum name="ETriggerType">
+    <var name="Always" value="0" />
+    <var name="InRange" value="1" />
+    <var name="Interval" value="2" />
+    <var name="HpBelow" value="3" />
+    <var name="OnEvent" value="4" />
+    <var name="AllOf" value="5" />
+    <var name="AnyOf" value="6" />
+    <var name="Not" value="7" />
+  </enum>
+  <enum name="EBuffAttr">
+    <var name="MaxHp" value="0" />
+    <var name="Atk" value="1" />
+    <var name="AttackSpeed" value="2" />
+    <var name="Defense" value="3" />
+    <var name="MoveSpeed" value="4" />
+    <var name="IncomingDamage" value="5" />
+    <var name="Stun" value="6" />
+  </enum>
+  <enum name="EBulletMoverType">
+    <var name="Line" value="0" />
+    <var name="Homing" value="1" />
+    <var name="Parabola" value="2" />
   </enum>
   <enum name="EBuffModifierOp">
     <var name="Add" value="0" />
     <var name="Mul" value="1" />
   </enum>
-  <enum name="EBuffStackRule">
-    <var name="Refresh" value="0" />
-    <var name="Stack" value="1" />
-    <var name="Once" value="2" />
+  <enum name="EUIBackMode">
+    <var name="ReturnToSource" value="0" />
+    <var name="InheritSource" value="1" />
+    <var name="Explicit" value="2" />
+    <var name="Disabled" value="3" />
   </enum>
   <enum name="EActionType">
     <var name="MoveForward" value="0" />
@@ -28,30 +55,34 @@
     <var name="RandomOne" value="10" />
     <var name="ApplyBuff" value="11" />
   </enum>
-  <enum name="ETriggerType">
-    <var name="Always" value="0" />
-    <var name="InRange" value="1" />
-    <var name="Interval" value="2" />
-    <var name="HpBelow" value="3" />
-    <var name="OnEvent" value="4" />
-    <var name="AllOf" value="5" />
-    <var name="AnyOf" value="6" />
-    <var name="Not" value="7" />
+  <enum name="EHomingLostPolicy">
+    <var name="FlyStraight" value="0" />
+    <var name="Despawn" value="1" />
   </enum>
-  <enum name="ETargetStrategy">
-    <var name="Nearest" value="0" />
-    <var name="LowestHp" value="1" />
-    <var name="Frontmost" value="2" />
+  <enum name="EBulletHitType">
+    <var name="Single" value="0" />
+    <var name="Pierce" value="1" />
   </enum>
-  <enum name="EUIJumpMode">
-    <var name="Overlay" value="0" />
-    <var name="Push" value="1" />
+  <enum name="EBulletEffectType">
+    <var name="Damage" value="0" />
+    <var name="Aoe" value="1" />
+    <var name="Knockback" value="2" />
+    <var name="ApplyBuff" value="3" />
   </enum>
-  <enum name="EUIBackMode">
-    <var name="ReturnToSource" value="0" />
-    <var name="InheritSource" value="1" />
-    <var name="Explicit" value="2" />
-    <var name="Disabled" value="3" />
+  <enum name="EArtType">
+    <var name="Unit" value="0" />
+    <var name="Bullet" value="1" />
+    <var name="Effect" value="2" />
+  </enum>
+  <enum name="EBuffStackRule">
+    <var name="Refresh" value="0" />
+    <var name="Stack" value="1" />
+    <var name="Once" value="2" />
+  </enum>
+  <enum name="EBattleFaction">
+    <var name="Player" value="0" />
+    <var name="Enemy" value="1" />
+    <var name="Neutral" value="2" />
   </enum>
   <enum name="EBuffTargetScope">
     <var name="Self" value="0" />
@@ -59,20 +90,14 @@
     <var name="AllAllies" value="2" />
     <var name="Target" value="3" />
   </enum>
-  <enum name="EGameEvent">
-    <var name="OnSpawn" value="0" />
-    <var name="OnHurt" value="1" />
-    <var name="OnDeath" value="2" />
-    <var name="OnKill" value="3" />
-    <var name="OnPickup" value="4" />
+  <enum name="ETargetStrategy">
+    <var name="Nearest" value="0" />
+    <var name="LowestHp" value="1" />
+    <var name="Frontmost" value="2" />
+    <var name="Densest" value="3" />
   </enum>
-  <enum name="EBuffAttr">
-    <var name="MaxHp" value="0" />
-    <var name="Atk" value="1" />
-    <var name="AttackSpeed" value="2" />
-    <var name="Defense" value="3" />
-    <var name="MoveSpeed" value="4" />
-    <var name="IncomingDamage" value="5" />
-    <var name="Stun" value="6" />
+  <enum name="EUIJumpMode">
+    <var name="Overlay" value="0" />
+    <var name="Push" value="1" />
   </enum>
 </module>
