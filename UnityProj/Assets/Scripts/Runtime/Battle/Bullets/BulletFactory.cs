@@ -41,35 +41,23 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 子弹效果构建上下文（携带参数映射、配置仓库、特效美术 ID 与递归深度）。
+    /// 子弹效果构建上下文（携带配置仓库、报错来源与递归深度；强类型参数直接来自 Luban 多态配置类）。
     /// </summary>
     public readonly struct BulletEffectBuildContext
     {
         /// <summary>构造效果构建上下文。</summary>
-        /// <param name="args">参数映射。</param>
-        /// <param name="artID">效果绑定的特效美术 ID。</param>
         /// <param name="sourceContext">报错定位来源。</param>
         /// <param name="depth">递归嵌套深度（顶层为 0，AOE 子效果为 1）。</param>
         /// <param name="repository">战斗配置仓库。</param>
         public BulletEffectBuildContext(
-            BehaviorArgsMap args,
-            int artID,
             string sourceContext,
             int depth,
             BattleConfigRepository repository)
         {
-            Args = args;
-            ArtID = artID;
             SourceContext = sourceContext;
             Depth = depth;
             Repository = repository;
         }
-
-        /// <summary>获取键值参数映射。</summary>
-        public BehaviorArgsMap Args { get; }
-
-        /// <summary>获取特效美术配置 ID。</summary>
-        public int ArtID { get; }
 
         /// <summary>获取配置行报错定位来源。</summary>
         public string SourceContext { get; }
@@ -82,20 +70,16 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 强类型子弹效果构建器接口。
+    /// 强类型多态子弹效果构建器接口（直接接收 Luban 生成的子类型配置，无需字符串参数解析）。
     /// </summary>
-    /// <typeparam name="TArgs">效果强类型参数结构。</typeparam>
-    public interface IBulletEffectBuilder<TArgs>
+    /// <typeparam name="TConfig">Luban 多态子弹效果子类型。</typeparam>
+    public interface IBulletEffectBuilder<TConfig> where TConfig : BulletEffectConfig
     {
-        /// <summary>解析配置上下文为强类型效果参数。</summary>
+        /// <summary>由强类型多态配置直接构造子弹效果组件实例。</summary>
+        /// <param name="config">强类型多态效果配置。</param>
         /// <param name="context">效果构建上下文。</param>
-        /// <returns>强类型参数对象。</returns>
-        TArgs ParseArgs(BulletEffectBuildContext context);
-
-        /// <summary>构造子弹效果组件实例。</summary>
-        /// <param name="args">强类型参数对象。</param>
         /// <returns>子弹效果组件实例。</returns>
-        IBulletEffect Build(TArgs args);
+        IBulletEffect Build(TConfig config, BulletEffectBuildContext context);
     }
 
     /// <summary>
@@ -221,46 +205,44 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 子弹效果工厂：按 EBulletEffectType 枚举键注册并递归装配 IBulletEffect（支持 AOE 嵌套，零闭包）。
+    /// 子弹效果工厂：按 Luban 多态配置子类型注册并递归装配 IBulletEffect（支持 AOE 嵌套，零闭包、零字符串解析）。
     /// </summary>
     public sealed class BulletEffectFactory
     {
         private interface IRegistration
         {
-            IBulletEffect Create(BulletEffectBuildContext context);
+            IBulletEffect Create(BulletEffectConfig config, BulletEffectBuildContext context);
         }
 
-        private sealed class TypedRegistration<TArgs> : IRegistration
+        private sealed class TypedRegistration<TConfig> : IRegistration where TConfig : BulletEffectConfig
         {
-            private readonly IBulletEffectBuilder<TArgs> m_builder; // 强类型效果构建器。
+            private readonly IBulletEffectBuilder<TConfig> m_builder; // 强类型多态效果构建器。
 
-            public TypedRegistration(IBulletEffectBuilder<TArgs> builder)
+            public TypedRegistration(IBulletEffectBuilder<TConfig> builder)
             {
                 m_builder = builder;
             }
 
-            public IBulletEffect Create(BulletEffectBuildContext context)
+            public IBulletEffect Create(BulletEffectConfig config, BulletEffectBuildContext context)
             {
-                TArgs parsed = m_builder.ParseArgs(context);
-                return m_builder.Build(parsed);
+                return m_builder.Build((TConfig)config, context);
             }
         }
 
-        private readonly Dictionary<EBulletEffectType, IRegistration> m_registrations =
-            new Dictionary<EBulletEffectType, IRegistration>(); // 枚举到效果构建器注册映射。
+        private readonly Dictionary<Type, IRegistration> m_registrations =
+            new Dictionary<Type, IRegistration>(); // 多态配置类型到构建器的注册映射。
 
-        /// <summary>注册一个强类型子弹效果构建器。</summary>
-        /// <typeparam name="TArgs">强类型参数。</typeparam>
-        /// <param name="effectType">效果类型枚举键。</param>
+        /// <summary>按多态配置子类型注册一个强类型子弹效果构建器。</summary>
+        /// <typeparam name="TConfig">Luban 多态效果子类型。</typeparam>
         /// <param name="builder">效果构建器。</param>
-        public void Register<TArgs>(EBulletEffectType effectType, IBulletEffectBuilder<TArgs> builder)
+        public void Register<TConfig>(IBulletEffectBuilder<TConfig> builder) where TConfig : BulletEffectConfig
         {
             if (builder == null)
             {
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            m_registrations[effectType] = new TypedRegistration<TArgs>(builder);
+            m_registrations[typeof(TConfig)] = new TypedRegistration<TConfig>(builder);
         }
 
         /// <summary>按效果配置 ID 从配置仓库递归构造 IBulletEffect 实例。</summary>
@@ -290,8 +272,8 @@ namespace Game.Battle
             return Create(config, repository, depth);
         }
 
-        /// <summary>按效果配置行构造 IBulletEffect 实例。</summary>
-        /// <param name="config">效果配置行。</param>
+        /// <summary>按多态效果配置行直接构造 IBulletEffect 实例。</summary>
+        /// <param name="config">多态效果配置行。</param>
         /// <param name="repository">战斗配置仓库。</param>
         /// <param name="depth">当前递归深度。</param>
         /// <returns>装配完成的效果组件。</returns>
@@ -303,20 +285,16 @@ namespace Game.Battle
             }
 
             string source = $"bullet_effects#{config.Id}";
+            Type configType = config.GetType();
             IRegistration registration;
-            if (!m_registrations.TryGetValue(config.Type, out registration))
+            if (!m_registrations.TryGetValue(configType, out registration))
             {
-                throw new KeyNotFoundException($"[BulletEffectFactory] {source} 未注册效果类型 '{config.Type}'。");
+                throw new KeyNotFoundException(
+                    $"[BulletEffectFactory] {source} 未注册多态效果配置类型 '{configType.Name}'。");
             }
 
-            BehaviorArgsMap argsMap = new BehaviorArgsMap(config.Args, source);
-            BulletEffectBuildContext context = new BulletEffectBuildContext(
-                argsMap,
-                config.ArtId,
-                source,
-                depth,
-                repository);
-            return registration.Create(context);
+            BulletEffectBuildContext context = new BulletEffectBuildContext(source, depth, repository);
+            return registration.Create(config, context);
         }
     }
 
@@ -360,11 +338,11 @@ namespace Game.Battle
             hitTypeFactory.Register(EBulletHitType.Single, new SingleHitTypeBuilder());
             hitTypeFactory.Register(EBulletHitType.Pierce, new PierceHitTypeBuilder());
 
-            // 3. 注册全部效果原子：单体伤害、范围递归、击退、挂 Buff。
-            effectFactory.Register(EBulletEffectType.Damage, new DamageEffectBuilder());
-            effectFactory.Register(EBulletEffectType.Aoe, new AoeEffectBuilder(effectFactory));
-            effectFactory.Register(EBulletEffectType.Knockback, new KnockbackEffectBuilder());
-            effectFactory.Register(EBulletEffectType.ApplyBuff, new ApplyBuffEffectBuilder());
+            // 3. 注册全部多态效果原子：单体伤害、范围递归、击退、挂 Buff。
+            effectFactory.Register(new DamageEffectBuilder());
+            effectFactory.Register(new AoeEffectBuilder(effectFactory));
+            effectFactory.Register(new KnockbackEffectBuilder());
+            effectFactory.Register(new ApplyBuffEffectBuilder());
         }
     }
 

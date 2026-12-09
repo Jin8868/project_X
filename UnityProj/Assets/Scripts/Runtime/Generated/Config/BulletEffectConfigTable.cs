@@ -34,6 +34,8 @@ public partial class BulletEffectConfigTable
     public System.Collections.Generic.IReadOnlyDictionary<int, BulletEffectConfig> DataMap => _dataMap;
     public System.Collections.Generic.IReadOnlyList<BulletEffectConfig> DataList => _dataList;
 
+    public T GetOrDefaultAs<T>(int key) where T : BulletEffectConfig => _dataMap.TryGetValue(key, out var v) ? (T)v : default;
+    public T GetAs<T>(int key) where T : BulletEffectConfig => (T)_dataMap[key];
     public BulletEffectConfig GetOrDefault(int key) => _dataMap.TryGetValue(key, out var v) ? v : default;
     public BulletEffectConfig Get(int key) => _dataMap[key];
     public BulletEffectConfig this[int key] => _dataMap[key];

@@ -12,30 +12,31 @@ using Luban;
 
 namespace Game.Config
 {
-public sealed partial class BulletEffectConfig : Luban.BeanBase
+public abstract partial class BulletEffectConfig : Luban.BeanBase
 {
     public BulletEffectConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Type = (EBulletEffectType)_buf.ReadInt();
-        Args = _buf.ReadString();
         ArtId = _buf.ReadInt();
     }
 
     public static BulletEffectConfig DeserializeBulletEffectConfig(ByteBuf _buf)
     {
-        return new BulletEffectConfig(_buf);
+        switch (_buf.ReadInt())
+        {
+            case DamageBulletEffectConfig.__ID__: return new DamageBulletEffectConfig(_buf);
+            case AoeBulletEffectConfig.__ID__: return new AoeBulletEffectConfig(_buf);
+            case KnockbackBulletEffectConfig.__ID__: return new KnockbackBulletEffectConfig(_buf);
+            case ApplyBuffBulletEffectConfig.__ID__: return new ApplyBuffBulletEffectConfig(_buf);
+            default: throw new SerializationException();
+        }
     }
 
     public readonly int Id;
-    public readonly EBulletEffectType Type;
-    public readonly string Args;
     public readonly int ArtId;
    
-    public const int __ID__ = -1534592395;
-    public override int GetTypeId() => __ID__;
 
-    public  void ResolveRef(Tables tables)
+    public virtual void ResolveRef(Tables tables)
     {
     }
 
@@ -43,8 +44,6 @@ public sealed partial class BulletEffectConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
-        + "type:" + Type + ","
-        + "args:" + Args + ","
         + "artId:" + ArtId + ","
         + "}";
     }

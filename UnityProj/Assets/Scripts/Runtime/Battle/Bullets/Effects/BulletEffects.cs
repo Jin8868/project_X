@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Config;
 using UnityEngine;
 
 namespace Game.Battle
@@ -222,62 +223,23 @@ namespace Game.Battle
         }
     }
 
-    /// <summary>伤害效果强类型参数。</summary>
-    public sealed class DamageEffectArgs
-    {
-        /// <summary>攻击力倍率。</summary>
-        public float AtkRatio { get; set; }
-
-        /// <summary>特效美术 ID。</summary>
-        public int ArtID { get; set; }
-    }
-
-    /// <summary>伤害效果构建器。</summary>
-    public sealed class DamageEffectBuilder : IBulletEffectBuilder<DamageEffectArgs>
+    /// <summary>伤害效果强类型配置构建器（直接消费 Luban 多态 DamageBulletEffectConfig，零字符串解析）。</summary>
+    public sealed class DamageEffectBuilder : IBulletEffectBuilder<DamageBulletEffectConfig>
     {
         /// <inheritdoc/>
-        public DamageEffectArgs ParseArgs(BulletEffectBuildContext context)
+        public IBulletEffect Build(DamageBulletEffectConfig config, BulletEffectBuildContext context)
         {
-            float atkRatio = context.Args.GetOptionalFloat("atkRatio", 1f);
-            if (atkRatio < 0f)
+            if (config.AtkRatio < 0f)
             {
-                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 atkRatio 不能为负数。");
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 atk_ratio 不能为负数。");
             }
 
-            return new DamageEffectArgs { AtkRatio = atkRatio, ArtID = context.ArtID };
-        }
-
-        /// <inheritdoc/>
-        public IBulletEffect Build(DamageEffectArgs args)
-        {
-            return new DamageBulletEffect(args.AtkRatio, args.ArtID);
+            return new DamageBulletEffect(config.AtkRatio, config.ArtId);
         }
     }
 
-    /// <summary>范围效果强类型参数。</summary>
-    public sealed class AoeEffectArgs
-    {
-        /// <summary>范围半径。</summary>
-        public float Radius { get; set; }
-
-        /// <summary>攻击力倍率。</summary>
-        public float AtkRatio { get; set; }
-
-        /// <summary>递归子效果数组。</summary>
-        public IBulletEffect[] SubEffects { get; set; }
-
-        /// <summary>要求包含的标签掩码。</summary>
-        public EUnitTag RequiredTags { get; set; }
-
-        /// <summary>要求排除的标签掩码。</summary>
-        public EUnitTag ExcludedTags { get; set; }
-
-        /// <summary>爆炸特效美术 ID。</summary>
-        public int ArtID { get; set; }
-    }
-
-    /// <summary>范围效果构建器（支持递归装配子效果，限制 AOE 嵌套深度不超过 1 层）。</summary>
-    public sealed class AoeEffectBuilder : IBulletEffectBuilder<AoeEffectArgs>
+    /// <summary>范围效果强类型配置构建器（直接消费 Luban 多态 AoeBulletEffectConfig，支持深度 &lt;= 1 递归）。</summary>
+    public sealed class AoeEffectBuilder : IBulletEffectBuilder<AoeBulletEffectConfig>
     {
         private readonly BulletEffectFactory m_effectFactory; // 递归装配子效果用的效果工厂。
 
@@ -291,33 +253,34 @@ namespace Game.Battle
         }
 
         /// <inheritdoc/>
-        public AoeEffectArgs ParseArgs(BulletEffectBuildContext context)
+        public IBulletEffect Build(AoeBulletEffectConfig config, BulletEffectBuildContext context)
         {
             if (context.Depth >= 1)
             {
                 throw new FormatException($"[BulletEffect] {context.SourceContext} 禁止在 Aoe 子效果中再次嵌套 Aoe。");
             }
 
-            float radius = context.Args.GetRequiredFloat("radius");
-            if (radius <= 0f)
+            if (config.Radius <= 0f)
             {
                 throw new FormatException($"[BulletEffect] {context.SourceContext} 的 radius 必须大于 0。");
             }
 
-            float atkRatio = context.Args.GetOptionalFloat("atkRatio", 0f);
-            if (atkRatio < 0f)
+            if (config.AtkRatio < 0f)
             {
-                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 atkRatio 不能为负数。");
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 atk_ratio 不能为负数。");
             }
 
-            string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
             EUnitTag requiredTags;
             EUnitTag excludedTags;
-            UnitTagRegistry.ParseTagFilter(tagFilter, context.SourceContext, out requiredTags, out excludedTags);
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
 
-            List<int> subEffectIDs = context.Args.GetOptionalIntList("effects");
+            List<int> subEffectIDs = config.SubEffects;
             IBulletEffect[] subEffects = Array.Empty<IBulletEffect>();
-            if (subEffectIDs.Count > 0)
+            if (subEffectIDs != null && subEffectIDs.Count > 0)
             {
                 subEffects = new IBulletEffect[subEffectIDs.Count];
                 for (int index = 0; index < subEffectIDs.Count; index++)
@@ -330,106 +293,49 @@ namespace Game.Battle
                 }
             }
 
-            return new AoeEffectArgs
-            {
-                Radius = radius,
-                AtkRatio = atkRatio,
-                SubEffects = subEffects,
-                RequiredTags = requiredTags,
-                ExcludedTags = excludedTags,
-                ArtID = context.ArtID,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IBulletEffect Build(AoeEffectArgs args)
-        {
             return new AoeBulletEffect(
-                args.Radius,
-                args.AtkRatio,
-                args.SubEffects,
-                args.RequiredTags,
-                args.ExcludedTags,
-                args.ArtID);
+                config.Radius,
+                config.AtkRatio,
+                subEffects,
+                requiredTags,
+                excludedTags,
+                config.ArtId);
         }
     }
 
-    /// <summary>击退效果强类型参数。</summary>
-    public sealed class KnockbackEffectArgs
-    {
-        /// <summary>击退距离（单位）。</summary>
-        public float Distance { get; set; }
-
-        /// <summary>特效美术 ID。</summary>
-        public int ArtID { get; set; }
-    }
-
-    /// <summary>击退效果构建器。</summary>
-    public sealed class KnockbackEffectBuilder : IBulletEffectBuilder<KnockbackEffectArgs>
+    /// <summary>击退效果强类型配置构建器（直接消费 Luban 多态 KnockbackBulletEffectConfig）。</summary>
+    public sealed class KnockbackEffectBuilder : IBulletEffectBuilder<KnockbackBulletEffectConfig>
     {
         /// <inheritdoc/>
-        public KnockbackEffectArgs ParseArgs(BulletEffectBuildContext context)
+        public IBulletEffect Build(KnockbackBulletEffectConfig config, BulletEffectBuildContext context)
         {
-            float distance = context.Args.GetRequiredFloat("distance");
-            if (distance <= 0f)
+            if (config.Distance <= 0f)
             {
                 throw new FormatException($"[BulletEffect] {context.SourceContext} 的 distance 必须大于 0。");
             }
 
-            return new KnockbackEffectArgs { Distance = distance, ArtID = context.ArtID };
-        }
-
-        /// <inheritdoc/>
-        public IBulletEffect Build(KnockbackEffectArgs args)
-        {
-            return new KnockbackBulletEffect(args.Distance, args.ArtID);
+            return new KnockbackBulletEffect(config.Distance, config.ArtId);
         }
     }
 
-    /// <summary>挂 Buff 效果强类型参数。</summary>
-    public sealed class ApplyBuffEffectArgs
-    {
-        /// <summary>Buff 配置 ID。</summary>
-        public int BuffID { get; set; }
-
-        /// <summary>施加层数。</summary>
-        public int StackCount { get; set; }
-
-        /// <summary>特效美术 ID。</summary>
-        public int ArtID { get; set; }
-    }
-
-    /// <summary>挂 Buff 效果构建器。</summary>
-    public sealed class ApplyBuffEffectBuilder : IBulletEffectBuilder<ApplyBuffEffectArgs>
+    /// <summary>挂 Buff 效果强类型配置构建器（直接消费 Luban 多态 ApplyBuffBulletEffectConfig）。</summary>
+    public sealed class ApplyBuffEffectBuilder : IBulletEffectBuilder<ApplyBuffBulletEffectConfig>
     {
         /// <inheritdoc/>
-        public ApplyBuffEffectArgs ParseArgs(BulletEffectBuildContext context)
+        public IBulletEffect Build(ApplyBuffBulletEffectConfig config, BulletEffectBuildContext context)
         {
-            int buffID = context.Args.GetRequiredInt("buffId");
-            if (context.Repository != null && !context.Repository.TryGetBuffDefinition(buffID, out _))
+            if (context.Repository != null && !context.Repository.TryGetBuffDefinition(config.BuffId, out _))
             {
                 throw new KeyNotFoundException(
-                    $"[BulletEffect] {context.SourceContext} 引用了不存在的 buffId={buffID}。");
+                    $"[BulletEffect] {context.SourceContext} 引用了不存在的 buff_id={config.BuffId}。");
             }
 
-            int stackCount = context.Args.GetOptionalInt("stackCount", 1);
-            if (stackCount <= 0)
+            if (config.StackCount <= 0)
             {
-                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 stackCount 必须大于 0。");
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 stack_count 必须大于 0。");
             }
 
-            return new ApplyBuffEffectArgs
-            {
-                BuffID = buffID,
-                StackCount = stackCount,
-                ArtID = context.ArtID,
-            };
-        }
-
-        /// <inheritdoc/>
-        public IBulletEffect Build(ApplyBuffEffectArgs args)
-        {
-            return new ApplyBuffBulletEffect(args.BuffID, args.StackCount, args.ArtID);
+            return new ApplyBuffBulletEffect(config.BuffId, config.StackCount, config.ArtId);
         }
     }
 }

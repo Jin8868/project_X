@@ -1,9 +1,23 @@
 <module name="">
   <bean name="BulletEffectConfig">
     <var name="id" type="int"/>
-    <var name="type" type="EBulletEffectType"/>
-    <var name="args" type="string"/>
     <var name="art_id" type="int"/>
+    <bean name="DamageBulletEffectConfig" alias="Damage">
+      <var name="atk_ratio" type="float"/>
+    </bean>
+    <bean name="AoeBulletEffectConfig" alias="Aoe">
+      <var name="radius" type="float"/>
+      <var name="atk_ratio" type="float"/>
+      <var name="sub_effects" type="(list#sep=,),int#ref=BulletEffectConfigTable"/>
+      <var name="tag_filter" type="string"/>
+    </bean>
+    <bean name="KnockbackBulletEffectConfig" alias="Knockback">
+      <var name="distance" type="float"/>
+    </bean>
+    <bean name="ApplyBuffBulletEffectConfig" alias="ApplyBuff">
+      <var name="buff_id" type="int"/>
+      <var name="stack_count" type="int"/>
+    </bean>
   </bean>
   <table name="BulletEffectConfigTable" value="BulletEffectConfig" input="BulletEffectConfig.xlsx" index="id" group="c"/>
 </module>

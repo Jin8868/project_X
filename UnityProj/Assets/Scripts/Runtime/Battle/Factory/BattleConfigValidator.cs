@@ -337,12 +337,6 @@ namespace Game.Battle
                 BulletEffectConfig effect = pair.Value;
                 string source = $"bullet_effects#{effect.Id}";
 
-                if (!Enum.IsDefined(typeof(EBulletEffectType), effect.Type))
-                {
-                    errors.Add($"{source}: type={effect.Type} 不是合法 EBulletEffectType 枚举。");
-                    continue;
-                }
-
                 if (effect.ArtId > 0)
                 {
                     ArtConfig effectArt;
