@@ -14,7 +14,7 @@
 | `InRange` | 轮询 | `range` (`float`, 必填)、`strategy` (`ETargetStrategy`, 可选默认 `Nearest`)、`tagFilter` (`string`, 可选) | 射程内存在符合标签过滤条件的敌方存活单位时成立，并锁定目标供动作使用 | `range=1.5;tagFilter=elite` |
 | `Interval` | 轮询（瞬时闩锁） | `period` (`float`, 必填 > 0) | 累计满 `period` 秒后置位闩锁，保持至最外层消费 | `period=1.0` |
 | `HpBelow` | 轮询 | `ratio` (`float`, 必填 0~1)、`once` (`bool`, 可选默认 `true`) | 当前血量比例 `<= ratio` 时成立，默认一次性触发（单位复用重置） | `ratio=0.5` 或 `ratio=0.3;once=false` |
-| `OnEvent` | 事件（瞬时闩锁） | `event` (`EGameEvent`, 必填：`OnSpawn`/`OnHurt`/`OnDeath`/`OnKill`) | 对应战斗事件发生时由单位事件字典桶直达置位闩锁 | `event=OnDeath` |
+| `OnEvent` | 事件（瞬时闩锁） | `event` (`EGameEvent`, 必填：`OnSpawn`/`OnHurt`/`OnDeath`/`OnKill`/`OnPickup`) | 对应战斗事件发生时由单位事件字典桶直达置位闩锁 | `event=OnDeath` |
 | `AllOf` | 组合器（深度 ≤ 1） | `conds` (`int` 列表，可选；缺省自动取 `behavior_conditions` 中归属本 `behavior_id` 的全部子行) | 所有子条件同时成立（`&&`），子条件各自持独立状态槽 | （留空或 `conds=101,102`） |
 | `AnyOf` | 组合器（深度 ≤ 1） | `conds`（同上） | 任意一个子条件成立（`||`） | （留空） |
 | `Not` | 组合器（深度 ≤ 1） | `conds`（必须且仅有 1 个子条件） | 对单个子条件取反（`!`） | （留空） |
@@ -41,6 +41,21 @@
 | `Spawn` | `monsterId` (`int`, 必填)、`count` (`int`, 默认 `1`)、`spread` (`float`, 默认 `0.8`) | 经 `UnitFactory` 召唤新单位（遍历期间自动延迟入列，mark & sweep 安全） | `monsterId=1001;count=2;spread=0.8` |
 | `Sequence` | `steps` (`int` 列表，可选；缺省自动取 `behavior_steps` 中归属本 `behavior_id` 的全部子行) | 顺序执行子步骤；任意步骤 `delay > 0` 时自动进入 `casting` 施法独占时间轴 | （留空） |
 | `RandomOne` | `steps`（可选）、`weights` (`int` 列表，逗号分隔，可选默认等权) | 按权重随机抽取一个子步骤执行 | `weights=60,40` |
+| `ApplyBuff` | `buffId` (`int`, 必填)、`target` (`EBuffTargetScope`, 默认 `Self`，支持 `+tag` 如 `AllAllies+summon`)、`stackCount` (`int`, 默认 `1`)、`radius` (`float`, 默认 `0` 全场)、`tagFilter` (`string`, 可选) | 复用 `CombatUnitManager` 零分配圈人逻辑按阵营与标签批量施加 Buff | `buffId=202;target=AllAllies+summon` |
+
+---
+
+## 二·附：Buff 数值合成与叠加规则（写死契约）
+
+1. **唯一修正形态**：`(attr, op, value)` 三元组（`EBuffAttr` × `EBuffModifierOp` × `float`），同 `id` 多行自动聚合为同一条 Buff 的多条修正。
+2. **三层合成公式**（仅在 `AttrContainer.Get(key)` 与 `TakeDamage` 受入伤害两处合成）：
+   - `最终值 = (base + Σ(add × 层数)) × Π(各 Buff 的 mul)`
+   - 同 Buff 乘算层数按线性增量：`mul = 1 + (value - 1) × 层数`（如 `1.05` 叠 3 层 = `1.15`）
+   - 不同 Buff 乘算互相累乘（如 `+5%` 与 `+10%` 两条 Buff = `1.05 × 1.10 = 1.155`）
+3. **`MaxHp` 特殊语义**：加算提高 `MaxHp` 时当前血量等量增加；到期/移除扣减上限时当前血量等量扣除但不扣死（钳制到 `1`）。
+4. **标签与免疫**：`affect_tags` 不满足时拒绝挂载；`immune_tags` 命中时允许挂载但修正与周期跳伤均不生效。
+5. **周期型 Buff**：`tick_interval > 0` 时按周期触发，`tick_value < 0` 走 `TakeDamage` 流水线扣血，`tick_value > 0` 走 `Heal` 流水线回血，目标死亡立即停止。
+6. **技能等级双通道**：数值总量成长复用 `Stack` Buff 叠层（再次派发 `OnPickup`）；行为参数质变走 `SkillConfig.level_up_behavior_id`（`RemoveBehavior` 旧级 + `AddBehavior` 新级）。
 
 ---
 

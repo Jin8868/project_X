@@ -18,6 +18,9 @@ namespace Game.Battle
         private float m_damage; // 命中伤害值。
         private float m_remainingLifetime; // 剩余存活秒数。
         private int m_bulletID; // 弹丸配置 ID 占位记录。
+        private int m_onHitBuffID; // 命中时附加的 Buff ID（0 表示不附加）。
+        private int m_onHitBuffStacks; // 命中附加 Buff 的层数。
+        private float m_aoeRadius; // 命中爆炸范围半径（0 表示单体命中）。
         private EUnitTag m_requiredTags; // 命中过滤要求包含的标签。
         private EUnitTag m_excludedTags; // 命中过滤要求排除的标签。
 
@@ -38,6 +41,9 @@ namespace Game.Battle
         /// <param name="requiredTags">要求命中的标签掩码。</param>
         /// <param name="excludedTags">排除命中的标签掩码。</param>
         /// <param name="speed">飞行速度。</param>
+        /// <param name="onHitBuffID">命中目标时附加的 Buff ID（0 表示无）。</param>
+        /// <param name="onHitBuffStacks">命中附加 Buff 层数。</param>
+        /// <param name="aoeRadius">命中范围爆炸半径（0 表示单体）。</param>
         public void Setup(
             CombatUnitBase owner,
             int bulletID,
@@ -46,7 +52,10 @@ namespace Game.Battle
             float damage,
             EUnitTag requiredTags = EUnitTag.None,
             EUnitTag excludedTags = EUnitTag.None,
-            float speed = DEFAULTSPEED)
+            float speed = DEFAULTSPEED,
+            int onHitBuffID = 0,
+            int onHitBuffStacks = 1,
+            float aoeRadius = 0f)
         {
             m_owner = owner;
             m_bulletID = bulletID;
@@ -56,6 +65,9 @@ namespace Game.Battle
             m_requiredTags = requiredTags;
             m_excludedTags = excludedTags;
             m_speed = speed > 0f ? speed : DEFAULTSPEED;
+            m_onHitBuffID = onHitBuffID;
+            m_onHitBuffStacks = onHitBuffStacks > 0 ? onHitBuffStacks : 1;
+            m_aoeRadius = aoeRadius > 0f ? aoeRadius : 0f;
             m_remainingLifetime = DEFAULTLIFETIME;
         }
 
@@ -81,7 +93,27 @@ namespace Game.Battle
 
             if (hitTarget != null)
             {
-                hitTarget.TakeDamage(m_owner, m_damage);
+                if (m_aoeRadius > 0f)
+                {
+                    m_owner.Simulation.DealAreaDamageAndBuff(
+                        m_owner,
+                        m_position,
+                        m_aoeRadius,
+                        m_damage,
+                        m_onHitBuffID,
+                        m_onHitBuffStacks,
+                        m_requiredTags,
+                        m_excludedTags);
+                }
+                else
+                {
+                    hitTarget.TakeDamage(m_owner, m_damage);
+                    if (m_onHitBuffID > 0 && hitTarget.IsAlive)
+                    {
+                        hitTarget.Buffs.AddBuff(m_onHitBuffID, m_owner, m_onHitBuffStacks);
+                    }
+                }
+
                 MarkForRemoval();
                 return;
             }

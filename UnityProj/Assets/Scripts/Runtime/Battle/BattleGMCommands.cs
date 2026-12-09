@@ -107,5 +107,15 @@ namespace Game.Battle
         {
             BattleSystemVerifier.RunAll(GameConfig.StartupTables);
         }
+
+        /// <summary>
+        /// 运行 Buff 与技能系统 1~10 阶段无渲染纯逻辑验证套件。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/运行Buff与技能10阶段验证")]
+        public void RunAllBuffVerification()
+        {
+            BuffSystemVerifier.RunAll(GameConfig.StartupTables);
+        }
     }
 }

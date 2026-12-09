@@ -33,11 +33,17 @@ namespace Game.Battle
             ValidateConditionSubTable(repository, triggerFactory, errors);
             ValidateStepSubTable(repository, actionFactory, errors);
 
-            // 2. 校验行为主表（枚举合法性、参数解析、组合器非空与递归试装配）。
+            // 2. 校验 Buff 表（属性枚举、Tag 合法值与同 ID 多行基础字段一致性）。
+            ValidateBuffTable(repository, errors);
+
+            // 3. 校验行为主表（枚举合法性、参数解析、组合器非空、apply_buff 引用完整性与递归试装配）。
             ValidateBehaviorMainTable(repository, triggerFactory, actionFactory, errors);
 
-            // 3. 校验单位表（artId / behaviorId 引用完整性、阵营枚举、Tag 合法值与行为顺序日志）。
+            // 4. 校验单位表（artId / behaviorId 引用完整性、阵营枚举、Tag 合法值与行为顺序日志）。
             ValidateUnitTable(repository, errors);
+
+            // 5. 校验技能表（behaviorId / levelUpBehaviorId 存在性、权重、上限与互斥组）。
+            ValidateSkillTable(repository, errors);
 
             return errors;
         }
@@ -229,6 +235,110 @@ namespace Game.Battle
                     // 校验通过阶段同步打印单位行为严格顺序日志，格式如 "1006: [3001, 3002, ...]"。
                     AlloyDebug.Log(
                         $"[BattleConfigValidator] 单位行为顺序 {unit.Id}: [{string.Join(", ", unit.Behaviors)}]");
+                }
+            }
+        }
+
+        private static void ValidateBuffTable(BattleConfigRepository repository, List<string> errors)
+        {
+            Dictionary<int, BuffConfig> firstRowByID = new Dictionary<int, BuffConfig>();
+            IReadOnlyList<BuffConfig> rows = repository.RawBuffRows;
+
+            for (int index = 0; index < rows.Count; index++)
+            {
+                BuffConfig row = rows[index];
+                string source = $"buffs#{row.Id}[row={index + 1}]";
+
+                if (!Enum.IsDefined(typeof(EBuffAttr), row.Attr))
+                {
+                    errors.Add($"{source}: attr={row.Attr} 不是合法 EBuffAttr 枚举。");
+                }
+
+                if (!Enum.IsDefined(typeof(EBuffModifierOp), row.Op))
+                {
+                    errors.Add($"{source}: op={row.Op} 不是合法 EBuffModifierOp 枚举。");
+                }
+
+                if (!Enum.IsDefined(typeof(EBuffStackRule), row.StackRule))
+                {
+                    errors.Add($"{source}: stack_rule={row.StackRule} 不是合法 EBuffStackRule 枚举。");
+                }
+
+                ValidateTagList(row.AffectTags, $"{source}.affect_tags", errors);
+                ValidateTagList(row.ImmuneTags, $"{source}.immune_tags", errors);
+
+                // 同 ID 多行必须保持 duration / stack_rule / max_stack / tick 一致。
+                BuffConfig firstRow;
+                if (!firstRowByID.TryGetValue(row.Id, out firstRow))
+                {
+                    firstRowByID.Add(row.Id, row);
+                }
+                else
+                {
+                    if (!UnityEngine.Mathf.Approximately(firstRow.Duration, row.Duration) ||
+                        firstRow.StackRule != row.StackRule ||
+                        firstRow.MaxStack != row.MaxStack ||
+                        !UnityEngine.Mathf.Approximately(firstRow.TickInterval, row.TickInterval) ||
+                        !UnityEngine.Mathf.Approximately(firstRow.TickValue, row.TickValue))
+                    {
+                        errors.Add($"{source}: 同 ID 多行的 duration / stack_rule / max_stack / tick 字段不一致。");
+                    }
+                }
+            }
+        }
+
+        private static void ValidateSkillTable(BattleConfigRepository repository, List<string> errors)
+        {
+            foreach (KeyValuePair<int, SkillConfig> pair in repository.Skills)
+            {
+                SkillConfig skill = pair.Value;
+                string source = $"skills#{skill.Id}";
+
+                if (!repository.TryGetBehavior(skill.BehaviorId, out _))
+                {
+                    errors.Add($"{source}: behavior_id={skill.BehaviorId} 在 behaviors 表中不存在。");
+                }
+
+                if (skill.LevelUpBehaviorId > 0 && !repository.TryGetBehavior(skill.LevelUpBehaviorId, out _))
+                {
+                    errors.Add($"{source}: level_up_behavior_id={skill.LevelUpBehaviorId} 在 behaviors 表中不存在。");
+                }
+
+                if (skill.Weight <= 0)
+                {
+                    errors.Add($"{source}: weight={skill.Weight} 必须大于 0。");
+                }
+
+                if (skill.MaxLevel <= 0)
+                {
+                    errors.Add($"{source}: max_level={skill.MaxLevel} 必须大于 0。");
+                }
+
+                if (skill.MutexGroup < 0)
+                {
+                    errors.Add($"{source}: mutex_group={skill.MutexGroup} 不能为负数。");
+                }
+            }
+        }
+
+        private static void ValidateTagList(IReadOnlyList<string> tags, string source, List<string> errors)
+        {
+            if (tags == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < tags.Count; index++)
+            {
+                string tagName = tags[index];
+                if (string.IsNullOrWhiteSpace(tagName))
+                {
+                    continue;
+                }
+
+                if (!UnitTagRegistry.TryParseTag(tagName, out _))
+                {
+                    errors.Add($"{source}: 包含非法 tag '{tagName}'。");
                 }
             }
         }

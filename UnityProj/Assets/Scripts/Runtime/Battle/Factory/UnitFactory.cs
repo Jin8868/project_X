@@ -54,13 +54,16 @@ namespace Game.Battle
                 throw new KeyNotFoundException($"[UnitFactory] 未找到 units 配置 ID={unitConfigID}。");
             }
 
-            // 1. 按阵营实例化薄子类，并写入基础属性、半径、美术 ID 与语义标签。
+            // 1. 按阵营实例化薄子类，并写入基础属性、半径、存活时限、不可索敌标记、美术 ID 与语义标签。
             CombatUnitBase unit = CreateUnitInstance(config.Faction);
             unit.UnitConfigID = config.Id;
             unit.ArtID = config.ArtId;
             unit.Position = position;
             unit.Radius = config.Radius > 0f ? config.Radius : 0.5f;
+            unit.Lifetime = config.Lifetime;
+            unit.IsUntargetable = config.Untargetable;
             unit.Tags = ParseUnitTags(config);
+            unit.Buffs.SetConfigRepository(m_repository);
             unit.Attr.InitializeBaseValues(
                 config.MaxHp,
                 config.Atk,

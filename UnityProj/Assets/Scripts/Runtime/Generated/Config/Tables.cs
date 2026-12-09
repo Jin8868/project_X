@@ -17,9 +17,11 @@ public partial class Tables
     public BehaviorConditionConfigTable BehaviorConditionConfigTable {get; }
     public BehaviorConfigTable BehaviorConfigTable {get; }
     public BehaviorStepConfigTable BehaviorStepConfigTable {get; }
+    public BuffConfigTable BuffConfigTable {get; }
     public ItemConfigTable ItemConfigTable {get; }
     public LevelConfigTable LevelConfigTable {get; }
     public MonsterConfigTable MonsterConfigTable {get; }
+    public SkillConfigTable SkillConfigTable {get; }
     public UIJumpConfigTable UIJumpConfigTable {get; }
     public UnitConfigTable UnitConfigTable {get; }
     public WaveConfigTable WaveConfigTable {get; }
@@ -30,9 +32,11 @@ public partial class Tables
         BehaviorConditionConfigTable = new BehaviorConditionConfigTable(loader("behaviorconditionconfigtable"));
         BehaviorConfigTable = new BehaviorConfigTable(loader("behaviorconfigtable"));
         BehaviorStepConfigTable = new BehaviorStepConfigTable(loader("behaviorstepconfigtable"));
+        BuffConfigTable = new BuffConfigTable(loader("buffconfigtable"));
         ItemConfigTable = new ItemConfigTable(loader("itemconfigtable"));
         LevelConfigTable = new LevelConfigTable(loader("levelconfigtable"));
         MonsterConfigTable = new MonsterConfigTable(loader("monsterconfigtable"));
+        SkillConfigTable = new SkillConfigTable(loader("skillconfigtable"));
         UIJumpConfigTable = new UIJumpConfigTable(loader("uijumpconfigtable"));
         UnitConfigTable = new UnitConfigTable(loader("unitconfigtable"));
         WaveConfigTable = new WaveConfigTable(loader("waveconfigtable"));
@@ -45,9 +49,11 @@ public partial class Tables
         BehaviorConditionConfigTable.ResolveRef(this);
         BehaviorConfigTable.ResolveRef(this);
         BehaviorStepConfigTable.ResolveRef(this);
+        BuffConfigTable.ResolveRef(this);
         ItemConfigTable.ResolveRef(this);
         LevelConfigTable.ResolveRef(this);
         MonsterConfigTable.ResolveRef(this);
+        SkillConfigTable.ResolveRef(this);
         UIJumpConfigTable.ResolveRef(this);
         UnitConfigTable.ResolveRef(this);
         WaveConfigTable.ResolveRef(this);

@@ -41,6 +41,11 @@ namespace Game.Battle
         public event Action<float> EffectiveTimeScaleChanged;
 
         /// <summary>
+        /// 当波间三选一抽取完成并需要 UI 展示候选技能时触发（有订阅者时自动等待 UI 确认选卡）。
+        /// </summary>
+        public event Action<System.Collections.Generic.IReadOnlyList<SkillCandidate>> SkillChoiceOpened;
+
+        /// <summary>
         /// 获取当前是否正处于关卡战斗流程中。
         /// </summary>
         public bool IsRunning => m_isRunning;
@@ -82,6 +87,7 @@ namespace Game.Battle
             // 懒初始化状态机并注册全部流程状态，随后挂入框架主循环。
             EnsureStateMachine();
             m_context.BeginSession(levelID, isFirstClear, HandleCleanupCompleted);
+            m_context.HasSkillChoiceUIListener = SkillChoiceOpened != null;
             m_isRunning = true;
             GameLoop.Register(m_stateMachine);
             m_stateMachine.ChangeState<BattlePrepareState>();
@@ -168,6 +174,35 @@ namespace Game.Battle
 
             m_context.IsQuitRequested = true;
             return true;
+        }
+
+        /// <summary>
+        /// 在三选一状态中确认玩家选中的技能 ID，触发挂载并推进至下一波倒计时。
+        /// </summary>
+        /// <param name="skillID">玩家选中的技能 ID。</param>
+        /// <returns>处于三选一状态且参数有效时返回 true，否则返回 false。</returns>
+        public bool SelectSkill(int skillID)
+        {
+            if (!m_isRunning ||
+                m_stateMachine == null ||
+                !m_stateMachine.IsCurrentState<BattleRewardChoiceState>() ||
+                skillID <= 0)
+            {
+                return false;
+            }
+
+            m_context.PendingSelectedSkillID = skillID;
+            return true;
+        }
+
+        /// <summary>
+        /// 由 BattleRewardChoiceState 内部调用，通知已订阅的三选一 UI 展示候选技能。
+        /// </summary>
+        /// <param name="candidates">候选技能只读列表。</param>
+        internal void NotifySkillChoiceOpened(
+            System.Collections.Generic.IReadOnlyList<SkillCandidate> candidates)
+        {
+            SkillChoiceOpened?.Invoke(candidates);
         }
 
         /// <summary>
@@ -272,6 +307,7 @@ namespace Game.Battle
             StateChanged = null;
             BattleSpeedChanged = null;
             EffectiveTimeScaleChanged = null;
+            SkillChoiceOpened = null;
         }
 
         private void EnsureStateMachine()

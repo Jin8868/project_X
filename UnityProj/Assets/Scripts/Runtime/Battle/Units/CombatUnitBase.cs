@@ -11,6 +11,7 @@ namespace Game.Battle
     public abstract class CombatUnitBase : LifecycleEntity
     {
         private readonly AttrContainer m_attr = new AttrContainer(); // 属性与血量容器。
+        private readonly BuffContainer m_buffs; // 单位 Buff 容器（同时承担属性与受击修正）。
         private readonly List<BehaviorEntry> m_allBehaviors = new List<BehaviorEntry>(); // 全部行为（严格保持配置顺序）。
         private readonly List<BehaviorEntry> m_pollingBehaviors = new List<BehaviorEntry>(); // 轮询更新行为列表。
         private readonly Dictionary<EGameEvent, List<BehaviorEntry>> m_eventBuckets =
@@ -19,6 +20,7 @@ namespace Game.Battle
         private IDamageModifier m_damageModifier; // 预留的 Buff 受击伤害修正接口。
         private BehaviorEntry m_activeCastBehavior; // 当前正在占用施法态的行为条目。
         private bool m_isDead; // 是否已判定死亡（等待帧末清扫）。
+        private float m_remainingLifetime; // 生成物剩余存活时长（秒）。
         private bool m_isDashing; // 是否正处于冲锋位移覆盖期。
         private Vector2 m_dashDirection; // 冲锋单位方向向量。
         private float m_dashSpeed; // 冲锋速度。
@@ -34,6 +36,9 @@ namespace Game.Battle
         {
             Faction = faction;
             ForwardDirection = faction == EBattleFaction.Enemy ? Vector2.down : Vector2.up;
+            m_buffs = new BuffContainer(this);
+            m_attr.SetModifierProvider(m_buffs);
+            m_damageModifier = m_buffs;
         }
 
         /// <summary>单位出生启用时发出的表现事件。</summary>
@@ -75,8 +80,20 @@ namespace Game.Battle
         /// <summary>获取或设置单位逻辑碰撞半径。</summary>
         public float Radius { get; set; } = 0.5f;
 
+        /// <summary>获取或设置单位存活时限（秒，小于等于 0 或 -1 表示永久存活）。</summary>
+        public float Lifetime { get; set; } = -1f;
+
+        /// <summary>获取或设置是否不可被敌方索敌（如减速光环场等纯场效生成物）。</summary>
+        public bool IsUntargetable { get; set; }
+
         /// <summary>获取属性容器。</summary>
         public AttrContainer Attr => m_attr;
+
+        /// <summary>获取单位 Buff 容器。</summary>
+        public BuffContainer Buffs => m_buffs;
+
+        /// <summary>获取当前是否处于有效眩晕控制状态（受 immuneTags 免疫保护）。</summary>
+        public bool IsStunned => m_buffs.HasEffectiveAttr(EBuffAttr.Stun);
 
         /// <summary>获取所属战斗世界模拟上下文。</summary>
         public BattleSimulation Simulation { get; internal set; }
@@ -154,6 +171,42 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 运行时摘除一条行为：打断可能进行中的施法、清零状态槽并从总列表、轮询列表与事件桶同步移除。
+        /// </summary>
+        /// <param name="entry">要摘除的行为条目。</param>
+        /// <returns>找到并成功摘除返回 true，否则返回 false。</returns>
+        public bool RemoveBehavior(BehaviorEntry entry)
+        {
+            if (entry == null || !m_allBehaviors.Remove(entry))
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(m_activeCastBehavior, entry))
+            {
+                entry.InterruptCast(this);
+            }
+
+            entry.Reset();
+            m_pollingBehaviors.Remove(entry);
+
+            if (entry.IsEventDriven)
+            {
+                IReadOnlyList<EGameEvent> events = entry.SubscribedEvents;
+                for (int index = 0; index < events.Count; index++)
+                {
+                    List<BehaviorEntry> bucket;
+                    if (m_eventBuckets.TryGetValue(events[index], out bucket))
+                    {
+                        bucket.Remove(entry);
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// 清空已装配的全部行为条目（重新装配或彻底销毁前调用）。
         /// </summary>
         public void ClearBehaviors()
@@ -213,6 +266,21 @@ namespace Game.Battle
             }
 
             return finalDamage;
+        }
+
+        /// <summary>
+        /// 统一治疗流水线（供周期型回复 Buff 等调用，受最大血量上限钳制）。
+        /// </summary>
+        /// <param name="amount">正数治疗量。</param>
+        /// <returns>实际恢复的生命值。</returns>
+        public float Heal(float amount)
+        {
+            if (!IsAlive || amount <= 0f)
+            {
+                return 0f;
+            }
+
+            return m_attr.ChangeHp(amount);
         }
 
         /// <summary>
@@ -314,13 +382,15 @@ namespace Game.Battle
         /// <inheritdoc/>
         protected override void OnEnableInternal()
         {
-            // 池化复用与首次出生均完整重置血量、状态位与全部行为状态槽。
+            // 池化复用与首次出生均完整重置血量、Buff、存活计时与全部行为状态槽。
             m_isDead = false;
             m_activeCastBehavior = null;
+            m_remainingLifetime = Lifetime;
             m_isDashing = false;
             m_dashRemainingTime = 0f;
             m_moveIntent = Vector2.zero;
             m_isMovementStopped = false;
+            m_buffs.Clear();
             m_attr.Reset();
 
             for (int index = 0; index < m_allBehaviors.Count; index++)
@@ -340,10 +410,39 @@ namespace Game.Battle
                 return;
             }
 
+            // 1. 生成物存活时限判定（如炮台、减速场到期自动打移除标记交由帧末回收）。
+            if (Lifetime > 0f)
+            {
+                m_remainingLifetime -= deltaTime;
+                if (m_remainingLifetime <= 0f)
+                {
+                    MarkForRemoval();
+                    return;
+                }
+            }
+
+            // 2. 推进 Buff 计时与周期型 DoT/HoT 结算；若周期伤害致死则立刻终止本帧后续行为。
+            m_buffs.Update(deltaTime);
+            if (m_isDead || IsMarkedForRemoval)
+            {
+                return;
+            }
+
             m_moveIntent = Vector2.zero;
             m_isMovementStopped = false;
 
-            // 1. 施法态优先独占：仅推进正在施法的行为时间轴，其余行为只走冷却不抢占执行。
+            // 3. 眩晕控制期间仅走技能冷却，不执行行为与移动（带 immuneTags 免疫的 Boss 不受影响）。
+            if (IsStunned)
+            {
+                for (int index = 0; index < m_allBehaviors.Count; index++)
+                {
+                    m_allBehaviors[index].TickCooldownOnly(deltaTime);
+                }
+
+                return;
+            }
+
+            // 4. 施法态优先独占：仅推进正在施法的行为时间轴，其余行为只走冷却不抢占执行。
             if (m_activeCastBehavior != null)
             {
                 BehaviorEntry castingBehavior = m_activeCastBehavior;
@@ -360,7 +459,7 @@ namespace Game.Battle
             }
             else
             {
-                // 2. 非施法态：事件行为推进冷却，轮询行为按配置先后顺序执行。
+                // 5. 非施法态：事件行为推进冷却，轮询行为按配置先后顺序执行。
                 for (int index = 0; index < m_allBehaviors.Count; index++)
                 {
                     BehaviorEntry entry = m_allBehaviors[index];
@@ -379,7 +478,7 @@ namespace Game.Battle
                 }
             }
 
-            // 3. 统一结算本帧位移：冲锋覆盖普通移动意图；施法与 stop 禁止普通位移。
+            // 6. 统一结算本帧位移：冲锋覆盖普通移动意图；施法与 stop 禁止普通位移。
             ApplyMovement(deltaTime);
         }
 
@@ -391,6 +490,8 @@ namespace Game.Battle
                 m_activeCastBehavior.InterruptCast(this);
             }
 
+            // 生命周期对称：OnDisable 全清 Buff，防止脏 Buff 带入对象池下次复用。
+            m_buffs.Clear();
             m_isDashing = false;
             m_dashRemainingTime = 0f;
             m_moveIntent = Vector2.zero;
@@ -401,6 +502,8 @@ namespace Game.Battle
         protected override void OnDestroyInternal()
         {
             ClearBehaviors();
+            m_buffs.Clear();
+            m_buffs.DisposeEvents();
             OnSpawn = null;
             OnHurt = null;
             OnDeath = null;

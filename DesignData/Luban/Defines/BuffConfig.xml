@@ -1,0 +1,16 @@
+<module name="">
+  <bean name="BuffConfig">
+    <var name="id" type="int"/>
+    <var name="duration" type="float"/>
+    <var name="stack_rule" type="EBuffStackRule"/>
+    <var name="max_stack" type="int"/>
+    <var name="affect_tags" type="(list#sep=,),string"/>
+    <var name="immune_tags" type="(list#sep=,),string"/>
+    <var name="attr" type="EBuffAttr"/>
+    <var name="op" type="EBuffModifierOp"/>
+    <var name="value" type="float"/>
+    <var name="tick_interval" type="float"/>
+    <var name="tick_value" type="float"/>
+  </bean>
+  <table name="BuffConfigTable" value="BuffConfig" mode="list" input="BuffConfig.xlsx" group="c"/>
+</module>

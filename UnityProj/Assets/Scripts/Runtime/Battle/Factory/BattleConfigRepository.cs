@@ -23,6 +23,12 @@ namespace Game.Battle
             new Dictionary<int, List<BehaviorStepConfig>>(); // 子步骤表按主行为 ID 保序分组。
         private readonly Dictionary<int, Dictionary<string, string>> m_animMapCache =
             new Dictionary<int, Dictionary<string, string>>(); // artId 到语义动画映射字典的缓存。
+        private readonly List<BuffConfig> m_rawBuffRows =
+            new List<BuffConfig>(); // 原始 buffs 表全部行（用于校验同 id 字段一致性）。
+        private readonly Dictionary<int, BuffDefinition> m_buffDefinitions =
+            new Dictionary<int, BuffDefinition>(); // 聚合后的运行时 BuffDefinition 字典。
+        private readonly Dictionary<int, SkillConfig> m_skills =
+            new Dictionary<int, SkillConfig>(); // 技能配置表。
 
         /// <summary>获取全部单位配置只读集合。</summary>
         public IReadOnlyDictionary<int, UnitConfig> Units => m_units;
@@ -38,6 +44,15 @@ namespace Game.Battle
 
         /// <summary>获取全部动作子表记录只读集合。</summary>
         public IReadOnlyDictionary<int, BehaviorStepConfig> Steps => m_steps;
+
+        /// <summary>获取原始 buffs 表全部行只读列表（供校验工具检查同 id 行一致性）。</summary>
+        public IReadOnlyList<BuffConfig> RawBuffRows => m_rawBuffRows;
+
+        /// <summary>获取聚合后的全部 BuffDefinition 只读集合。</summary>
+        public IReadOnlyDictionary<int, BuffDefinition> BuffDefinitions => m_buffDefinitions;
+
+        /// <summary>获取全部技能配置只读集合。</summary>
+        public IReadOnlyDictionary<int, SkillConfig> Skills => m_skills;
 
         /// <summary>
         /// 从已加载的 Luban Tables 集合构建战斗配置仓库。
@@ -58,24 +73,30 @@ namespace Game.Battle
                 tables.ArtConfigTable.DataList,
                 tables.BehaviorConfigTable.DataList,
                 tables.BehaviorConditionConfigTable.DataList,
-                tables.BehaviorStepConfigTable.DataList);
+                tables.BehaviorStepConfigTable.DataList,
+                tables.BuffConfigTable.DataList,
+                tables.SkillConfigTable.DataList);
             return repository;
         }
 
         /// <summary>
-        /// 从只读配置列表装载全部 5 张表并建立子表索引与 animMap 缓存。
+        /// 从只读配置列表装载全部战斗表并建立子表索引、animMap 与 BuffDefinition 聚合缓存。
         /// </summary>
         /// <param name="units">单位配置列表。</param>
         /// <param name="arts">美术配置列表。</param>
         /// <param name="behaviors">行为主表列表。</param>
         /// <param name="conditions">触发器子表列表。</param>
         /// <param name="steps">动作子表列表。</param>
+        /// <param name="buffs">Buff 原始行列表（支持同 id 多行多修正）。</param>
+        /// <param name="skills">技能配置列表。</param>
         public void LoadFromLists(
             IReadOnlyList<UnitConfig> units,
             IReadOnlyList<ArtConfig> arts,
             IReadOnlyList<BehaviorConfig> behaviors,
             IReadOnlyList<BehaviorConditionConfig> conditions,
-            IReadOnlyList<BehaviorStepConfig> steps)
+            IReadOnlyList<BehaviorStepConfig> steps,
+            IReadOnlyList<BuffConfig> buffs = null,
+            IReadOnlyList<SkillConfig> skills = null)
         {
             Clear();
 
@@ -142,6 +163,39 @@ namespace Game.Battle
                     m_units[unit.Id] = unit;
                 }
             }
+
+            // 聚合 buffs 表：同 id 多行自动合并为一个 BuffDefinition 的多条 ModifierData。
+            if (buffs != null)
+            {
+                AggregateBuffDefinitions(buffs);
+            }
+
+            if (skills != null)
+            {
+                for (int index = 0; index < skills.Count; index++)
+                {
+                    SkillConfig skill = skills[index];
+                    m_skills[skill.Id] = skill;
+                }
+            }
+        }
+
+        /// <summary>尝试按 ID 获取聚合后的运行时 BuffDefinition。</summary>
+        /// <param name="buffID">Buff ID。</param>
+        /// <param name="definition">输出 Buff 定义。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetBuffDefinition(int buffID, out BuffDefinition definition)
+        {
+            return m_buffDefinitions.TryGetValue(buffID, out definition);
+        }
+
+        /// <summary>尝试按 ID 获取技能配置。</summary>
+        /// <param name="skillID">技能 ID。</param>
+        /// <param name="config">输出技能配置。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool TryGetSkill(int skillID, out SkillConfig config)
+        {
+            return m_skills.TryGetValue(skillID, out config);
         }
 
         /// <summary>尝试按 ID 获取单位配置。</summary>
@@ -279,6 +333,80 @@ namespace Game.Battle
             m_steps.Clear();
             m_stepsByBehavior.Clear();
             m_animMapCache.Clear();
+            m_rawBuffRows.Clear();
+            m_buffDefinitions.Clear();
+            m_skills.Clear();
+        }
+
+        private void AggregateBuffDefinitions(IReadOnlyList<BuffConfig> buffs)
+        {
+            Dictionary<int, List<BuffConfig>> grouped = new Dictionary<int, List<BuffConfig>>();
+            for (int index = 0; index < buffs.Count; index++)
+            {
+                BuffConfig row = buffs[index];
+                m_rawBuffRows.Add(row);
+                List<BuffConfig> rows;
+                if (!grouped.TryGetValue(row.Id, out rows))
+                {
+                    rows = new List<BuffConfig>();
+                    grouped.Add(row.Id, rows);
+                }
+
+                rows.Add(row);
+            }
+
+            foreach (KeyValuePair<int, List<BuffConfig>> pair in grouped)
+            {
+                List<BuffConfig> rows = pair.Value;
+                BuffConfig first = rows[0];
+                EUnitTag affectTags = ParseTagList(first.AffectTags, $"buffs#{first.Id}.affect_tags");
+                EUnitTag immuneTags = ParseTagList(first.ImmuneTags, $"buffs#{first.Id}.immune_tags");
+                List<ModifierData> modifiers = new List<ModifierData>(rows.Count);
+                for (int index = 0; index < rows.Count; index++)
+                {
+                    BuffConfig row = rows[index];
+                    modifiers.Add(new ModifierData(row.Attr, row.Op, row.Value));
+                }
+
+                m_buffDefinitions[first.Id] = new BuffDefinition(
+                    first.Id,
+                    first.Duration,
+                    first.StackRule,
+                    first.MaxStack,
+                    affectTags,
+                    immuneTags,
+                    first.TickInterval,
+                    first.TickValue,
+                    modifiers);
+            }
+        }
+
+        private static EUnitTag ParseTagList(IReadOnlyList<string> tags, string sourceContext)
+        {
+            if (tags == null || tags.Count == 0)
+            {
+                return EUnitTag.None;
+            }
+
+            EUnitTag result = EUnitTag.None;
+            for (int index = 0; index < tags.Count; index++)
+            {
+                string tagName = tags[index];
+                if (string.IsNullOrWhiteSpace(tagName))
+                {
+                    continue;
+                }
+
+                EUnitTag parsed;
+                if (!UnitTagRegistry.TryParseTag(tagName, out parsed))
+                {
+                    throw new FormatException($"[BattleConfig] {sourceContext} 包含非法 tag '{tagName}'。");
+                }
+
+                result |= parsed;
+            }
+
+            return result;
         }
     }
 }

@@ -28,6 +28,7 @@ namespace Game
             config.Register(new BehaviorConditionConfigTableProvider(tables.BehaviorConditionConfigTable));
             config.Register(new BehaviorStepConfigTableProvider(tables.BehaviorStepConfigTable));
             config.Register(new UnitConfigTableProvider(tables.UnitConfigTable));
+            config.Register(new SkillConfigTableProvider(tables.SkillConfigTable));
         }
 
         /// <summary>

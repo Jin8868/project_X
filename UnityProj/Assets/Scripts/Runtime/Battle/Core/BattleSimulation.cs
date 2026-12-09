@@ -31,7 +31,9 @@ namespace Game.Battle
         private readonly System.Random m_random; // 确定性随机数源（便于无渲染测试复现）。
 
         private IUnitSpawner m_unitSpawner; // 单位工厂召唤接口。
+        private BattleConfigRepository m_configRepository; // 战斗配置仓库（供 BuffContainer 查 BuffDefinition）。
         private bool m_isSteppingProjectiles; // 是否正处于弹丸更新遍历期间。
+        private int m_lastAliveEnemyCount; // 上一帧存活敌方数量，用于检测全怪清空钩子。
 
         /// <summary>
         /// 构造纯 C# 战斗逻辑世界。
@@ -47,11 +49,17 @@ namespace Game.Battle
         /// <summary>当临时直线弹发射时发出（可供表现层绘制子弹视觉占位）。</summary>
         public event Action<CombatUnitBase, SimpleProjectile> ProjectileSpawned;
 
+        /// <summary>当场上存活敌方单位从有变为全清空时触发（阶段 10.1 波次结束钩子）。</summary>
+        public event Action AllEnemiesCleared;
+
         /// <summary>获取战斗单位调度与索敌管理器。</summary>
         public CombatUnitManager UnitManager => m_unitManager;
 
         /// <summary>获取全局表现语义事件总线。</summary>
         public BattleDisplayBus DisplayBus => m_displayBus;
+
+        /// <summary>获取绑定的战斗配置仓库。</summary>
+        public BattleConfigRepository ConfigRepository => m_configRepository;
 
         /// <summary>获取当前活跃临时直线弹数量。</summary>
         public int ActiveProjectileCount => m_projectiles.Count + m_pendingProjectiles.Count;
@@ -70,6 +78,15 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 绑定战斗配置仓库（供单位 BuffContainer 查表挂载 Buff）。
+        /// </summary>
+        /// <param name="repository">战斗配置仓库。</param>
+        public void SetConfigRepository(BattleConfigRepository repository)
+        {
+            m_configRepository = repository;
+        }
+
+        /// <summary>
         /// 注册并启用一个战斗单位到当前逻辑世界。
         /// </summary>
         /// <param name="unit">战斗单位实例。</param>
@@ -82,7 +99,18 @@ namespace Game.Battle
             }
 
             unit.Simulation = this;
-            return m_unitManager.Register(unit);
+            if (m_configRepository != null)
+            {
+                unit.Buffs.SetConfigRepository(m_configRepository);
+            }
+
+            bool registered = m_unitManager.Register(unit);
+            if (registered && unit.Faction == Game.Config.EBattleFaction.Enemy)
+            {
+                m_lastAliveEnemyCount = m_unitManager.CountAlive(Game.Config.EBattleFaction.Enemy);
+            }
+
+            return registered;
         }
 
         /// <summary>
@@ -110,6 +138,9 @@ namespace Game.Battle
         /// <param name="damage">命中伤害值。</param>
         /// <param name="requiredTags">要求命中的标签掩码。</param>
         /// <param name="excludedTags">排除命中的标签掩码。</param>
+        /// <param name="onHitBuffID">命中附加 Buff ID（0 表示无）。</param>
+        /// <param name="onHitBuffStacks">命中附加 Buff 层数。</param>
+        /// <param name="aoeRadius">命中爆炸半径（0 表示单体）。</param>
         /// <returns>创建并入列的临时弹丸对象。</returns>
         public SimpleProjectile SpawnSimpleProjectile(
             CombatUnitBase owner,
@@ -117,10 +148,23 @@ namespace Game.Battle
             Vector2 direction,
             float damage,
             EUnitTag requiredTags = EUnitTag.None,
-            EUnitTag excludedTags = EUnitTag.None)
+            EUnitTag excludedTags = EUnitTag.None,
+            int onHitBuffID = 0,
+            int onHitBuffStacks = 1,
+            float aoeRadius = 0f)
         {
             SimpleProjectile projectile = new SimpleProjectile();
-            projectile.Setup(owner, bulletID, owner.Position, direction, damage, requiredTags, excludedTags);
+            projectile.Setup(
+                owner,
+                bulletID,
+                owner.Position,
+                direction,
+                damage,
+                requiredTags,
+                excludedTags,
+                onHitBuffID: onHitBuffID,
+                onHitBuffStacks: onHitBuffStacks,
+                aoeRadius: aoeRadius);
             projectile.OnEnable();
 
             if (m_isSteppingProjectiles)
@@ -200,6 +244,55 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 对指定圆心和半径内的全部符合条件敌方存活单位造成一次范围伤害，并可选附加 Buff。
+        /// </summary>
+        /// <param name="attacker">施放 AOE 的单位。</param>
+        /// <param name="center">AOE 圆心坐标。</param>
+        /// <param name="radius">AOE 半径。</param>
+        /// <param name="damage">单目标原始伤害值。</param>
+        /// <param name="buffID">可选附加 Buff ID（0 表示不附加）。</param>
+        /// <param name="buffStacks">附加 Buff 层数。</param>
+        /// <param name="requiredTags">要求包含的标签掩码。</param>
+        /// <param name="excludedTags">要求排除的标签掩码。</param>
+        /// <returns>实际命中的目标数量。</returns>
+        public int DealAreaDamageAndBuff(
+            CombatUnitBase attacker,
+            Vector2 center,
+            float radius,
+            float damage,
+            int buffID,
+            int buffStacks = 1,
+            EUnitTag requiredTags = EUnitTag.None,
+            EUnitTag excludedTags = EUnitTag.None)
+        {
+            m_unitManager.QueryEnemiesInRadius(
+                attacker,
+                center,
+                radius,
+                requiredTags,
+                excludedTags,
+                m_sharedQueryBuffer);
+
+            int hitCount = m_sharedQueryBuffer.Count;
+            for (int index = 0; index < hitCount; index++)
+            {
+                CombatUnitBase target = m_sharedQueryBuffer[index];
+                if (damage > 0f)
+                {
+                    target.TakeDamage(attacker, damage);
+                }
+
+                if (buffID > 0 && target.IsAlive)
+                {
+                    target.Buffs.AddBuff(buffID, attacker, buffStacks);
+                }
+            }
+
+            m_sharedQueryBuffer.Clear();
+            return hitCount;
+        }
+
+        /// <summary>
         /// 生成 [0, 1) 区间内的随机浮点数（用于行为概率与 random_one 权重抽签）。
         /// </summary>
         /// <returns>0 到 1 之间的随机值。</returns>
@@ -225,6 +318,18 @@ namespace Game.Battle
             // 2. 驱动临时直线弹及帧末清扫（命中可能造成单位死亡，清扫后再补一次单位清扫）。
             StepProjectiles(deltaTime);
             m_unitManager.SweepMarkedUnits();
+
+            // 3. 阶段 10.1 波次结束钩子：检测敌方存活数由正数清零时广播 AllEnemiesCleared。
+            int aliveEnemies = m_unitManager.CountAlive(Game.Config.EBattleFaction.Enemy);
+            if (m_lastAliveEnemyCount > 0 && aliveEnemies == 0)
+            {
+                m_lastAliveEnemyCount = 0;
+                AllEnemiesCleared?.Invoke();
+            }
+            else
+            {
+                m_lastAliveEnemyCount = aliveEnemies;
+            }
         }
 
         /// <summary>
@@ -237,7 +342,10 @@ namespace Game.Battle
             m_sharedQueryBuffer.Clear();
             m_displayBus.Clear();
             ProjectileSpawned = null;
+            AllEnemiesCleared = null;
             m_unitSpawner = null;
+            m_configRepository = null;
+            m_lastAliveEnemyCount = 0;
         }
 
         private void StepProjectiles(float deltaTime)

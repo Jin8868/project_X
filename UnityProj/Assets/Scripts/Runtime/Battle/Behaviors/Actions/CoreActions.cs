@@ -70,6 +70,15 @@ namespace Game.Battle
 
         /// <summary>要求目标排除的标签掩码。</summary>
         public EUnitTag ExcludedTags { get; set; }
+
+        /// <summary>弹丸命中时附加的 Buff ID（0 表示无，回填弹丸篇 2.8 apply_buff 效果）。</summary>
+        public int OnHitBuffID { get; set; }
+
+        /// <summary>弹丸命中附加 Buff 的层数。</summary>
+        public int OnHitBuffStacks { get; set; }
+
+        /// <summary>弹丸命中范围爆炸半径（0 表示单体，用于炸弹类投掷技能）。</summary>
+        public float AoeRadius { get; set; }
     }
 
     /// <summary>近战攻击动作（melee_attack）：按 attackSpeed 节流并对目标造成近战伤害。</summary>
@@ -173,6 +182,15 @@ namespace Game.Battle
 
         /// <summary>要求目标排除的标签掩码。</summary>
         public EUnitTag ExcludedTags { get; set; }
+
+        /// <summary>弹丸命中时附加的 Buff ID（0 表示无，回填弹丸篇 2.8 apply_buff 效果）。</summary>
+        public int OnHitBuffID { get; set; }
+
+        /// <summary>弹丸命中附加 Buff 的层数。</summary>
+        public int OnHitBuffStacks { get; set; }
+
+        /// <summary>弹丸命中范围爆炸半径（0 表示单体，用于炸弹类投掷技能）。</summary>
+        public float AoeRadius { get; set; }
     }
 
     /// <summary>射击动作（shoot）：内部冷却取 attackSpeed 属性，按索敌策略发射临时直线弹。</summary>
@@ -185,6 +203,9 @@ namespace Game.Battle
         private readonly bool m_ignoreAttackSpeedCooldown; // 技能时间轴中是否跳过普攻攻速冷却。
         private readonly EUnitTag m_requiredTags; // 要求包含标签。
         private readonly EUnitTag m_excludedTags; // 要求排除标签。
+        private readonly int m_onHitBuffID; // 命中附加 Buff ID。
+        private readonly int m_onHitBuffStacks; // 命中附加 Buff 层数。
+        private readonly float m_aoeRadius; // 命中爆炸范围半径。
 
         /// <summary>构造射击动作。</summary>
         /// <param name="args">强类型参数。</param>
@@ -197,6 +218,9 @@ namespace Game.Battle
             m_ignoreAttackSpeedCooldown = args.IgnoreAttackSpeedCooldown;
             m_requiredTags = args.RequiredTags;
             m_excludedTags = args.ExcludedTags;
+            m_onHitBuffID = args.OnHitBuffID;
+            m_onHitBuffStacks = args.OnHitBuffStacks > 0 ? args.OnHitBuffStacks : 1;
+            m_aoeRadius = Mathf.Max(0f, args.AoeRadius);
         }
 
         /// <inheritdoc/>
@@ -251,7 +275,10 @@ namespace Game.Battle
                 direction,
                 damage,
                 m_requiredTags,
-                m_excludedTags);
+                m_excludedTags,
+                m_onHitBuffID,
+                m_onHitBuffStacks,
+                m_aoeRadius);
         }
     }
 
@@ -267,6 +294,9 @@ namespace Game.Battle
             float range = context.Args.GetOptionalFloat("range", 0f);
             float atkRatio = context.Args.GetOptionalFloat("atkRatio", 1f);
             bool ignoreCooldown = context.Args.GetOptionalBool("ignoreAtkSpeed", context.Depth > 0);
+            int onHitBuffID = context.Args.GetOptionalInt("onHitBuffId", 0);
+            int onHitBuffStacks = context.Args.GetOptionalInt("onHitBuffStacks", 1);
+            float aoeRadius = context.Args.GetOptionalFloat("aoeRadius", 0f);
             string tagFilter = context.Args.GetOptionalString("tagFilter", string.Empty);
             EUnitTag requiredTags;
             EUnitTag excludedTags;
@@ -281,6 +311,9 @@ namespace Game.Battle
                 IgnoreAttackSpeedCooldown = ignoreCooldown,
                 RequiredTags = requiredTags,
                 ExcludedTags = excludedTags,
+                OnHitBuffID = onHitBuffID,
+                OnHitBuffStacks = onHitBuffStacks,
+                AoeRadius = aoeRadius,
             };
         }
 

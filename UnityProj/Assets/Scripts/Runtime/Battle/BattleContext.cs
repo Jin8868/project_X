@@ -15,9 +15,13 @@ namespace Game.Battle
         private readonly List<WaveConfig> m_waves = new List<WaveConfig>(); // 当前关卡按顺序排列的波次配置。
         private readonly BattleResourceCache m_resourceCache = new BattleResourceCache(); // 当前关卡资源缓存。
         private readonly BattleClock m_clock = new BattleClock(); // 独立战斗逻辑倍速时钟。
+        private readonly List<SkillCandidate> m_skillCandidates =
+            new List<SkillCandidate>(); // 本次三选一抽取的候选技能列表。
         private BattleSimulation m_simulation; // 本局纯 C# 战斗逻辑世界。
         private BattleConfigRepository m_configRepository; // 本局单位/行为配置仓库。
         private UnitFactory m_unitFactory; // 本局战斗单位装配工厂。
+        private SkillSelector m_skillSelector; // 本局三选一技能选择器。
+        private PlayerUnit m_playerUnit; // 本局玩家主控单位引用（用于三选一挂载技能行为）。
         private Action m_onCleanupCompleted; // 清理状态完成后通知流程管理器的回调。
 
         /// <summary>
@@ -171,6 +175,35 @@ namespace Game.Battle
         /// 获取本局战斗单位装配工厂。
         /// </summary>
         public UnitFactory UnitFactory => m_unitFactory;
+
+        /// <summary>
+        /// 获取本局三选一技能选择器。
+        /// </summary>
+        public SkillSelector SkillSelector => m_skillSelector;
+
+        /// <summary>
+        /// 获取或设置本局玩家主控单位引用。
+        /// </summary>
+        public PlayerUnit PlayerUnit
+        {
+            get => m_playerUnit;
+            set => m_playerUnit = value;
+        }
+
+        /// <summary>
+        /// 获取当前波间三选一抽取出的候选技能只读列表。
+        /// </summary>
+        public IReadOnlyList<SkillCandidate> CurrentSkillCandidates => m_skillCandidates;
+
+        /// <summary>
+        /// 获取或设置玩家在三选一界面已确认选择的技能 ID（0 表示尚未选择）。
+        /// </summary>
+        public int PendingSelectedSkillID { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置当前是否有三选一 UI 监听器（为 false 时波间三选一自动跳过，不卡住流程）。
+        /// </summary>
+        public bool HasSkillChoiceUIListener { get; internal set; }
 
         /// <summary>
         /// 为新一局关卡重置上下文状态。
@@ -331,8 +364,36 @@ namespace Game.Battle
             BattleBehaviorBootstrap.RegisterAllBuiltins(triggerFactory, actionFactory);
 
             m_simulation = new BattleSimulation(m_clock);
+            m_simulation.SetConfigRepository(m_configRepository);
             m_unitFactory = new UnitFactory(m_configRepository, triggerFactory, actionFactory, m_simulation);
             m_simulation.SetUnitSpawner(m_unitFactory);
+            m_skillSelector = new SkillSelector(m_configRepository, m_unitFactory, m_simulation);
+        }
+
+        /// <summary>
+        /// 抽取本次波间三选一候选技能（最多 3 项）。
+        /// </summary>
+        /// <param name="count">期望抽取数量。</param>
+        /// <returns>实际抽到的候选数量。</returns>
+        public int RollSkillCandidates(int count = 3)
+        {
+            PendingSelectedSkillID = 0;
+            if (m_skillSelector == null)
+            {
+                m_skillCandidates.Clear();
+                return 0;
+            }
+
+            return m_skillSelector.RollCandidates(count, m_skillCandidates);
+        }
+
+        /// <summary>
+        /// 清空当前三选一候选缓存。
+        /// </summary>
+        public void ClearSkillCandidates()
+        {
+            m_skillCandidates.Clear();
+            PendingSelectedSkillID = 0;
         }
 
         /// <summary>
@@ -340,6 +401,11 @@ namespace Game.Battle
         /// </summary>
         public void ClearSession()
         {
+            m_skillSelector?.Clear();
+            m_skillSelector = null;
+            m_playerUnit = null;
+            m_skillCandidates.Clear();
+            PendingSelectedSkillID = 0;
             m_simulation?.Clear();
             m_simulation = null;
             m_unitFactory = null;

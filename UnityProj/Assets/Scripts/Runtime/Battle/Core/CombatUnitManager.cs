@@ -291,7 +291,7 @@ namespace Game.Battle
             for (int index = 0; index < bucket.Count; index++)
             {
                 CombatUnitBase candidate = bucket[index];
-                if (!candidate.IsAlive)
+                if (!candidate.IsAlive || candidate.IsUntargetable)
                 {
                     continue;
                 }
@@ -306,6 +306,64 @@ namespace Game.Battle
                 {
                     results.Add(candidate);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 按阵营、可选距离半径与 Tag 过滤条件圈选存活单位（与索敌共用过滤逻辑，供 apply_buff 圈人零分配复用）。
+        /// </summary>
+        /// <param name="targetFaction">目标阵营。</param>
+        /// <param name="origin">范围圆心坐标。</param>
+        /// <param name="maxRange">最大范围半径（小于等于 0 表示全场不限距离）。</param>
+        /// <param name="requiredTags">要求包含的标签掩码。</param>
+        /// <param name="excludedTags">要求排除的标签掩码。</param>
+        /// <param name="includeUntargetable">是否包含不可被索敌的单位（友方 Buff 圈人时可按需包含）。</param>
+        /// <param name="results">外部传入的结果接收列表（调用前自动清空）。</param>
+        public void QueryUnitsByFaction(
+            EBattleFaction targetFaction,
+            Vector2 origin,
+            float maxRange,
+            EUnitTag requiredTags,
+            EUnitTag excludedTags,
+            bool includeUntargetable,
+            List<CombatUnitBase> results)
+        {
+            results.Clear();
+            List<CombatUnitBase> bucket;
+            if (!m_factionBuckets.TryGetValue(targetFaction, out bucket))
+            {
+                return;
+            }
+
+            bool hasRangeLimit = maxRange > 0f;
+            for (int index = 0; index < bucket.Count; index++)
+            {
+                CombatUnitBase candidate = bucket[index];
+                if (!candidate.IsAlive)
+                {
+                    continue;
+                }
+
+                if (!includeUntargetable && candidate.IsUntargetable)
+                {
+                    continue;
+                }
+
+                if (!UnitTagRegistry.Matches(candidate.Tags, requiredTags, excludedTags))
+                {
+                    continue;
+                }
+
+                if (hasRangeLimit)
+                {
+                    float limit = maxRange + candidate.Radius;
+                    if ((candidate.Position - origin).sqrMagnitude > limit * limit)
+                    {
+                        continue;
+                    }
+                }
+
+                results.Add(candidate);
             }
         }
 
@@ -434,7 +492,7 @@ namespace Game.Battle
             for (int index = 0; index < bucket.Count; index++)
             {
                 CombatUnitBase candidate = bucket[index];
-                if (!candidate.IsAlive)
+                if (!candidate.IsAlive || candidate.IsUntargetable)
                 {
                     continue;
                 }

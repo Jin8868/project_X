@@ -28,6 +28,8 @@ public sealed partial class UnitConfig : Luban.BeanBase
         {int n0 = _buf.ReadSize(); Behaviors = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); Behaviors.Add(_e0);}}
         ArtId = _buf.ReadInt();
         ArtId_Ref = null;
+        Lifetime = _buf.ReadFloat();
+        Untargetable = _buf.ReadBool();
     }
 
     public static UnitConfig DeserializeUnitConfig(ByteBuf _buf)
@@ -48,6 +50,8 @@ public sealed partial class UnitConfig : Luban.BeanBase
     public System.Collections.Generic.List<BehaviorConfig> Behaviors_Ref;
     public readonly int ArtId;
     public ArtConfig ArtId_Ref;
+    public readonly float Lifetime;
+    public readonly bool Untargetable;
    
     public const int __ID__ = -568528378;
     public override int GetTypeId() => __ID__;
@@ -74,6 +78,8 @@ public sealed partial class UnitConfig : Luban.BeanBase
         + "tags:" + Luban.StringUtil.CollectionToString(Tags) + ","
         + "behaviors:" + Luban.StringUtil.CollectionToString(Behaviors) + ","
         + "artId:" + ArtId + ","
+        + "lifetime:" + Lifetime + ","
+        + "untargetable:" + Untargetable + ","
         + "}";
     }
 }

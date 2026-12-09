@@ -102,4 +102,24 @@ namespace Game
             return config != null;
         }
     }
+
+    internal sealed class SkillConfigTableProvider : IAlloyConfigTable<SkillConfig>
+    {
+        private readonly SkillConfigTable m_table; // Luban 生成的技能配置表。
+
+        public SkillConfigTableProvider(SkillConfigTable table)
+        {
+            m_table = table;
+        }
+
+        /// <summary>尝试按技能 ID 获取技能配置。</summary>
+        /// <param name="configID">技能配置的唯一标识。</param>
+        /// <param name="config">成功时返回技能配置。</param>
+        /// <returns>找到记录时返回 true，否则返回 false。</returns>
+        public bool TryGet(int configID, out SkillConfig config)
+        {
+            config = m_table.GetOrDefault(configID);
+            return config != null;
+        }
+    }
 }

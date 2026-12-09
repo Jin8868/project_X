@@ -95,9 +95,9 @@ namespace Game.Battle
                 return baseValue;
             }
 
-            // 合成公式：(基础值 + 加值修正) * (1 + 倍率修正)，确保非负。
+            // 合成公式：(base + Σadd) × Π(各 buff 的 mul)，唯一属性合成出口。
             float additive = m_modifierProvider.GetAdditiveBonus(key);
-            float multiplier = 1f + m_modifierProvider.GetMultiplierBonus(key);
+            float multiplier = m_modifierProvider.GetMultiplierFactor(key);
             float synthesized = (baseValue + additive) * Mathf.Max(0f, multiplier);
             if (key == EAttrType.MaxHp)
             {
@@ -126,6 +126,35 @@ namespace Game.Battle
             }
 
             return m_baseValues[index];
+        }
+
+        /// <summary>
+        /// 处理 MaxHp 变更时的当前血量特殊语义：上限增加时当前血量等量加；上限减少时等量扣但不扣死（钳制到 1）。
+        /// </summary>
+        /// <param name="previousMaxHp">变更前的合成最大血量。</param>
+        public void SyncCurrentHpWithMaxHpDelta(float previousMaxHp)
+        {
+            float currentMaxHp = Get(EAttrType.MaxHp);
+            float delta = currentMaxHp - previousMaxHp;
+            if (Mathf.Approximately(delta, 0f))
+            {
+                return;
+            }
+
+            if (m_currentHp <= 0f)
+            {
+                return;
+            }
+
+            if (delta > 0f)
+            {
+                m_currentHp = Mathf.Min(currentMaxHp, m_currentHp + delta);
+            }
+            else
+            {
+                // MaxHp Buff 到期或移除时等量扣除当前血量，但绝不扣死（下限钳制为 1）。
+                m_currentHp = Mathf.Clamp(m_currentHp + delta, 1f, currentMaxHp);
+            }
         }
 
         /// <summary>

@@ -29,6 +29,8 @@ namespace Game
             "behaviorconditionconfigtable",
             "behaviorstepconfigtable",
             "unitconfigtable",
+            "buffconfigtable",
+            "skillconfigtable",
         };
 
         // 启动配置资源句柄列表。

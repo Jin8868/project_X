@@ -13,11 +13,11 @@ namespace Game.Battle
         float GetAdditiveBonus(EAttrType attrType);
 
         /// <summary>
-        /// 获取指定属性的百分比倍率修正（0 表示无额外倍率，0.2 表示 +20%）。
+        /// 获取指定属性的累乘总倍率因子（1 表示无乘算修正；多条 Buff 间互相累乘，同 Buff 层数线性增量）。
         /// </summary>
         /// <param name="attrType">目标属性类型。</param>
-        /// <returns>百分比倍率增量。</returns>
-        float GetMultiplierBonus(EAttrType attrType);
+        /// <returns>最终乘算总因子（大于等于 0）。</returns>
+        float GetMultiplierFactor(EAttrType attrType);
     }
 
     /// <summary>

@@ -57,6 +57,7 @@ namespace Game.Battle
             actionFactory.Register(EActionType.CastDisplay, new CastDisplayActionBuilder());
             actionFactory.Register(EActionType.Dash, new DashActionBuilder());
             actionFactory.Register(EActionType.Spawn, new SpawnActionBuilder());
+            actionFactory.Register(EActionType.ApplyBuff, new ApplyBuffActionBuilder());
 
             // 4. 注册全部动作组合器（阶段 7.2 + 10.3，深度限制 <= 1）。
             actionFactory.Register(

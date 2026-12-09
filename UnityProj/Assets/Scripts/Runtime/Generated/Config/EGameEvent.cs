@@ -17,6 +17,7 @@ namespace Game.Config
         OnHurt = 1,
         OnDeath = 2,
         OnKill = 3,
+        OnPickup = 4,
     }
 
 } 

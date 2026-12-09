@@ -24,6 +24,7 @@ namespace Game.Config
         Spawn = 8,
         Sequence = 9,
         RandomOne = 10,
+        ApplyBuff = 11,
     }
 
 } 

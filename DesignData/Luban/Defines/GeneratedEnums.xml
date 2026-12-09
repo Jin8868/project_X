@@ -5,6 +5,15 @@
     <var name="Enemy" value="1" />
     <var name="Neutral" value="2" />
   </enum>
+  <enum name="EBuffModifierOp">
+    <var name="Add" value="0" />
+    <var name="Mul" value="1" />
+  </enum>
+  <enum name="EBuffStackRule">
+    <var name="Refresh" value="0" />
+    <var name="Stack" value="1" />
+    <var name="Once" value="2" />
+  </enum>
   <enum name="EActionType">
     <var name="MoveForward" value="0" />
     <var name="Stop" value="1" />
@@ -17,6 +26,7 @@
     <var name="Spawn" value="8" />
     <var name="Sequence" value="9" />
     <var name="RandomOne" value="10" />
+    <var name="ApplyBuff" value="11" />
   </enum>
   <enum name="ETriggerType">
     <var name="Always" value="0" />
@@ -43,10 +53,26 @@
     <var name="Explicit" value="2" />
     <var name="Disabled" value="3" />
   </enum>
+  <enum name="EBuffTargetScope">
+    <var name="Self" value="0" />
+    <var name="AllEnemies" value="1" />
+    <var name="AllAllies" value="2" />
+    <var name="Target" value="3" />
+  </enum>
   <enum name="EGameEvent">
     <var name="OnSpawn" value="0" />
     <var name="OnHurt" value="1" />
     <var name="OnDeath" value="2" />
     <var name="OnKill" value="3" />
+    <var name="OnPickup" value="4" />
+  </enum>
+  <enum name="EBuffAttr">
+    <var name="MaxHp" value="0" />
+    <var name="Atk" value="1" />
+    <var name="AttackSpeed" value="2" />
+    <var name="Defense" value="3" />
+    <var name="MoveSpeed" value="4" />
+    <var name="IncomingDamage" value="5" />
+    <var name="Stun" value="6" />
   </enum>
 </module>
