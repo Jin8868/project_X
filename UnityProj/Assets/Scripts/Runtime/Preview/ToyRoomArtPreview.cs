@@ -66,8 +66,8 @@ namespace Game
 
         private SkeletonAnimation m_target; // 当前守墙角色追踪的怪物。
         private Bone m_targetChest; // 瞄准位置随怪物动作移动。
-        private float m_barrelAngle; // 枪管在准备姿势下相对于横轴的角度。
-        private float m_barrelOffset; // 枪管中心线到角色旋转中心的有符号垂距。
+        private Bone m_aimPivot; // 双手转向时经过的肩部支点。
+        private TrackEntry m_aimPose; // 单独采样上身朝向，让待机和攻击继续控制各自动作。
         private Vector3 m_contactPosition; // 当前怪物在城墙上的实际落点。
 
         private IEnumerator Start()
@@ -81,15 +81,13 @@ namespace Game
             }
 
             m_soldier.Initialize(false);
-            m_soldier.Skeleton.UpdateWorldTransform(Spine.Physics.None);
             m_muzzleBone = m_soldier.Skeleton.FindBone("muzzle");
-            Bone barrelBase = m_soldier.Skeleton.FindBone("barrelBase");
-            Vector2 grip = new Vector2(barrelBase.AppliedPose.WorldX, barrelBase.AppliedPose.WorldY);
-            Vector2 muzzle = new Vector2(m_muzzleBone.AppliedPose.WorldX, m_muzzleBone.AppliedPose.WorldY);
-            Vector2 bore = (muzzle - grip).normalized;
-            m_barrelAngle = Mathf.Atan2(bore.y, bore.x) * Mathf.Rad2Deg;
-            m_barrelOffset = (bore.x * muzzle.y - bore.y * muzzle.x) * m_soldier.transform.lossyScale.x;
+            m_aimPivot = m_soldier.Skeleton.FindBone("shoulder");
             m_soldier.AnimationState.SetAnimation(0, "idle", true);
+            // 朝向轨道从左到右排列，停在中间的正背面姿势起步。
+            m_aimPose = m_soldier.AnimationState.SetAnimation(2, "aim", false);
+            m_aimPose.TimeScale = 0f;
+            m_aimPose.TrackTime = m_aimPose.Animation.Duration * 0.5f;
             while (m_lineup.Length > 0)
             {
                 foreach (MonsterEntry entry in m_lineup)
@@ -110,14 +108,13 @@ namespace Game
             m_wall.FitWidth(2f * m_previewCamera.orthographicSize * m_previewCamera.aspect);
             if (m_target != null)
             {
-                // 枪口位于右肩外侧，近距离瞄准时补偿它相对旋转中心的偏移。
-                Vector2 direction = BonePosition(m_target, m_targetChest) - m_soldier.transform.position;
-                float distance = Mathf.Max(direction.magnitude, 0.001f);
-                float parallax = Mathf.Asin(Mathf.Clamp(m_barrelOffset / distance, -1f, 1f)) * Mathf.Rad2Deg;
-                float heading = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - m_barrelAngle - parallax;
-                Transform soldier = m_soldier.transform;
-                float turn = Mathf.MoveTowardsAngle(soldier.eulerAngles.z, heading, 280f * Time.deltaTime);
-                soldier.rotation = Quaternion.Euler(0f, 0f, turn);
+                // 以随上身移动的肩部为基准采样左右各 40 度的姿势，双脚始终落在原位。
+                Vector3 target = BonePosition(m_target, m_targetChest);
+                Vector3 direction = target - BonePosition(m_soldier, m_aimPivot);
+                float heading = Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg;
+                float duration = m_aimPose.Animation.Duration;
+                float poseTime = Mathf.InverseLerp(-40f, 40f, heading) * duration;
+                m_aimPose.TrackTime = Mathf.MoveTowards(m_aimPose.TrackTime, poseTime, 2f * duration * Time.deltaTime);
             }
 
             m_impactAge += Time.deltaTime;
@@ -184,15 +181,18 @@ namespace Game
                 }
 
                 actor.position = Vector3.Lerp(start, end, distance) + Vector3.right * lateral;
-                // 角色先从柜内的暗处显现，再随接近镜头逐渐放大。
-                float emergence = Mathf.SmoothStep(0.12f, 0.58f, Mathf.Clamp01(progress / 0.12f));
-                float perspective = Mathf.Lerp(emergence, 1f, progress);
-                actor.localScale = Vector3.one * (perspective * entry.Scale);
+
+                // 柜内空间有限，按越过门槛的距离逐步恢复体型和房间光照。
+                float light = Mathf.SmoothStep(0f, 1f, (start.y - actor.position.y) / 1.4f);
+                float size = Mathf.Lerp(0.24f, 0.47f * entry.Scale, light);
+                actor.localScale = Vector3.one * Mathf.Lerp(size, entry.Scale, progress);
+                entry.Actor.Skeleton.SetColor(Color.Lerp(new Color(0.46f, 0.34f, 0.52f, 0.65f), Color.white, light));
                 yield return null;
             }
 
             actor.position = end;
             actor.localScale = Vector3.one * entry.Scale;
+            entry.Actor.Skeleton.SetColor(Color.white);
             if (heavy)
             {
                 move.Event -= HandleFootfall;
