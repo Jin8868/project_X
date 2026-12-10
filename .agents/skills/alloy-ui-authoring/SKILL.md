@@ -21,6 +21,7 @@ description: >-
    - YooAsset 资源地址按 `Assets/Res/` 相对路径自动去扩展名生成，例如 `Prefabs/UI/HomeUI/HomeUI`。
 
 2. **标准层级与根节点组件**
+   - UI 内所有文本统一使用 `TMPro.TextMeshProUGUI`（`tmp_` 前缀）、主字体 `AlibabaPuHuiTi-Medium SDF.asset` 与唯一共享材质 `TMP_Font.mat`（描边/阴影通过 `TMPVertexOutlineUGUI` 配置），禁止使用遗留 `UnityEngine.UI.Text` 或另建描边材质；详见技能 `tmp-font-standard`。
    - 推荐在 Unity Hierarchy 中使用菜单 `GameObject/UI/★AlloyFramework★/创建界面` 创建标准模板；手工或脚本创建时必须保持完全一致结构：
      - 根节点（Layer = `UI`）：`RectTransform`（全屏拉伸 `anchorMin=(0,0), anchorMax=(1,1)`）、`CanvasGroup`、`UIAnimationPlayer`、`Canvas`（`ScreenSpaceCamera`）、`CanvasScaler`（`ScaleWithScreenSize`）、`GraphicRaycaster`，以及生成后挂载的唯一 `<UIName>View`。
      - `Background`（全屏子容器，不受安全区裁剪）：承载全屏背景图或半透明黑色遮罩。
