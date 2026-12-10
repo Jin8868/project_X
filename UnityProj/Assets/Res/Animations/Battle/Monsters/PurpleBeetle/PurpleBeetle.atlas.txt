@@ -1,6 +1,0 @@
-PurpleBeetle.png
-size: 601,512
-filter: Linear,Linear
-pma: false
-PurpleBeetle
-bounds: 0,0,601,512
