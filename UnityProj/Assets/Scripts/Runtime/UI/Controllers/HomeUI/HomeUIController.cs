@@ -1,13 +1,19 @@
 using System.Threading;
+using AlloyFramework;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Battle;
 
 namespace Game.UI
 {
+    /// <summary>
+    /// 主界面控制器，负责首页入口按钮交互与启动第一关战斗流程。
+    /// </summary>
     public sealed class HomeUIController : UIController<HomeUIView>
     {
         private const int DEFAULTSTARTLEVELID = 1001; // 首页默认进入的首个关卡 ID。
+
+        private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中，防止重复点击。
 
         /// <summary>
         /// 响应首页开始按钮点击，启动目标关卡战斗状态机流程。
@@ -23,6 +29,10 @@ namespace Game.UI
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
+            // 绑定首页主入口按钮及底部页签切换监听。
+            View.BtnStart?.onClick.AddListener(HandleStartClicked);
+            View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
+            View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
         }
 
         // 每次打开前调用，可以异步准备数据和资源。
@@ -35,11 +45,15 @@ namespace Game.UI
         // 每次打开时初始化界面数据。
         protected override void OnInitData(UIEmptyData data)
         {
+            m_isSwitchingTab = false;
+            RefreshLevelLabel();
         }
 
         // 已打开的界面以刷新模式再次打开时调用。
         protected override void OnRefresh(UIEmptyData data)
         {
+            m_isSwitchingTab = false;
+            RefreshLevelLabel();
         }
 
         // 开始播放打开动画前调用。
@@ -99,6 +113,78 @@ namespace Game.UI
         // Controller 被彻底释放时调用。
         protected override void OnDispose()
         {
+            View.BtnStart?.onClick.RemoveListener(HandleStartClicked);
+            View.BtnTabDraw?.onClick.RemoveListener(HandleTabDrawClicked);
+            View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
+        }
+
+        private void RefreshLevelLabel()
+        {
+            if (View.TmpLevel != null)
+            {
+                View.TmpLevel.text = "第1关";
+            }
+        }
+
+        private void HandleStartClicked()
+        {
+            StartBattle(DEFAULTSTARTLEVELID, true);
+        }
+
+        private void HandleTabDrawClicked()
+        {
+            SwitchToDrawAsync().Forget();
+        }
+
+        private void HandleTabEquipmentClicked()
+        {
+            SwitchToEquipmentAsync().Forget();
+        }
+
+        private async UniTaskVoid SwitchToDrawAsync()
+        {
+            if (m_isSwitchingTab || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isSwitchingTab = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.DrawUI);
+                await CloseAsync();
+            }
+            catch (System.Exception exception)
+            {
+                AlloyDebug.Error($"[HomeUI] 切换抽卡界面失败：{exception}");
+            }
+            finally
+            {
+                m_isSwitchingTab = false;
+            }
+        }
+
+        private async UniTaskVoid SwitchToEquipmentAsync()
+        {
+            if (m_isSwitchingTab || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isSwitchingTab = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.EquipmentUI);
+                await CloseAsync();
+            }
+            catch (System.Exception exception)
+            {
+                AlloyDebug.Error($"[HomeUI] 切换装备界面失败：{exception}");
+            }
+            finally
+            {
+                m_isSwitchingTab = false;
+            }
         }
     }
 }

@@ -6,6 +6,80 @@ namespace Game.UI
     {
         // <alloy-generated-bindings>
         // 此区块由 AlloyFramework UI 生成器维护，请勿手动修改。
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnCurrencyAdd;
+
+        public UnityEngine.UI.Button BtnCurrencyAdd => m_btnCurrencyAdd;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpCurrencyAmount;
+
+        public TMPro.TMP_Text TmpCurrencyAmount => m_tmpCurrencyAmount;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnSettings;
+
+        public UnityEngine.UI.Button BtnSettings => m_btnSettings;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgToySoldier;
+
+        public UnityEngine.UI.Image ImgToySoldier => m_imgToySoldier;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnTabDraw;
+
+        public UnityEngine.UI.Button BtnTabDraw => m_btnTabDraw;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgTabDrawNotice;
+
+        public UnityEngine.UI.Image ImgTabDrawNotice => m_imgTabDrawNotice;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnTabEquipment;
+
+        public UnityEngine.UI.Button BtnTabEquipment => m_btnTabEquipment;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnTabHome;
+
+        public UnityEngine.UI.Button BtnTabHome => m_btnTabHome;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnCheckIn;
+
+        public UnityEngine.UI.Button BtnCheckIn => m_btnCheckIn;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgCheckInNotice;
+
+        public UnityEngine.UI.Image ImgCheckInNotice => m_imgCheckInNotice;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnClub;
+
+        public UnityEngine.UI.Button BtnClub => m_btnClub;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnStart;
+
+        public UnityEngine.UI.Button BtnStart => m_btnStart;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpLevel;
+
+        public TMPro.TMP_Text TmpLevel => m_tmpLevel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpStartLabel;
+
+        public TMPro.TMP_Text TmpStartLabel => m_tmpStartLabel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.RectTransform m_rtBannerSlot;
+
+        public UnityEngine.RectTransform RtBannerSlot => m_rtBannerSlot;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>

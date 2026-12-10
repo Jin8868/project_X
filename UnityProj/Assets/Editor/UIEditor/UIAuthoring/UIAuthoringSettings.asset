@@ -28,3 +28,63 @@ MonoBehaviour:
     m_openMode: 0
     m_navigation: 0
     m_pauseCovered: 0
+  - m_prefabGuid: 2861eb27410292cd6999d240a6697b2e
+    m_uiName: EquipmentUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/EquipmentUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/EquipmentUI
+    m_hasGenerated: 1
+    m_layer: 100
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: 621e76d8067855dab012bdc5ca48c7d4
+    m_uiName: DrawUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/DrawUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/DrawUI
+    m_hasGenerated: 1
+    m_layer: 100
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: 0322d7fcf2b251018225622ef6c15674
+    m_uiName: VictoryUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/VictoryUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/VictoryUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: ca500c323232f92ace0d7a81d1dc7355
+    m_uiName: DefeatUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/DefeatUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/DefeatUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0

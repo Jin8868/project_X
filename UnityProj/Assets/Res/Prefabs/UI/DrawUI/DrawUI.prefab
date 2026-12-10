@@ -144,6 +144,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 949aeb2170df8a65e4bd0eba1bc4009f, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  m_btnCurrencyAdd: {fileID: 9102}
+  m_tmpCurrencyAmount: {fileID: 9101}
+  m_btnSettings: {fileID: 9103}
+  m_imgGuaranteeFill: {fileID: 8258}
+  m_tmpGuaranteeRemaining: {fileID: 8277}
+  m_btnTabDraw: {fileID: 9104}
+  m_imgTabDrawNotice: {fileID: 9105}
+  m_btnTabEquipment: {fileID: 9107}
+  m_btnTabHome: {fileID: 9106}
+  m_imgMysteryBox: {fileID: 8105}
+  m_btnDraw1: {fileID: 8293}
+  m_tmpDraw1Cost: {fileID: 8345}
+  m_btnDraw10: {fileID: 8412}
+  m_tmpDraw10Cost: {fileID: 8464}
+  m_btnFreeDraw1: {fileID: 8361}
+  m_btnFreeDraw10: {fileID: 8480}
+  m_rtBannerSlot: {fileID: 8562}
 --- !u!1 &8017
 GameObject:
   m_ObjectHideFlags: 0
@@ -472,7 +489,7 @@ GameObject:
   - component: {fileID: 8104}
   - component: {fileID: 8105}
   m_Layer: 5
-  m_Name: MysteryBox
+  m_Name: img_MysteryBox
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1149,7 +1166,7 @@ GameObject:
   - component: {fileID: 8257}
   - component: {fileID: 8258}
   m_Layer: 5
-  m_Name: Fill
+  m_Name: img_GuaranteeFill
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1224,7 +1241,7 @@ GameObject:
   - component: {fileID: 8274}
   - component: {fileID: 8277}
   m_Layer: 5
-  m_Name: Remaining
+  m_Name: tmp_GuaranteeRemaining
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1331,7 +1348,7 @@ GameObject:
   - component: {fileID: 8292}
   - component: {fileID: 8293}
   m_Layer: 5
-  m_Name: Draw1Button
+  m_Name: btn_Draw1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1623,7 +1640,7 @@ GameObject:
   - component: {fileID: 8342}
   - component: {fileID: 8345}
   m_Layer: 5
-  m_Name: Cost
+  m_Name: tmp_Draw1Cost
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1730,7 +1747,7 @@ GameObject:
   - component: {fileID: 8360}
   - component: {fileID: 8361}
   m_Layer: 5
-  m_Name: FreeDraw1Button
+  m_Name: btn_FreeDraw1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2022,7 +2039,7 @@ GameObject:
   - component: {fileID: 8411}
   - component: {fileID: 8412}
   m_Layer: 5
-  m_Name: Draw10Button
+  m_Name: btn_Draw10
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2314,7 +2331,7 @@ GameObject:
   - component: {fileID: 8461}
   - component: {fileID: 8464}
   m_Layer: 5
-  m_Name: Cost
+  m_Name: tmp_Draw10Cost
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2421,7 +2438,7 @@ GameObject:
   - component: {fileID: 8479}
   - component: {fileID: 8480}
   m_Layer: 5
-  m_Name: FreeDraw10Button
+  m_Name: btn_FreeDraw10
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2838,7 +2855,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8562}
   m_Layer: 5
-  m_Name: BannerSlot
+  m_Name: rt_BannerSlot
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2863,3 +2880,80 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &9101 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8039, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
+  m_PrefabInstance: {fileID: 8543}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9102 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8072, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
+  m_PrefabInstance: {fileID: 8543}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9103 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8089, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
+  m_PrefabInstance: {fileID: 8543}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9104 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8021, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9105 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8071, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9106 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8089, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &9107 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8140, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

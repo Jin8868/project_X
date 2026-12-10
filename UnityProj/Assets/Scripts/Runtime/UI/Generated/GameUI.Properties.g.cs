@@ -8,9 +8,33 @@ namespace Game.UI
     {
 
         /// <summary>
+        /// DefeatUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<DefeatUIView, DefeatUIController> DefeatUI =>
+            (UIDefinition<DefeatUIView, DefeatUIController>)m_definitions["DefeatUI"];
+
+        /// <summary>
+        /// DrawUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<DrawUIView, DrawUIController> DrawUI =>
+            (UIDefinition<DrawUIView, DrawUIController>)m_definitions["DrawUI"];
+
+        /// <summary>
+        /// EquipmentUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<EquipmentUIView, EquipmentUIController> EquipmentUI =>
+            (UIDefinition<EquipmentUIView, EquipmentUIController>)m_definitions["EquipmentUI"];
+
+        /// <summary>
         /// HomeUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<HomeUIView, HomeUIController> HomeUI =>
             (UIDefinition<HomeUIView, HomeUIController>)m_definitions["HomeUI"];
+
+        /// <summary>
+        /// VictoryUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<VictoryUIView, VictoryUIController> VictoryUI =>
+            (UIDefinition<VictoryUIView, VictoryUIController>)m_definitions["VictoryUI"];
     }
 }

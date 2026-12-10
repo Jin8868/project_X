@@ -17,19 +17,79 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(1);
+            var definitions = new Dictionary<string, UIDefinition>(5);
             AddDefinitions0(definitions);
             return definitions;
         }
 
         private static void AddDefinitions0(Dictionary<string, UIDefinition> definitions)
         {
+            // 注册 DefeatUI 的静态界面定义。
+            definitions.Add(
+                "DefeatUI",
+                new UIDefinitionBuilder<DefeatUIView, DefeatUIController>("DefeatUI")
+                    .Location("Prefabs/UI/DefeatUI/DefeatUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 DrawUI 的静态界面定义。
+            definitions.Add(
+                "DrawUI",
+                new UIDefinitionBuilder<DrawUIView, DrawUIController>("DrawUI")
+                    .Location("Prefabs/UI/DrawUI/DrawUI")
+                    .Layer(UILayer.WINDOW)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 EquipmentUI 的静态界面定义。
+            definitions.Add(
+                "EquipmentUI",
+                new UIDefinitionBuilder<EquipmentUIView, EquipmentUIController>("EquipmentUI")
+                    .Location("Prefabs/UI/EquipmentUI/EquipmentUI")
+                    .Layer(UILayer.WINDOW)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 HomeUI 的静态界面定义。
             definitions.Add(
                 "HomeUI",
                 new UIDefinitionBuilder<HomeUIView, HomeUIController>("HomeUI")
                     .Location("Prefabs/UI/HomeUI/HomeUI")
                     .Layer(UILayer.WINDOW)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 VictoryUI 的静态界面定义。
+            definitions.Add(
+                "VictoryUI",
+                new UIDefinitionBuilder<VictoryUIView, VictoryUIController>("VictoryUI")
+                    .Location("Prefabs/UI/VictoryUI/VictoryUI")
+                    .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
                     .Background(UIBackgroundMode.None)
                     .Input(UIInputMode.Block)

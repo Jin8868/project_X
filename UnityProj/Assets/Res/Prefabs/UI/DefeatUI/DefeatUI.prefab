@@ -144,6 +144,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6d39cebd9075388545627e35afcbbeea, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  m_btnReturn: {fileID: 8140}
+  m_btnRevive: {fileID: 8174}
+  m_tmpReviveLabel: {fileID: 8209}
 --- !u!1 &8017
 GameObject:
   m_ObjectHideFlags: 0
@@ -597,7 +600,7 @@ GameObject:
   - component: {fileID: 8139}
   - component: {fileID: 8140}
   m_Layer: 5
-  m_Name: ReturnButton
+  m_Name: btn_Return
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -813,7 +816,7 @@ GameObject:
   - component: {fileID: 8173}
   - component: {fileID: 8174}
   m_Layer: 5
-  m_Name: ReviveButton
+  m_Name: btn_Revive
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -998,7 +1001,7 @@ GameObject:
   - component: {fileID: 8206}
   - component: {fileID: 8209}
   m_Layer: 5
-  m_Name: Label
+  m_Name: tmp_ReviveLabel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
