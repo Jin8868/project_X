@@ -26,6 +26,10 @@ namespace Game.Battle
             public bool IsReleased; // 是否已释放，防止异步回调晚到回写。
         }
 
+        private const float DEPTHSORTYSCALE = 0.01f; // 按 Y 轴换算正交深度排序的系数（越靠下 Z 越小越靠前）。
+        private const float DEPTHSORTTIEBREAKERSTEP = 0.00001f; // 同坐标单位按 InstanceID 破平局的微量 Z 步长。
+        private const int DEPTHSORTTIEBREAKERMOD = 1000; // InstanceID 取模周期，保证 Z 偏移留在极小安全范围内。
+
         private readonly BattleSimulation m_simulation; // 监听的纯 C# 战斗世界。
         private readonly BattleConfigRepository m_repository; // 美术配置与 animMap 查询仓库。
         private readonly IBattleTimeSource m_timeSource; // 单一战斗时间源（同步 Spine 倍速与冻结）。
@@ -34,6 +38,7 @@ namespace Game.Battle
         private readonly bool m_skipPlayerUnitView; // 是否跳过己方主控单位预制体实例化（由场景内士兵与城墙承接）。
         private readonly Dictionary<CombatUnitBase, UnitViewBinding> m_bindings =
             new Dictionary<CombatUnitBase, UnitViewBinding>(); // 逻辑单位到视图绑定的映射。
+        private IUnitHitFeedback m_hitFeedback; // 可替换的单位受击视觉反馈策略（默认闪红）。
         private bool m_isDisposed; // 是否已彻底解绑释放。
 
         /// <summary>
@@ -45,13 +50,15 @@ namespace Game.Battle
         /// <param name="viewRoot">视图节点挂点（可为空）。</param>
         /// <param name="resourceCache">可选关卡预加载资源缓存（用于替换怪物 SkeletonDataAsset）。</param>
         /// <param name="skipPlayerUnitView">是否跳过 PlayerUnit 的预制体实例化。</param>
+        /// <param name="hitFeedback">可选受击视觉反馈策略实现（为空时使用默认 Spine 闪红）。</param>
         public BattleUnitViewBinder(
             BattleSimulation simulation,
             BattleConfigRepository repository,
             IBattleTimeSource timeSource,
             Transform viewRoot = null,
             BattleResourceCache resourceCache = null,
-            bool skipPlayerUnitView = false)
+            bool skipPlayerUnitView = false,
+            IUnitHitFeedback hitFeedback = null)
         {
             m_simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
             m_repository = repository ?? throw new ArgumentNullException(nameof(repository));
@@ -59,6 +66,7 @@ namespace Game.Battle
             m_viewRoot = viewRoot;
             m_resourceCache = resourceCache;
             m_skipPlayerUnitView = skipPlayerUnitView;
+            m_hitFeedback = hitFeedback ?? new SpineHitFlashFeedback();
 
             m_simulation.UnitManager.UnitRegistered += HandleUnitRegistered;
             m_simulation.UnitManager.UnitUnregistered += HandleUnitUnregistered;
@@ -85,7 +93,17 @@ namespace Game.Battle
         public event Action<CombatUnitBase, float> UnitHealed;
 
         /// <summary>
-        /// 每渲染帧同步全部已绑定逻辑单位的坐标到表现节点。
+        /// 替换运行时的单位受击视觉反馈策略（自动清理旧策略残留状态）。
+        /// </summary>
+        /// <param name="hitFeedback">新的受击反馈实现；传 null 表示禁用受击反馈。</param>
+        public void SetHitFeedback(IUnitHitFeedback hitFeedback)
+        {
+            m_hitFeedback?.Clear();
+            m_hitFeedback = hitFeedback;
+        }
+
+        /// <summary>
+        /// 每渲染帧同步全部已绑定逻辑单位的坐标到表现节点（附带确定性深度排序消除重叠闪烁）。
         /// </summary>
         public void SyncTransforms()
         {
@@ -102,9 +120,22 @@ namespace Game.Battle
                     continue;
                 }
 
-                Vector2 logicalPosition = binding.Unit.Position;
-                binding.ViewTransform.position = new Vector3(logicalPosition.x, logicalPosition.y, 0f);
+                binding.ViewTransform.position = ComputeRenderPosition(binding.Unit);
             }
+        }
+
+        /// <summary>
+        /// 每渲染帧推进受击视觉反馈状态（如闪红淡出还原）。
+        /// </summary>
+        /// <param name="scaledDeltaTime">受战斗时间源缩放后的帧间隔（秒）。</param>
+        public void TickFeedback(float scaledDeltaTime)
+        {
+            if (m_isDisposed)
+            {
+                return;
+            }
+
+            m_hitFeedback?.Tick(scaledDeltaTime);
         }
 
         /// <summary>
@@ -131,6 +162,7 @@ namespace Game.Battle
                 ReleaseBinding(pair.Value);
             }
 
+            m_hitFeedback?.Clear();
             m_bindings.Clear();
             DisplayCueTriggered = null;
             UnitDamaged = null;
@@ -204,8 +236,7 @@ namespace Game.Battle
 
                 binding.InstanceHandle = instanceHandle;
                 binding.ViewTransform = instanceHandle.Instance.transform;
-                Vector2 position = binding.Unit.Position;
-                binding.ViewTransform.position = new Vector3(position.x, position.y, 0f);
+                binding.ViewTransform.position = ComputeRenderPosition(binding.Unit);
                 binding.ViewTransform.localScale = Vector3.one * ResolveUnitScale(binding.Unit);
                 binding.MonsterView = instanceHandle.Instance.GetComponent<ToyMonsterView>();
                 binding.Spine = binding.MonsterView != null
@@ -261,15 +292,10 @@ namespace Game.Battle
 
             UnitDamaged?.Invoke(unit, attacker, damage, isCrit);
 
-            if (binding.Spine != null && binding.ArtConfig != null &&
-                !string.IsNullOrWhiteSpace(binding.ArtConfig.AnimHit))
+            // 怪物受击不再打断移动动画播放硬直受击动作，统一交由可替换的受击视觉反馈策略处理。
+            if (binding.Spine != null)
             {
-                PlaySpineAnimation(binding.Spine, binding.ArtConfig.AnimHit, loop: false);
-                if (!string.IsNullOrWhiteSpace(binding.ArtConfig.AnimMove) &&
-                    binding.Spine.AnimationState != null)
-                {
-                    binding.Spine.AnimationState.AddAnimation(0, binding.ArtConfig.AnimMove, true, 0f);
-                }
+                m_hitFeedback?.TriggerHit(binding.Spine, unit, damage, isCrit);
             }
 
             if (binding.ArtConfig != null && !string.IsNullOrWhiteSpace(binding.ArtConfig.HitFx))
@@ -381,6 +407,16 @@ namespace Game.Battle
             }
         }
 
+        private static Vector3 ComputeRenderPosition(CombatUnitBase unit)
+        {
+            Vector2 logicalPosition = unit.Position;
+            // 正交相机位于 -Z 看向 +Z：Y 越靠下（靠近城墙）Z 越小越靠前；
+            // 叠加基于唯一 InstanceID 的微量偏移，彻底打破同坐标重合时的半透明排序平局。
+            int tieIndex = unit.InstanceID % DEPTHSORTTIEBREAKERMOD;
+            float sortZ = logicalPosition.y * DEPTHSORTYSCALE - tieIndex * DEPTHSORTTIEBREAKERSTEP;
+            return new Vector3(logicalPosition.x, logicalPosition.y, sortZ);
+        }
+
         private static float ResolveUnitScale(CombatUnitBase unit)
         {
             if (unit == null)
@@ -419,6 +455,11 @@ namespace Game.Battle
         private void ReleaseBinding(UnitViewBinding binding)
         {
             binding.IsReleased = true;
+            if (binding.Spine != null)
+            {
+                m_hitFeedback?.Remove(binding.Spine);
+            }
+
             if (binding.Unit != null)
             {
                 binding.Unit.OnHurtDetailed -= HandleUnitHurtDetailed;

@@ -191,6 +191,7 @@ namespace Game.Battle
             // 同步战斗逻辑层单位与子弹坐标到 Unity 表现节点。
             float scaledDeltaTime = Time.deltaTime * m_context.Clock.EffectiveTimeScale;
             m_unitViewBinder?.SyncTransforms();
+            m_unitViewBinder?.TickFeedback(scaledDeltaTime);
             m_bulletViewBinder?.SyncTransforms();
             m_damageTextPlayer?.Tick(scaledDeltaTime);
 
