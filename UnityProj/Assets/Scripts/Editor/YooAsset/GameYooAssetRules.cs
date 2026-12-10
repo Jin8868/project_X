@@ -90,4 +90,34 @@ namespace Game.Editor
                 string.Equals(extension, ".spriteatlas", StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    /// <summary>
+    /// 仅收集 Spine 骨骼入口资产（*_SkeletonData.asset）及 Unity 动画入口资产，避免 Spine 同名 .json 与 .png 去扩展名后地址冲突。
+    /// </summary>
+    [DisplayName("收集动画: Spine骨骼与动画入口")]
+    public sealed class CollectAnimationEntry : IFilterRule
+    {
+        /// <summary>当前过滤规则检索的资源类型。</summary>
+        public string FindAssetType => EAssetSearchType.All.ToString();
+
+        /// <summary>
+        /// 判断指定资源是否为可独立加载的动画入口资产；其余依赖纹理、材质与文本由 Unity 自动随主资产打包。
+        /// </summary>
+        /// <param name="data">YooAsset 过滤规则上下文。</param>
+        /// <returns>属于 Spine SkeletonData 或 Unity 动画/控制器/Timeline 资产时返回 true。</returns>
+        public bool IsCollectAsset(FilterRuleData data)
+        {
+            string assetPath = data.AssetPath;
+            if (assetPath.EndsWith("_SkeletonData.asset", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            string extension = Path.GetExtension(assetPath);
+            return string.Equals(extension, ".anim", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".controller", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".overrideController", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".playable", StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }
