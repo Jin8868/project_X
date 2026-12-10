@@ -16,6 +16,8 @@ namespace Game.Battle
     {
         private const int DEFAULTPLAYERUNITID = 100; // 玩家玩具士兵单位配置 ID。
         private const int DEFAULTWEAPONID = 1; // 玩家默认装备武器配置 ID。
+        private const float DEFAULTPLAYERCRITRATE = 0.18f; // 玩家基础暴击率（用于实战暴击结算与红字反馈）。
+        private const float DEFAULTPLAYERCRITDAMAGE = 1.8f; // 玩家基础暴击伤害倍率。
         private const float PLAYERWALLOFFSETY = -0.5f; // 玩家逻辑受击点相对城墙接触线的纵向偏移。
 
         private bool m_isEnterCompleted; // 关卡入场准备是否已完成。
@@ -75,6 +77,8 @@ namespace Game.Battle
                     PlayerUnit playerUnit = spawned as PlayerUnit;
                     if (playerUnit != null)
                     {
+                        playerUnit.Attr.SetBaseValue(EAttrType.CritRate, DEFAULTPLAYERCRITRATE);
+                        playerUnit.Attr.SetBaseValue(EAttrType.CritDamage, DEFAULTPLAYERCRITDAMAGE);
                         playerUnit.EquipWeaponByID(DEFAULTWEAPONID);
                         Context.PlayerUnit = playerUnit;
                     }

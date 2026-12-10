@@ -19,5 +19,11 @@ namespace Game.Battle
 
         /// <summary>移动速度（单位/秒）。</summary>
         MoveSpeed = 4,
+
+        /// <summary>暴击率（0~1，默认 0）。</summary>
+        CritRate = 5,
+
+        /// <summary>暴击伤害倍率（默认 1.5）。</summary>
+        CritDamage = 6,
     }
 }

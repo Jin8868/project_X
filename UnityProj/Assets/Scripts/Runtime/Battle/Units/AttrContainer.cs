@@ -8,7 +8,8 @@ namespace Game.Battle
     /// </summary>
     public sealed class AttrContainer
     {
-        private const int ATTRCOUNT = 5; // EAttrType 成员总数。
+        private const int ATTRCOUNT = 7; // EAttrType 成员总数。
+        private const float DEFAULTCRITDAMAGE = 1.5f; // 未配置时的默认暴击伤害倍率。
 
         private readonly float[] m_baseValues = new float[ATTRCOUNT]; // 配置表基础属性数组。
         private IAttrModifierProvider m_modifierProvider; // 预留的 Buff 属性修正提供者。
@@ -53,19 +54,53 @@ namespace Game.Battle
         /// <param name="attackSpeed">基础攻速（次/秒）。</param>
         /// <param name="defense">基础防御力。</param>
         /// <param name="moveSpeed">基础移动速度。</param>
+        /// <param name="critRate">基础暴击率（0~1，默认 0）。</param>
+        /// <param name="critDamage">基础暴击伤害倍率（默认 1.5）。</param>
         public void InitializeBaseValues(
             float maxHp,
             float atk,
             float attackSpeed,
             float defense,
-            float moveSpeed)
+            float moveSpeed,
+            float critRate = 0f,
+            float critDamage = DEFAULTCRITDAMAGE)
         {
             m_baseValues[(int)EAttrType.MaxHp] = Mathf.Max(1f, maxHp);
             m_baseValues[(int)EAttrType.Atk] = Mathf.Max(0f, atk);
             m_baseValues[(int)EAttrType.AttackSpeed] = Mathf.Max(0.05f, attackSpeed);
             m_baseValues[(int)EAttrType.Defense] = Mathf.Max(0f, defense);
             m_baseValues[(int)EAttrType.MoveSpeed] = Mathf.Max(0f, moveSpeed);
+            m_baseValues[(int)EAttrType.CritRate] = Mathf.Clamp01(critRate);
+            m_baseValues[(int)EAttrType.CritDamage] = Mathf.Max(1f, critDamage);
             m_currentHp = Get(EAttrType.MaxHp);
+        }
+
+        /// <summary>
+        /// 单独设置指定属性的基础值（供战斗入场装配暴击等扩展属性时调用）。
+        /// </summary>
+        /// <param name="key">目标属性类型。</param>
+        /// <param name="value">基础属性值。</param>
+        public void SetBaseValue(EAttrType key, float value)
+        {
+            int index = (int)key;
+            if (index < 0 || index >= m_baseValues.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(key), key, "未知的属性类型。");
+            }
+
+            if (key == EAttrType.CritRate)
+            {
+                m_baseValues[index] = Mathf.Clamp01(value);
+                return;
+            }
+
+            if (key == EAttrType.CritDamage)
+            {
+                m_baseValues[index] = Mathf.Max(1f, value);
+                return;
+            }
+
+            m_baseValues[index] = Mathf.Max(0f, value);
         }
 
         /// <summary>

@@ -23,6 +23,7 @@ namespace Game.Battle
         private BattleContext m_context; // 当前绑定的单局战斗上下文。
         private BattleUnitViewBinder m_unitViewBinder; // 战斗单位表现层绑定器。
         private BattleBulletViewBinder m_bulletViewBinder; // 子弹与特效表现层绑定器。
+        private BattleDamageTextPlayer m_damageTextPlayer; // 玩具画风伤害飘字对象池播放器。
         private PlayerUnit m_boundPlayer; // 当前绑定的己方主控单位。
         private Vector3 m_cameraRestPosition; // 相机未震动时的静止局部坐标。
         private float m_cameraImpulseStrength; // 当前镜头震动幅度。
@@ -88,6 +89,13 @@ namespace Game.Battle
             InitializeSoldierAnimation();
             BindPlayerUnit(context.PlayerUnit);
 
+            m_damageTextPlayer = new BattleDamageTextPlayer(BulletRoot);
+            if (m_unitViewBinder != null)
+            {
+                m_unitViewBinder.UnitDamaged += HandleUnitDamaged;
+                m_unitViewBinder.UnitHealed += HandleUnitHealed;
+            }
+
             if (context.Simulation != null)
             {
                 context.Simulation.BulletManager.BulletSpawned += HandleBulletSpawned;
@@ -127,6 +135,7 @@ namespace Game.Battle
             if (m_boundPlayer != null)
             {
                 m_boundPlayer.OnHurt -= HandlePlayerHurt;
+                m_boundPlayer.OnHealed -= HandlePlayerHealed;
                 m_boundPlayer = null;
             }
 
@@ -142,6 +151,14 @@ namespace Game.Battle
                 m_context = null;
             }
 
+            if (m_unitViewBinder != null)
+            {
+                m_unitViewBinder.UnitDamaged -= HandleUnitDamaged;
+                m_unitViewBinder.UnitHealed -= HandleUnitHealed;
+            }
+
+            m_damageTextPlayer?.Dispose();
+            m_damageTextPlayer = null;
             m_unitViewBinder = null;
             m_bulletViewBinder = null;
             m_aimPoseTrack = null;
@@ -172,11 +189,13 @@ namespace Game.Battle
             }
 
             // 同步战斗逻辑层单位与子弹坐标到 Unity 表现节点。
+            float scaledDeltaTime = Time.deltaTime * m_context.Clock.EffectiveTimeScale;
             m_unitViewBinder?.SyncTransforms();
             m_bulletViewBinder?.SyncTransforms();
+            m_damageTextPlayer?.Tick(scaledDeltaTime);
 
             // 士兵上身朝向自动追踪最近存活敌人，并随战斗倍速平滑转向。
-            UpdateSoldierAim(Time.deltaTime * m_context.Clock.EffectiveTimeScale);
+            UpdateSoldierAim(scaledDeltaTime);
             UpdateCameraShake(Time.deltaTime);
         }
 
@@ -190,12 +209,14 @@ namespace Game.Battle
             if (m_boundPlayer != null)
             {
                 m_boundPlayer.OnHurt -= HandlePlayerHurt;
+                m_boundPlayer.OnHealed -= HandlePlayerHealed;
             }
 
             m_boundPlayer = playerUnit;
             if (m_boundPlayer != null)
             {
                 m_boundPlayer.OnHurt += HandlePlayerHurt;
+                m_boundPlayer.OnHealed += HandlePlayerHealed;
                 RefreshWallHealth();
             }
         }
@@ -310,7 +331,67 @@ namespace Game.Battle
                     flashOnDamage: true);
             }
 
+            Vector3 wallPopupPos = new Vector3(WallContactPosition.x, WallContactPosition.y + 0.65f, 0f);
+            m_damageTextPlayer?.ShowPopup(wallPopupPos, damage, EDamagePopupType.PlayerHurt);
             TriggerCameraImpulse(0.08f);
+        }
+
+        private void HandlePlayerHealed(CombatUnitBase unit, float healAmount)
+        {
+            RefreshWallHealth();
+            Vector3 wallPopupPos = new Vector3(WallContactPosition.x, WallContactPosition.y + 0.85f, 0f);
+            m_damageTextPlayer?.ShowPopup(wallPopupPos, healAmount, EDamagePopupType.Heal);
+        }
+
+        private void HandleUnitDamaged(
+            CombatUnitBase unit,
+            CombatUnitBase attacker,
+            float damage,
+            bool isCrit)
+        {
+            if (unit == null || unit is PlayerUnit || m_damageTextPlayer == null)
+            {
+                return;
+            }
+
+            EDamagePopupType popupType = ResolveDamagePopupType(attacker, damage, isCrit);
+            float heightOffset = unit.HasTag(EUnitTag.Boss) ? 2.2f : 1.35f;
+            Vector3 popupPos = new Vector3(unit.Position.x, unit.Position.y + heightOffset, 0f);
+            m_damageTextPlayer.ShowPopup(popupPos, damage, popupType);
+        }
+
+        private void HandleUnitHealed(CombatUnitBase unit, float healAmount)
+        {
+            if (unit == null || unit is PlayerUnit || m_damageTextPlayer == null)
+            {
+                return;
+            }
+
+            float heightOffset = unit.HasTag(EUnitTag.Boss) ? 2.2f : 1.35f;
+            Vector3 popupPos = new Vector3(unit.Position.x, unit.Position.y + heightOffset, 0f);
+            m_damageTextPlayer.ShowPopup(popupPos, healAmount, EDamagePopupType.Heal);
+        }
+
+        private static EDamagePopupType ResolveDamagePopupType(
+            CombatUnitBase attacker,
+            float damage,
+            bool isCrit)
+        {
+            if (isCrit)
+            {
+                return EDamagePopupType.Crit;
+            }
+
+            // 相对攻击者基础攻击达到 1.25 倍以上（如狙击/增伤/易伤）或超过 22 点视为中等黄字伤害。
+            float mediumThreshold = attacker != null
+                ? Mathf.Max(22f, attacker.Attr.Get(EAttrType.Atk) * 1.25f)
+                : 22f;
+            if (damage >= mediumThreshold)
+            {
+                return EDamagePopupType.Medium;
+            }
+
+            return EDamagePopupType.Normal;
         }
 
         private void HandleBulletSpawned(Bullet bullet)

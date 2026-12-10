@@ -336,12 +336,22 @@ namespace Game.Battle
         /// <inheritdoc/>
         public float GetAdditiveBonus(EAttrType attrType)
         {
+            if (attrType > EAttrType.MoveSpeed)
+            {
+                return 0f;
+            }
+
             return ComputeAdditiveSum((EBuffAttr)attrType);
         }
 
         /// <inheritdoc/>
         public float GetMultiplierFactor(EAttrType attrType)
         {
+            if (attrType > EAttrType.MoveSpeed)
+            {
+                return 1f;
+            }
+
             return ComputeMultiplierProduct((EBuffAttr)attrType);
         }
 

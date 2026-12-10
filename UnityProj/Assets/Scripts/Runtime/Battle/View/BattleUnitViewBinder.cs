@@ -75,6 +75,16 @@ namespace Game.Battle
         public event Action<CombatUnitBase, string> DisplayCueTriggered;
 
         /// <summary>
+        /// 当任意已绑定战斗单位受击掉血时触发（参数：受击单位、攻击者、最终伤害、是否暴击）。
+        /// </summary>
+        public event Action<CombatUnitBase, CombatUnitBase, float, bool> UnitDamaged;
+
+        /// <summary>
+        /// 当任意已绑定战斗单位获得治疗回血时触发（参数：受治疗单位、实际回血量）。
+        /// </summary>
+        public event Action<CombatUnitBase, float> UnitHealed;
+
+        /// <summary>
         /// 每渲染帧同步全部已绑定逻辑单位的坐标到表现节点。
         /// </summary>
         public void SyncTransforms()
@@ -123,6 +133,8 @@ namespace Game.Battle
 
             m_bindings.Clear();
             DisplayCueTriggered = null;
+            UnitDamaged = null;
+            UnitHealed = null;
         }
 
         private void HandleUnitRegistered(CombatUnitBase unit)
@@ -143,7 +155,8 @@ namespace Game.Battle
             };
             m_bindings.Add(unit, binding);
 
-            unit.OnHurt += HandleUnitHurt;
+            unit.OnHurtDetailed += HandleUnitHurtDetailed;
+            unit.OnHealed += HandleUnitHealed;
             unit.OnDeath += HandleUnitDeath;
             unit.OnCastStart += HandleUnitCastStart;
 
@@ -211,7 +224,8 @@ namespace Game.Battle
                 {
                     binding.MonsterView.SyncHealth(
                         binding.Unit.Attr.CurrentHp,
-                        binding.Unit.Attr.Get(EAttrType.MaxHp));
+                        binding.Unit.Attr.Get(EAttrType.MaxHp),
+                        showHealthBar: binding.Unit.HasTag(EUnitTag.Boss));
                 }
             }
             catch (OperationCanceledException)
@@ -225,7 +239,11 @@ namespace Game.Battle
             }
         }
 
-        private void HandleUnitHurt(CombatUnitBase unit, CombatUnitBase attacker, float damage)
+        private void HandleUnitHurtDetailed(
+            CombatUnitBase unit,
+            CombatUnitBase attacker,
+            float damage,
+            bool isCrit)
         {
             UnitViewBinding binding;
             if (!m_bindings.TryGetValue(unit, out binding))
@@ -235,8 +253,13 @@ namespace Game.Battle
 
             if (binding.MonsterView != null)
             {
-                binding.MonsterView.SyncHealth(unit.Attr.CurrentHp, unit.Attr.Get(EAttrType.MaxHp));
+                binding.MonsterView.SyncHealth(
+                    unit.Attr.CurrentHp,
+                    unit.Attr.Get(EAttrType.MaxHp),
+                    showHealthBar: unit.HasTag(EUnitTag.Boss));
             }
+
+            UnitDamaged?.Invoke(unit, attacker, damage, isCrit);
 
             if (binding.Spine != null && binding.ArtConfig != null &&
                 !string.IsNullOrWhiteSpace(binding.ArtConfig.AnimHit))
@@ -253,6 +276,25 @@ namespace Game.Battle
             {
                 DisplayCueTriggered?.Invoke(unit, binding.ArtConfig.HitFx);
             }
+        }
+
+        private void HandleUnitHealed(CombatUnitBase unit, float healAmount)
+        {
+            UnitViewBinding binding;
+            if (!m_bindings.TryGetValue(unit, out binding))
+            {
+                return;
+            }
+
+            if (binding.MonsterView != null)
+            {
+                binding.MonsterView.SyncHealth(
+                    unit.Attr.CurrentHp,
+                    unit.Attr.Get(EAttrType.MaxHp),
+                    showHealthBar: unit.HasTag(EUnitTag.Boss));
+            }
+
+            UnitHealed?.Invoke(unit, healAmount);
         }
 
         private void HandleUnitDeath(CombatUnitBase unit, CombatUnitBase killer)
@@ -379,7 +421,8 @@ namespace Game.Battle
             binding.IsReleased = true;
             if (binding.Unit != null)
             {
-                binding.Unit.OnHurt -= HandleUnitHurt;
+                binding.Unit.OnHurtDetailed -= HandleUnitHurtDetailed;
+                binding.Unit.OnHealed -= HandleUnitHealed;
                 binding.Unit.OnDeath -= HandleUnitDeath;
                 binding.Unit.OnCastStart -= HandleUnitCastStart;
             }
