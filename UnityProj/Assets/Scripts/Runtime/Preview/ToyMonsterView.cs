@@ -21,6 +21,27 @@ namespace Game
             m_healthBar.SetRatio(1f);
         }
 
+        /// <summary>按战斗逻辑层的当前血量与最大血量同步头顶血条显示。</summary>
+        /// <param name="currentHealth">当前逻辑生命值。</param>
+        /// <param name="maxHealth">最大逻辑生命值。</param>
+        public void SyncHealth(float currentHealth, float maxHealth)
+        {
+            if (m_healthBar == null)
+            {
+                return;
+            }
+
+            float safeMax = Mathf.Max(1f, maxHealth);
+            float ratio = Mathf.Clamp01(currentHealth / safeMax);
+            bool shouldShowBar = ratio < 0.999f && ratio > 0f;
+            if (m_healthBar.gameObject.activeSelf != shouldShowBar)
+            {
+                m_healthBar.gameObject.SetActive(shouldShowBar);
+            }
+
+            m_healthBar.SetRatio(ratio);
+        }
+
         /// <summary>在命中时扣血并更新头顶血条。</summary>
         /// <param name="amount">此次命中的伤害值。</param>
         public void TakeDamage(int amount)

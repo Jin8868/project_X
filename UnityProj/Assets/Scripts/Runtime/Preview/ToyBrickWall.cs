@@ -75,6 +75,29 @@ namespace Game
             m_flashUntil = 0f;
         }
 
+        /// <summary>同步战斗逻辑层的城墙生命值，并在受击时按需触发红色闪光反馈。</summary>
+        /// <param name="currentHealth">当前逻辑血量。</param>
+        /// <param name="maxHealth">最大逻辑血量。</param>
+        /// <param name="flashOnDamage">本次同步是否触发受击闪红。</param>
+        public void SyncHealth(float currentHealth, float maxHealth, bool flashOnDamage)
+        {
+            int roundedMax = Mathf.Max(1, Mathf.CeilToInt(maxHealth));
+            int roundedCurrent = Mathf.Clamp(Mathf.CeilToInt(currentHealth), 0, roundedMax);
+            m_maxHealth = roundedMax;
+            CurrentHealth = roundedCurrent;
+            RefreshMeter();
+            if (flashOnDamage)
+            {
+                m_bricks.color = new Color(1f, 0.47f, 0.42f);
+                m_flashUntil = Time.time + 0.14f;
+            }
+            else
+            {
+                m_bricks.color = Color.white;
+                m_flashUntil = 0f;
+            }
+        }
+
         /// <summary>扣除伤害并短暂点亮受击的城墙。</summary>
         /// <param name="amount">命中造成的耐久损失。</param>
         public void TakeDamage(int amount)

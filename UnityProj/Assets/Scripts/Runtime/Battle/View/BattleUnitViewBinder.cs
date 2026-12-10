@@ -30,6 +30,8 @@ namespace Game.Battle
         private readonly BattleConfigRepository m_repository; // 美术配置与 animMap 查询仓库。
         private readonly IBattleTimeSource m_timeSource; // 单一战斗时间源（同步 Spine 倍速与冻结）。
         private readonly Transform m_viewRoot; // 战斗视图父节点。
+        private readonly BattleResourceCache m_resourceCache; // 预加载资源缓存（用于按怪替换 Spine 骨骼数据）。
+        private readonly bool m_skipPlayerUnitView; // 是否跳过己方主控单位预制体实例化（由场景内士兵与城墙承接）。
         private readonly Dictionary<CombatUnitBase, UnitViewBinding> m_bindings =
             new Dictionary<CombatUnitBase, UnitViewBinding>(); // 逻辑单位到视图绑定的映射。
         private bool m_isDisposed; // 是否已彻底解绑释放。
@@ -41,16 +43,22 @@ namespace Game.Battle
         /// <param name="repository">战斗配置仓库。</param>
         /// <param name="timeSource">单一战斗时间源。</param>
         /// <param name="viewRoot">视图节点挂点（可为空）。</param>
+        /// <param name="resourceCache">可选关卡预加载资源缓存（用于替换怪物 SkeletonDataAsset）。</param>
+        /// <param name="skipPlayerUnitView">是否跳过 PlayerUnit 的预制体实例化。</param>
         public BattleUnitViewBinder(
             BattleSimulation simulation,
             BattleConfigRepository repository,
             IBattleTimeSource timeSource,
-            Transform viewRoot = null)
+            Transform viewRoot = null,
+            BattleResourceCache resourceCache = null,
+            bool skipPlayerUnitView = false)
         {
             m_simulation = simulation ?? throw new ArgumentNullException(nameof(simulation));
             m_repository = repository ?? throw new ArgumentNullException(nameof(repository));
             m_timeSource = timeSource;
             m_viewRoot = viewRoot;
+            m_resourceCache = resourceCache;
+            m_skipPlayerUnitView = skipPlayerUnitView;
 
             m_simulation.UnitManager.UnitRegistered += HandleUnitRegistered;
             m_simulation.UnitManager.UnitUnregistered += HandleUnitUnregistered;
@@ -139,6 +147,11 @@ namespace Game.Battle
             unit.OnDeath += HandleUnitDeath;
             unit.OnCastStart += HandleUnitCastStart;
 
+            if (m_skipPlayerUnitView && unit is PlayerUnit)
+            {
+                return;
+            }
+
             if (artConfig != null &&
                 !string.IsNullOrWhiteSpace(artConfig.PrefabPath) &&
                 ResourceManager.Instance.IsReady)
@@ -180,6 +193,7 @@ namespace Game.Battle
                 binding.ViewTransform = instanceHandle.Instance.transform;
                 Vector2 position = binding.Unit.Position;
                 binding.ViewTransform.position = new Vector3(position.x, position.y, 0f);
+                binding.ViewTransform.localScale = Vector3.one * ResolveUnitScale(binding.Unit);
                 binding.MonsterView = instanceHandle.Instance.GetComponent<ToyMonsterView>();
                 binding.Spine = binding.MonsterView != null
                     ? binding.MonsterView.Spine
@@ -188,8 +202,16 @@ namespace Game.Battle
                 // 按 art 配置绑定 Spine 骨骼数据并播放常态动画，同步当前战斗倍速。
                 if (binding.Spine != null)
                 {
+                    ApplySkeletonDataIfPreloaded(binding);
                     ApplyTimeScaleToSpine(binding.Spine);
                     PlaySpineAnimation(binding.Spine, binding.ArtConfig.AnimMove, loop: true);
+                }
+
+                if (binding.MonsterView != null)
+                {
+                    binding.MonsterView.SyncHealth(
+                        binding.Unit.Attr.CurrentHp,
+                        binding.Unit.Attr.Get(EAttrType.MaxHp));
                 }
             }
             catch (OperationCanceledException)
@@ -211,10 +233,20 @@ namespace Game.Battle
                 return;
             }
 
+            if (binding.MonsterView != null)
+            {
+                binding.MonsterView.SyncHealth(unit.Attr.CurrentHp, unit.Attr.Get(EAttrType.MaxHp));
+            }
+
             if (binding.Spine != null && binding.ArtConfig != null &&
                 !string.IsNullOrWhiteSpace(binding.ArtConfig.AnimHit))
             {
                 PlaySpineAnimation(binding.Spine, binding.ArtConfig.AnimHit, loop: false);
+                if (!string.IsNullOrWhiteSpace(binding.ArtConfig.AnimMove) &&
+                    binding.Spine.AnimationState != null)
+                {
+                    binding.Spine.AnimationState.AddAnimation(0, binding.ArtConfig.AnimMove, true, 0f);
+                }
             }
 
             if (binding.ArtConfig != null && !string.IsNullOrWhiteSpace(binding.ArtConfig.HitFx))
@@ -282,6 +314,49 @@ namespace Game.Battle
             {
                 spine.timeScale = m_timeSource.EffectiveTimeScale;
             }
+        }
+
+        private void ApplySkeletonDataIfPreloaded(UnitViewBinding binding)
+        {
+            if (m_resourceCache == null || binding.ArtConfig == null ||
+                string.IsNullOrWhiteSpace(binding.ArtConfig.SpinePath))
+            {
+                return;
+            }
+
+            SkeletonDataAsset skeletonData;
+            if (!m_resourceCache.TryGetMonsterSkeletonData(binding.ArtConfig.SpinePath, out skeletonData) ||
+                skeletonData == null)
+            {
+                return;
+            }
+
+            SkeletonRenderer renderer = binding.Spine.GetComponent<SkeletonRenderer>();
+            if (renderer != null && renderer.skeletonDataAsset != skeletonData)
+            {
+                renderer.skeletonDataAsset = skeletonData;
+                binding.Spine.Initialize(true);
+            }
+        }
+
+        private static float ResolveUnitScale(CombatUnitBase unit)
+        {
+            if (unit == null)
+            {
+                return 1f;
+            }
+
+            if (unit.HasTag(EUnitTag.Boss))
+            {
+                return 1.65f;
+            }
+
+            if (unit.HasTag(EUnitTag.Elite))
+            {
+                return 1.25f;
+            }
+
+            return 1.05f;
         }
 
         private static void PlaySpineAnimation(SkeletonAnimation spine, string animationName, bool loop)

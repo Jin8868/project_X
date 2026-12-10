@@ -8,7 +8,7 @@ using Game.UI;
 namespace Game.Battle
 {
     /// <summary>
-    /// 资源卸载和回收状态：释放本关全部预加载资源句柄、触发闲置资源卸载并恢复首页界面。
+    /// 资源卸载和回收状态：关闭结算弹窗、解绑并卸载战斗场景、释放本关资源句柄并恢复首页界面。
     /// </summary>
     public sealed class BattleCleanupState : BattleStateBase
     {
@@ -40,11 +40,23 @@ namespace Game.Battle
         {
             try
             {
-                // 清理本局纯 C# 战斗世界实体并释放全部预加载资源句柄。
-                Context.Simulation?.Clear();
-                Context.ResourceCache.ReleaseAll();
+                // 确保结算界面已关闭后再卸载战斗场景与返回首页。
+                await CloseResultUIAsync();
 
-                // 释放 YooAsset 闲置资源包与未被引用的纹理/骨骼资产。
+                // 先解绑场景与表现层绑定器，再清理纯 C# 战斗世界实体。
+                Context.DisposeViewBinders();
+                Context.Simulation?.Clear();
+
+                // 卸载 Additive 加载的战斗场景。
+                ISceneHandle sceneHandle = Context.BattleSceneHandle;
+                Context.BattleSceneHandle = null;
+                if (sceneHandle != null && !sceneHandle.IsUnloaded)
+                {
+                    await sceneHandle.UnloadAsync();
+                }
+
+                // 释放全部预加载资源句柄，并触发 YooAsset 闲置资源卸载。
+                Context.ResourceCache.ReleaseAll();
                 if (ResourceManager.Instance.IsReady)
                 {
                     await ResourceManager.Instance.UnloadUnusedAsync(cancellationToken: cancellationToken);
@@ -71,6 +83,24 @@ namespace Game.Battle
             finally
             {
                 m_isCleanupFinished = true;
+            }
+        }
+
+        private static async UniTask CloseResultUIAsync()
+        {
+            if (UIManager.Instance == null)
+            {
+                return;
+            }
+
+            if (UIManager.Instance.IsOpen(GameUI.VictoryUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.VictoryUI);
+            }
+
+            if (UIManager.Instance.IsOpen(GameUI.DefeatUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.DefeatUI);
             }
         }
     }

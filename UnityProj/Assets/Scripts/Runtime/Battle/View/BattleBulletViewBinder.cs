@@ -258,6 +258,7 @@ namespace Game.Battle
             GameObject root = new GameObject($"BulletView_{artID}");
             root.transform.SetParent(m_viewRoot, false);
             SpriteRenderer spriteRenderer = root.AddComponent<SpriteRenderer>();
+            spriteRenderer.sortingOrder = 12;
             TrailRenderer trailRenderer = null;
 
             if (artConfig != null && !string.IsNullOrWhiteSpace(artConfig.TrailFx))
@@ -266,6 +267,10 @@ namespace Game.Battle
                 trailRenderer.time = 0.12f;
                 trailRenderer.startWidth = 0.14f;
                 trailRenderer.endWidth = 0.02f;
+                trailRenderer.sortingOrder = 11;
+                trailRenderer.sharedMaterial = spriteRenderer.sharedMaterial;
+                trailRenderer.startColor = new Color(1f, 0.85f, 0.35f, 0.85f);
+                trailRenderer.endColor = new Color(1f, 0.85f, 0.35f, 0f);
                 trailRenderer.emitting = false;
             }
 
@@ -372,7 +377,7 @@ namespace Game.Battle
             Vector2 dir = bullet.Direction;
             if (dir.sqrMagnitude > 0.0001f)
             {
-                float angleDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+                float angleDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
                 targetTransform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
             }
         }

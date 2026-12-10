@@ -1,13 +1,26 @@
+using System.Collections.Generic;
 using AlloyFramework;
 using Game.Config;
+using UnityEngine;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 波次战斗进行状态：承载刷怪与攻防逻辑挂点，收到本波清空或失败结果后转入波次结束状态。
+    /// 波次战斗进行状态：按 WaveConfig 定时刷怪、推进纯逻辑战斗模拟并判定波次清空或防守失败。
     /// </summary>
     public sealed class BattleWaveFightState : BattleStateBase
     {
+        private const float DEFAULTSPAWNINTERVAL = 1.5f; // 波次未配置间隔时的默认刷怪间隔（秒）。
+        private const float REVIVEPUSHBACKY = 3.5f; // 原地复活时将存活怪物向后击退的纵向距离。
+
+        private static readonly float[] m_laneOffsets =
+            new float[] { 0f, -0.85f, 0.85f, -0.45f, 0.45f }; // 怪物落地接触城墙的横向分道偏移。
+
+        private readonly List<int> m_pendingMonsterIds = new List<int>(); // 当前波次待刷出的怪物 ID 队列。
+        private int m_spawnCursor; // 当前刷怪队列已执行到的索引。
+        private float m_spawnTimer; // 距离下一次刷怪的剩余计时（秒）。
+        private float m_spawnInterval; // 本波刷怪时间间隔（秒）。
+
         /// <inheritdoc/>
         protected override bool UsesBattleClock => true;
 
@@ -16,38 +29,44 @@ namespace Game.Battle
         {
             WaveConfig wave = Context.CurrentWave;
             int waveID = wave != null ? wave.Id : 0;
-            float interval = wave != null ? wave.SpawnInterval : 0f;
+            float interval = wave != null && wave.SpawnInterval > 0f
+                ? wave.SpawnInterval
+                : DEFAULTSPAWNINTERVAL;
 
-            // 从暂停恢复时直接解除战场暂停，不重置刷怪与场上实体状态。
+            // 从暂停恢复时直接解除战场暂停，不重置刷怪队列与场上实体状态。
             if (Context.IsResumingFromPause)
             {
-                // TODO：在此解除战场暂停，继续波次刷怪、怪物 AI 与子弹模拟。
                 AlloyDebug.Log($"[BattleFSM] 暂停恢复继续战斗：波次 ID={waveID}。");
                 Context.ClearResumeFromPauseFlag();
                 return;
             }
 
-            // 原地复活返回时，保留场上所有怪物血量、位置与本波刷怪进度，仅恢复己方状态并解除暂停续战。
+            // 原地复活返回时，保留场上所有怪物血量与本波刷怪进度，仅恢复己方满血并稍作击退续战。
             if (Context.IsRevivingInPlace)
             {
-                // TODO：在此原地复活（仅恢复己方/城墙血量并解除暂停，保留所有怪物当前血量、位置与刷怪进度）。
+                RestorePlayerForRevive();
                 AlloyDebug.Log($"[BattleFSM] 原地复活继续战斗：波次 ID={waveID}。");
                 Context.ClearReviveFlag();
                 return;
             }
 
-            // TODO：正常新开本波，按 WaveConfig.Monsters 与 SpawnInterval 从头驱动刷怪与战斗循环。
-            AlloyDebug.Log($"[BattleFSM] 波次开战：ID={waveID}，刷怪间隔={interval:F2}s。");
+            // 正常新开本波，按 WaveConfig.Monsters 展开刷怪队列并立即刷出首只怪物。
+            BuildSpawnQueue(wave);
+            m_spawnCursor = 0;
+            m_spawnTimer = 0f;
+            m_spawnInterval = interval;
+            AlloyDebug.Log(
+                $"[BattleFSM] 波次开战：ID={waveID}，待刷怪物数={m_pendingMonsterIds.Count}，" +
+                $"刷怪间隔={m_spawnInterval:F2}s。");
         }
 
         /// <inheritdoc/>
         protected override void OnBattleLeave()
         {
-            // 暂停或防守失败离开时只暂停战场现场而不销毁实体，便于继续游戏或原地复活直接续战。
+            // 暂停或防守失败离开时保留战场现场，便于继续游戏或原地复活直接续战。
             if (Context.PauseReturnTarget == EBattlePauseReturnTarget.WaveFight ||
                 Context.WaveEndReason == EBattleWaveEndReason.Defeat)
             {
-                // TODO：在此暂停刷怪、怪物 AI 与子弹逻辑，保留当前战场所有实体状态。
                 AlloyDebug.Log("[BattleFSM] 已暂停战场现场，保留所有实体当前状态。");
             }
         }
@@ -90,8 +109,163 @@ namespace Game.Battle
 
         private void StepBattleSimulation(float stepDelta)
         {
-            // 按安全子步长推进纯 C# 战斗世界（单位行为、移动、子弹与帧末 mark & sweep 清扫）。
-            Context.Simulation?.Step(stepDelta);
+            // 1. 按波次刷怪间隔逐只生成怪物并指定朝向城墙的推进方向。
+            TickWaveSpawner(stepDelta);
+
+            // 2. 按安全子步长推进纯 C# 战斗世界（单位行为、移动、子弹与帧末 mark & sweep 清扫）。
+            BattleSimulation simulation = Context.Simulation;
+            if (simulation == null)
+            {
+                return;
+            }
+
+            simulation.Step(stepDelta);
+
+            // 3. 限制怪物纵向位置不得穿透城墙接触线。
+            ClampEnemiesAboveWall(simulation);
+
+            // 4. 判定本波胜负：己方主控单位死亡即失败，全部刷完且敌方清空即本波胜利。
+            if (Context.PlayerUnit != null && !Context.PlayerUnit.IsAlive)
+            {
+                Context.WaveEndReason = EBattleWaveEndReason.Defeat;
+                return;
+            }
+
+            if (m_spawnCursor >= m_pendingMonsterIds.Count &&
+                simulation.UnitManager.CountAlive(EBattleFaction.Enemy) == 0)
+            {
+                Context.WaveEndReason = EBattleWaveEndReason.WaveCleared;
+            }
+        }
+
+        private void BuildSpawnQueue(WaveConfig wave)
+        {
+            m_pendingMonsterIds.Clear();
+            if (wave == null || wave.Monsters == null)
+            {
+                return;
+            }
+
+            for (int entryIndex = 0; entryIndex < wave.Monsters.Count; entryIndex++)
+            {
+                WaveMonsterEntry entry = wave.Monsters[entryIndex];
+                if (entry == null || entry.MonsterId <= 0 || entry.Count <= 0)
+                {
+                    continue;
+                }
+
+                for (int countIndex = 0; countIndex < entry.Count; countIndex++)
+                {
+                    m_pendingMonsterIds.Add(entry.MonsterId);
+                }
+            }
+        }
+
+        private void TickWaveSpawner(float stepDelta)
+        {
+            if (Context.UnitFactory == null || m_spawnCursor >= m_pendingMonsterIds.Count)
+            {
+                return;
+            }
+
+            m_spawnTimer -= stepDelta;
+            while (m_spawnCursor < m_pendingMonsterIds.Count && m_spawnTimer <= 0f)
+            {
+                int monsterID = m_pendingMonsterIds[m_spawnCursor];
+                SpawnMonsterAtEntrance(monsterID, m_spawnCursor);
+                m_spawnCursor++;
+                m_spawnTimer += m_spawnInterval;
+            }
+        }
+
+        private void SpawnMonsterAtEntrance(int monsterID, int spawnOrder)
+        {
+            Vector2 spawnAnchor = Context.SceneController != null
+                ? Context.SceneController.SpawnPosition
+                : new Vector2(-0.48f, 6.34f);
+            Vector2 wallContact = Context.SceneController != null
+                ? Context.SceneController.WallContactPosition
+                : new Vector2(0f, -5.95f);
+
+            // 在衣柜门处带轻微横向错位出生，并沿分道直指城墙接触点，保证抵达后落入近战射程内。
+            float laneOffset = m_laneOffsets[spawnOrder % m_laneOffsets.Length];
+            Vector2 spawnPosition = new Vector2(spawnAnchor.x + laneOffset * 0.35f, spawnAnchor.y);
+            Vector2 targetPoint = new Vector2(laneOffset, wallContact.y);
+            Vector2 marchDirection = (targetPoint - spawnPosition).normalized;
+
+            CombatUnitBase monster = Context.UnitFactory.SpawnUnit(monsterID, spawnPosition);
+            if (monster != null && marchDirection.sqrMagnitude > 0.0001f)
+            {
+                monster.ForwardDirection = marchDirection;
+            }
+        }
+
+        private void ClampEnemiesAboveWall(BattleSimulation simulation)
+        {
+            float wallY = Context.SceneController != null
+                ? Context.SceneController.WallContactPosition.y
+                : -5.95f;
+            IReadOnlyList<CombatUnitBase> enemies =
+                simulation.UnitManager.GetFactionBucket(EBattleFaction.Enemy);
+            if (enemies == null)
+            {
+                return;
+            }
+
+            for (int index = 0; index < enemies.Count; index++)
+            {
+                CombatUnitBase enemy = enemies[index];
+                if (enemy == null || !enemy.IsAlive)
+                {
+                    continue;
+                }
+
+                if (enemy.Position.y < wallY)
+                {
+                    enemy.Position = new Vector2(enemy.Position.x, wallY);
+                }
+            }
+        }
+
+        private void RestorePlayerForRevive()
+        {
+            BattleSimulation simulation = Context.Simulation;
+            PlayerUnit playerUnit = Context.PlayerUnit;
+            if (simulation == null || playerUnit == null)
+            {
+                return;
+            }
+
+            // 玩家阵亡并被帧末清扫停用后，通过重新注册触发 OnEnable 恢复满血并保留已装备武器与技能。
+            if (!playerUnit.IsEnabled)
+            {
+                simulation.RegisterUnit(playerUnit);
+            }
+            else
+            {
+                playerUnit.Attr.Reset();
+            }
+
+            // 将场上存活怪物向衣柜方向击退一段距离，避免复活瞬间立即再次暴毙。
+            float maxY = Context.SceneController != null
+                ? Context.SceneController.SpawnPosition.y
+                : 6.34f;
+            IReadOnlyList<CombatUnitBase> enemies =
+                simulation.UnitManager.GetFactionBucket(EBattleFaction.Enemy);
+            if (enemies != null)
+            {
+                for (int index = 0; index < enemies.Count; index++)
+                {
+                    CombatUnitBase enemy = enemies[index];
+                    if (enemy != null && enemy.IsAlive)
+                    {
+                        float pushedY = Mathf.Min(maxY, enemy.Position.y + REVIVEPUSHBACKY);
+                        enemy.Position = new Vector2(enemy.Position.x, pushedY);
+                    }
+                }
+            }
+
+            Context.SceneController?.RefreshWallHealth();
         }
     }
 }

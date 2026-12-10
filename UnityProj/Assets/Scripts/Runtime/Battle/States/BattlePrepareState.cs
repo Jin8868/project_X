@@ -4,14 +4,17 @@ using System.Threading;
 using AlloyFramework;
 using Cysharp.Threading.Tasks;
 using Game.Config;
+using UnityEngine.SceneManagement;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 准备状态：校验关卡与波次配置，并预加载本关背景图、战斗图集和怪物 Spine 资源。
+    /// 准备状态：校验关卡与波次配置，预加载本关资源并异步加载战斗场景。
     /// </summary>
     public sealed class BattlePrepareState : BattleStateBase
     {
+        private const string BATTLESCENELOCATION = "Scenes/Battle"; // 战斗场景的 YooAsset 逻辑地址。
+
         private enum EPrepareStatus
         {
             Loading,
@@ -49,6 +52,7 @@ namespace Game.Battle
 
         private async UniTaskVoid PrepareLevelAsync(CancellationToken cancellationToken)
         {
+            ISceneHandle loadedScene = null;
             try
             {
                 // 解析目标关卡配置以及本关关联的全部波次配置。
@@ -74,6 +78,17 @@ namespace Game.Battle
                 await Context.ResourceCache.PreloadLevelAsync(levelConfig, waves, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
+                // 以 Additive 模式加载战斗场景，保留 Boot 与持久化框架根对象。
+                if (ResourceManager.Instance.IsReady)
+                {
+                    loadedScene = await ResourceManager.Instance.LoadSceneAsync(
+                        BATTLESCENELOCATION,
+                        mode: LoadSceneMode.Additive,
+                        cancellationToken: cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Context.BattleSceneHandle = loadedScene;
+                }
+
                 AlloyDebug.Log(
                     $"[BattleFSM] 关卡 {Context.LevelID} 预加载完成，波次数={waves.Count}，" +
                     $"怪物 Spine 数={Context.ResourceCache.PreloadedMonsterSpineCount}。");
@@ -81,11 +96,20 @@ namespace Game.Battle
             }
             catch (OperationCanceledException)
             {
-                // 状态提前离开或中断时静默退出，不覆盖后续流程。
+                // 状态提前离开或中断时回滚本次刚加载的场景句柄。
+                if (loadedScene != null && !loadedScene.IsUnloaded && Context.BattleSceneHandle == null)
+                {
+                    loadedScene.UnloadAsync().Forget();
+                }
             }
             catch (Exception exception)
             {
-                AlloyDebug.Error($"[BattleFSM] 关卡 {Context.LevelID} 资源预加载异常：{exception}");
+                if (loadedScene != null && !loadedScene.IsUnloaded && Context.BattleSceneHandle == null)
+                {
+                    loadedScene.UnloadAsync().Forget();
+                }
+
+                AlloyDebug.Error($"[BattleFSM] 关卡 {Context.LevelID} 资源与场景预加载异常：{exception}");
                 m_status = EPrepareStatus.Failed;
             }
         }

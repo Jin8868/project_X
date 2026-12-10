@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AlloyFramework;
 using Game.Config;
 
 namespace Game.Battle
@@ -22,6 +23,10 @@ namespace Game.Battle
         private UnitFactory m_unitFactory; // 本局战斗单位装配工厂。
         private SkillSelector m_skillSelector; // 本局三选一技能选择器。
         private PlayerUnit m_playerUnit; // 本局玩家主控单位引用（用于三选一挂载技能行为）。
+        private ISceneHandle m_battleSceneHandle; // 当前加载的战斗场景句柄。
+        private BattleSceneController m_sceneController; // 当前战斗场景控制器实例。
+        private BattleUnitViewBinder m_unitViewBinder; // 本局战斗单位表现层绑定器。
+        private BattleBulletViewBinder m_bulletViewBinder; // 本局子弹与特效表现层绑定器。
         private Action m_onCleanupCompleted; // 清理状态完成后通知流程管理器的回调。
 
         /// <summary>
@@ -189,6 +194,30 @@ namespace Game.Battle
             get => m_playerUnit;
             set => m_playerUnit = value;
         }
+
+        /// <summary>
+        /// 获取或设置当前已加载的战斗场景句柄。
+        /// </summary>
+        public ISceneHandle BattleSceneHandle
+        {
+            get => m_battleSceneHandle;
+            internal set => m_battleSceneHandle = value;
+        }
+
+        /// <summary>
+        /// 获取当前战斗场景控制器引用。
+        /// </summary>
+        public BattleSceneController SceneController => m_sceneController;
+
+        /// <summary>
+        /// 获取当前单位表现层绑定器。
+        /// </summary>
+        public BattleUnitViewBinder UnitViewBinder => m_unitViewBinder;
+
+        /// <summary>
+        /// 获取当前子弹表现层绑定器。
+        /// </summary>
+        public BattleBulletViewBinder BulletViewBinder => m_bulletViewBinder;
 
         /// <summary>
         /// 获取当前波间三选一抽取出的候选技能只读列表。
@@ -397,10 +426,57 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 挂载战斗场景控制器并初始化单位与子弹表现层绑定器。
+        /// </summary>
+        /// <param name="sceneController">已加载战斗场景的控制器组件。</param>
+        public void AttachSceneView(BattleSceneController sceneController)
+        {
+            DisposeViewBinders();
+            m_sceneController = sceneController;
+            if (m_simulation == null || m_configRepository == null || m_sceneController == null)
+            {
+                return;
+            }
+
+            m_unitViewBinder = new BattleUnitViewBinder(
+                m_simulation,
+                m_configRepository,
+                m_clock,
+                m_sceneController.UnitRoot,
+                m_resourceCache,
+                skipPlayerUnitView: true);
+            m_bulletViewBinder = new BattleBulletViewBinder(
+                m_simulation,
+                m_configRepository,
+                m_clock,
+                m_sceneController.BulletRoot);
+            m_sceneController.BindSession(this, m_unitViewBinder, m_bulletViewBinder);
+        }
+
+        /// <summary>
+        /// 解绑并释放当前战斗场景与表现层绑定器。
+        /// </summary>
+        public void DisposeViewBinders()
+        {
+            if (m_sceneController != null)
+            {
+                m_sceneController.UnbindSession();
+                m_sceneController = null;
+            }
+
+            m_unitViewBinder?.Dispose();
+            m_unitViewBinder = null;
+            m_bulletViewBinder?.Dispose();
+            m_bulletViewBinder = null;
+        }
+
+        /// <summary>
         /// 清理本局运行时引用与资源句柄，并冻结时钟（保留外部对时钟倍速的持久订阅）。
         /// </summary>
         public void ClearSession()
         {
+            DisposeViewBinders();
+            m_battleSceneHandle = null;
             m_skillSelector?.Clear();
             m_skillSelector = null;
             m_playerUnit = null;
