@@ -35,11 +35,19 @@ namespace Game.Battle
     public sealed class BattleDamageTextPlayer : IDisposable
     {
         private const string FONTASSETLOCATION = "Fonts/AlibabaPuHuiTi-Medium SDF"; // 项目主 TMP 字体地址。
-        private const string OUTLINEMATERIALLOCATION = "Materials/TMP/ToyUIOutline"; // 玩具风粗描边材质地址。
+        private const string UNIFIEDMATERIALLOCATION = "Materials/TMP/TMP_Font"; // 全项目统一顶点描边 TMP 材质地址。
         private const int NORMALSORTINGORDER = 25; // 普通/中等/治疗飘字的世界渲染层级。
         private const int CRITSORTINGORDER = 28; // 暴击红字置顶渲染层级，防止被普通白字遮挡。
         private const float CRITSHAKEDURATION = 0.16f; // 暴击命中初始微震持续秒数。
         private const float CRITSHAKEAMPLITUDE = 0.12f; // 暴击命中初始微震世界幅度。
+        private const float NORMALOUTLINEWIDTH = 0.29f; // 常规飘字顶点外描边粗细。
+        private const float CRITOUTLINEWIDTH = 0.34f; // 暴击红字加强版顶点外描边粗细。
+
+        private static readonly Color m_outlineColor = new Color(0.135f, 0.063f, 0.052f, 1f); // 玩具风深棕描边色。
+        private static readonly Vector4 m_normalOutlineUv3 =
+            PackOuterOutlineData(m_outlineColor, NORMALOUTLINEWIDTH); // 常规飘字打包后的 UV3 描边向量。
+        private static readonly Vector4 m_critOutlineUv3 =
+            PackOuterOutlineData(m_outlineColor, CRITOUTLINEWIDTH); // 暴击飘字打包后的 UV3 描边向量。
 
         private static readonly Color m_normalTopColor = new Color(1f, 1f, 1f, 1f); // 普通白字顶部纯白。
         private static readonly Color m_normalBottomColor = new Color(0.89f, 0.93f, 0.97f, 1f); // 普通白字底部柔和浅白。
@@ -57,6 +65,9 @@ namespace Game.Battle
             new List<FloatingTextItem>(); // 当前正在播放中的飘字列表。
         private readonly Stack<FloatingTextItem> m_idlePool =
             new Stack<FloatingTextItem>(); // 可复用的闲置飘字对象池。
+        private readonly Dictionary<TextMeshPro, FloatingTextItem> m_labelLookup =
+            new Dictionary<TextMeshPro, FloatingTextItem>(); // 按 TMP 组件反查飘字条目的字典（供 UV3 回调使用）。
+        private readonly List<Vector4> m_uv3Buffer = new List<Vector4>(64); // 复用 UV3 顶点描边写入缓冲（零 GC）。
         private readonly CancellationTokenSource m_disposeCancellation =
             new CancellationTokenSource(); // 异步资源加载取消源。
 
@@ -80,6 +91,7 @@ namespace Game.Battle
             }
 
             m_root = container.transform;
+            TMPro_EventManager.TEXT_CHANGED_EVENT.Add(HandleTextChanged);
             LoadStyleAssetsAsync().Forget();
         }
 
@@ -109,6 +121,7 @@ namespace Game.Battle
             float initialScale = EvaluateScaleCurve(popupType, 0f);
             item.Transform.localScale = Vector3.one * (item.BaseScale * initialScale);
             item.Root.SetActive(true);
+            item.Label.ForceMeshUpdate(true);
             m_activeItems.Add(item);
         }
 
@@ -172,6 +185,7 @@ namespace Game.Battle
             }
 
             m_isDisposed = true;
+            TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(HandleTextChanged);
             if (!m_disposeCancellation.IsCancellationRequested)
             {
                 m_disposeCancellation.Cancel();
@@ -180,6 +194,8 @@ namespace Game.Battle
             m_disposeCancellation.Dispose();
             m_activeItems.Clear();
             m_idlePool.Clear();
+            m_labelLookup.Clear();
+            m_uv3Buffer.Clear();
 
             if (m_root != null)
             {
@@ -220,7 +236,7 @@ namespace Game.Battle
 
                 IAssetHandle<Material> matHandle =
                     await ResourceManager.Instance.LoadAssetAsync<Material>(
-                        OUTLINEMATERIALLOCATION,
+                        UNIFIEDMATERIALLOCATION,
                         cancellationToken: token);
                 if (m_isDisposed || token.IsCancellationRequested)
                 {
@@ -231,10 +247,12 @@ namespace Game.Battle
                 m_outlineMaterialHandle = matHandle;
                 m_outlineMaterial = matHandle.Asset;
 
-                // 字体与材质就绪后，刷新已创建的活跃飘字样式。
+                // 字体与统一材质就绪后，刷新已创建的活跃飘字样式并重绘顶点 UV3 描边。
                 for (int index = 0; index < m_activeItems.Count; index++)
                 {
-                    ApplyFontStyle(m_activeItems[index].Label);
+                    FloatingTextItem activeItem = m_activeItems[index];
+                    ApplyFontStyle(activeItem.Label);
+                    activeItem.Label.ForceMeshUpdate(true);
                 }
             }
             catch (OperationCanceledException)
@@ -265,12 +283,65 @@ namespace Game.Battle
             label.sortingOrder = NORMALSORTINGORDER;
             ApplyFontStyle(label);
 
-            return new FloatingTextItem
+            FloatingTextItem created = new FloatingTextItem
             {
                 Root = go,
                 Transform = go.transform,
                 Label = label,
+                OutlineUv3 = m_normalOutlineUv3,
             };
+            m_labelLookup[label] = created;
+            return created;
+        }
+
+        private void HandleTextChanged(UnityEngine.Object changedObject)
+        {
+            TextMeshPro label = changedObject as TextMeshPro;
+            if (label == null || m_isDisposed)
+            {
+                return;
+            }
+
+            FloatingTextItem item;
+            if (!m_labelLookup.TryGetValue(label, out item))
+            {
+                return;
+            }
+
+            TMP_TextInfo textInfo = label.textInfo;
+            if (textInfo == null || textInfo.meshInfo == null || textInfo.characterCount == 0)
+            {
+                return;
+            }
+
+            // 按 TMP_SDF_VertexOutline 协议将深棕描边数据写入 UV3，使飘字与全项目 UI 共用同一个 TMP_Font.mat。
+            for (int materialIndex = 0; materialIndex < textInfo.materialCount; materialIndex++)
+            {
+                TMP_MeshInfo meshInfo = textInfo.meshInfo[materialIndex];
+                Mesh mesh = meshInfo.mesh;
+                if (mesh == null || mesh.vertexCount == 0)
+                {
+                    continue;
+                }
+
+                FillUv3Channel(mesh.vertexCount, item.OutlineUv3);
+                mesh.SetUVs(2, m_uv3Buffer);
+                label.UpdateGeometry(mesh, materialIndex);
+            }
+        }
+
+        private void FillUv3Channel(int vertexCount, Vector4 effectData)
+        {
+            m_uv3Buffer.Clear();
+            if (m_uv3Buffer.Capacity < vertexCount)
+            {
+                m_uv3Buffer.Capacity = vertexCount;
+            }
+
+            for (int index = 0; index < vertexCount; index++)
+            {
+                m_uv3Buffer.Add(effectData);
+            }
         }
 
         private void RecycleItem(FloatingTextItem item)
@@ -313,6 +384,7 @@ namespace Game.Battle
             float tiltDegrees = ((sequence % 3) - 1) * 5.0f;
 
             item.PopupType = popupType;
+            item.OutlineUv3 = popupType == EDamagePopupType.Crit ? m_critOutlineUv3 : m_normalOutlineUv3;
             item.Elapsed = 0f;
             item.ShakePhase = (sequence % 7) * 1.13f;
 
@@ -402,6 +474,16 @@ namespace Game.Battle
             label.colorGradient = new VertexGradient(top, top, bottom, bottom);
         }
 
+        private static Vector4 PackOuterOutlineData(Color color, float width)
+        {
+            // 与 TMPVertexOutlineUGUI.PackOutlineData 保持完全一致：
+            // x/y=描边 R/G，z=高8位B+低8位粗细，w=1.1（Outline 模式 + Outer 外描边方向）。
+            int highByte = Mathf.RoundToInt(Mathf.Clamp01(color.b) * 255f);
+            int lowByte = Mathf.RoundToInt(Mathf.Clamp01(width) * 255f);
+            float packedBlueAndWidth = ((highByte << 8) | lowByte) / 65535f;
+            return new Vector4(color.r, color.g, packedBlueAndWidth, 1.1f);
+        }
+
         private static float EvaluateScaleCurve(EDamagePopupType popupType, float progress)
         {
             if (popupType == EDamagePopupType.Crit)
@@ -487,6 +569,9 @@ namespace Game.Battle
 
             /// <summary>飘字视觉分类。</summary>
             public EDamagePopupType PopupType;
+
+            /// <summary>打包后的 UV3 顶点描边参数向量。</summary>
+            public Vector4 OutlineUv3;
 
             /// <summary>弹出起始世界坐标。</summary>
             public Vector3 StartPosition;
