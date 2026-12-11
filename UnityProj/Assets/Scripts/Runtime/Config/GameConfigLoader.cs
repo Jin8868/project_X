@@ -40,6 +40,7 @@ namespace Game
             config.Register(new SevenDayConfigTableProvider(tables.SevenDayConfigTable));
             config.Register(new GameBalanceConfigTableProvider(tables.GameBalanceConfigTable));
             config.Register(new SystemPowerBudgetConfigTableProvider(tables.SystemPowerBudgetConfigTable));
+            config.Register(new CurrencySupplyConfigTableProvider(tables.CurrencySupplyConfigTable));
         }
 
         /// <summary>

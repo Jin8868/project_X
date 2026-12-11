@@ -1,3 +1,6 @@
+using AlloyFramework;
+using Game.Data;
+
 namespace Game
 {
     /// <summary>业务 Model 和 UIModel 的统一注册入口。</summary>
@@ -8,8 +11,11 @@ namespace Game
         /// </summary>
         public static void RegisterModels()
         {
-            // 新增业务 Model 后在此注册，例如：ModelManager.Instance.Register<PlayerModel>();
-            // 所有注册类型必须继承 AlloyFramework.ModelBase 并提供公开的无参构造函数。
+            // 注册玩家本地存档、货币背包、体力恢复与货币补给业务模型。
+            ModelManager.Instance.Register<PlayerSaveModel>();
+            ModelManager.Instance.Register<StaminaModel>();
+            ModelManager.Instance.Register<InventoryModel>();
+            ModelManager.Instance.Register<CurrencySupplyModel>();
         }
     }
 }

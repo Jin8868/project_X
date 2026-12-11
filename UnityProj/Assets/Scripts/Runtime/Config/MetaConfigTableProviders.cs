@@ -162,4 +162,24 @@ namespace Game
             return config != null;
         }
     }
+
+    internal sealed class CurrencySupplyConfigTableProvider : IAlloyConfigTable<CurrencySupplyConfig>
+    {
+        private readonly CurrencySupplyConfigTable m_table; // Luban 生成的货币补给档位配置表。
+
+        public CurrencySupplyConfigTableProvider(CurrencySupplyConfigTable table)
+        {
+            m_table = table;
+        }
+
+        /// <summary>尝试按档位 ID 获取货币补给配置。</summary>
+        /// <param name="configID">补给档位 ID。</param>
+        /// <param name="config">成功时返回对应多态补给配置。</param>
+        /// <returns>找到记录时返回 true，否则返回 false。</returns>
+        public bool TryGet(int configID, out CurrencySupplyConfig config)
+        {
+            config = m_table.GetOrDefault(configID);
+            return config != null;
+        }
+    }
 }

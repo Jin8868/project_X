@@ -42,6 +42,7 @@ namespace Game
             "sevendayconfigtable",
             "gamebalanceconfigtable",
             "systempowerbudgetconfigtable",
+            "currencysupplyconfigtable",
         };
 
         // 启动配置资源句柄列表。

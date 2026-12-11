@@ -144,9 +144,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 18df0fe47916267a8ed53b47b2c837a4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_btnCurrencyAdd: {fileID: 15966}
-  m_tmpCurrencyAmount: {fileID: 16049}
-  m_btnSettings: {fileID: 15951}
   m_rtInventory: {fileID: 8375}
   m_tmpAttackValue: {fileID: 8175}
   m_tmpHealthValue: {fileID: 8226}
@@ -160,6 +157,7 @@ MonoBehaviour:
   m_imgTabDrawNotice: {fileID: 15968}
   m_btnTabEquipment: {fileID: 15915}
   m_btnTabHome: {fileID: 15998}
+  m_goCurrencyHeader: {fileID: 16052}
   m_goEquipmentActions: {fileID: 8697}
   m_btnEquip: {fileID: 8718}
   m_btnUnequip: {fileID: 8752}
@@ -6490,119 +6488,21 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 8039, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-      propertyPath: m_fontSize
-      value: 22
-      objectReference: {fileID: 0}
-    - target: {fileID: 8039, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-      propertyPath: m_sharedMaterial
-      value: 
-      objectReference: {fileID: 2100000, guid: af6da26414cfc22458aed8669bd2d351, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 8034, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 7149385243387112588}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
---- !u!114 &15951 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8089, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-  m_PrefabInstance: {fileID: 8662}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
---- !u!114 &15966 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8072, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-  m_PrefabInstance: {fileID: 8662}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!224 &16023 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8001, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
   m_PrefabInstance: {fileID: 8662}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &16049 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8039, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
-  m_PrefabInstance: {fileID: 8662}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 16052}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &16052 stripped
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 8034, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
+  m_CorrespondingSourceObject: {fileID: 8000, guid: 93a613d029121bd170088bf07eb07ed1, type: 3}
   m_PrefabInstance: {fileID: 8662}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &7149385243387112588
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 16052}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 128c030ef6fcc444c9ec946d1b43e1b7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  m_effectMode: 1
-  m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
-  m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
-  m_shadowOffset: {x: 0.6, y: -0.6}
-  m_shadowStrength: 0.6
-  m_enableBend: 0
-  m_bendStrength: 0.25
-  m_bendCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 0.5
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
 --- !u!1001 &8679
 PrefabInstance:
   m_ObjectHideFlags: 0

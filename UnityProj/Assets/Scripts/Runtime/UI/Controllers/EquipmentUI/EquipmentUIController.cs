@@ -12,10 +12,14 @@ namespace Game.UI
     public sealed class EquipmentUIController : UIController<EquipmentUIView>
     {
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中。
+        private CurrencyHeaderWidget m_currencyHeader; // 装备界面顶部通用货币栏组件引用。
 
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
+            m_currencyHeader = View.GoCurrencyHeader != null
+                ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
+                : null;
             View.BtnTabHome?.onClick.AddListener(HandleTabHomeClicked);
             View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
         }
@@ -31,12 +35,14 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Equipment);
         }
 
         // 已打开的界面以刷新模式再次打开时调用。
         protected override void OnRefresh(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Equipment);
         }
 
         // 开始播放打开动画前调用。

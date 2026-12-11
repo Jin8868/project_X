@@ -11,16 +11,15 @@ namespace Game.UI
     /// </summary>
     public sealed class HomeUIController : UIController<HomeUIView>
     {
-        private const int DEFAULTSTARTLEVELID = 1001; // 首页默认进入的首个关卡 ID。
-
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中，防止重复点击。
+        private CurrencyHeaderWidget m_currencyHeader; // 首页顶部通用货币栏组件引用。
 
         /// <summary>
         /// 响应首页开始按钮点击，启动目标关卡战斗状态机流程。
         /// </summary>
         /// <param name="levelID">目标关卡 ID，默认进入配置表首个关卡。</param>
         /// <param name="isFirstClear">是否按首次通关结算奖励。</param>
-        public void StartBattle(int levelID = DEFAULTSTARTLEVELID, bool isFirstClear = true)
+        public void StartBattle(int levelID = GameDefine.LevelID.FIRST, bool isFirstClear = true)
         {
             // 进入关卡状态机后，由 BattleEnterState 负责关闭首页界面。
             BattleFlowManager.Instance.StartLevel(levelID, isFirstClear);
@@ -29,7 +28,10 @@ namespace Game.UI
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
-            // 绑定首页主入口按钮及底部页签切换监听。
+            // 绑定首页主入口按钮、底部页签切换监听及顶部货币栏组件。
+            m_currencyHeader = View.GoCurrencyHeader != null
+                ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
+                : null;
             View.BtnStart?.onClick.AddListener(HandleStartClicked);
             View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
@@ -46,6 +48,7 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Home);
             RefreshLevelLabel();
         }
 
@@ -53,6 +56,7 @@ namespace Game.UI
         protected override void OnRefresh(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Home);
             RefreshLevelLabel();
         }
 
@@ -128,7 +132,7 @@ namespace Game.UI
 
         private void HandleStartClicked()
         {
-            StartBattle(DEFAULTSTARTLEVELID, true);
+            StartBattle(GameDefine.LevelID.FIRST, true);
         }
 
         private void HandleTabDrawClicked()

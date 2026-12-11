@@ -16,8 +16,9 @@ namespace Game
         [Preserve]
         internal GameStartupPipeline()
         {
-            // 显式声明项目安装顺序，框架扩展在进入首个页面前完成注册。
+            // 显式声明项目安装顺序，框架扩展与本地存档在进入首个页面前完成就绪。
             Add(new RegisterGameModelsStep());
+            Add(new LoadPlayerSaveStep());
             Add(new ConfigureFrameworkExtensionsStep());
         }
 

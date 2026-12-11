@@ -17,13 +17,31 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(5);
+            var definitions = new Dictionary<string, UIDefinition>(6);
             AddDefinitions0(definitions);
             return definitions;
         }
 
         private static void AddDefinitions0(Dictionary<string, UIDefinition> definitions)
         {
+            // 注册 CurrencySupplyUI 的静态界面定义。
+            definitions.Add(
+                "CurrencySupplyUI",
+                new UIDefinitionBuilder<
+                    CurrencySupplyUIView,
+                    CurrencySupplyUIController,
+                    CurrencySupplyUIData>("CurrencySupplyUI")
+                    .Location("Prefabs/UI/CurrencySupplyUI/CurrencySupplyUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 DefeatUI 的静态界面定义。
             definitions.Add(
                 "DefeatUI",

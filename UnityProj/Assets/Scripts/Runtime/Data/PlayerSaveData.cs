@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+
+namespace Game.Data
+{
+    /// <summary>
+    /// 玩家本地持久化主存档数据结构（适配 Unity JsonUtility 全平台序列化）。
+    /// </summary>
+    [Serializable]
+    public sealed class PlayerSaveData
+    {
+        /// <summary>存档结构版本号，用于后续迁移兼容。</summary>
+        public int SchemaVersion = 1;
+
+        /// <summary>当前已通关的最高关卡 ID，0 表示尚未通关任何关卡。</summary>
+        public int HighestClearedLevelID;
+
+        /// <summary>当前体力点数。</summary>
+        public int CurrentStamina;
+
+        /// <summary>上次体力恢复结算的 UTC 时间戳（秒）。</summary>
+        public long LastStaminaRegenUtcSeconds;
+
+        /// <summary>上次执行每日次数重置的本地日期键（yyyyMMdd）。</summary>
+        public string DailyResetDateKey;
+
+        /// <summary>玩家持有的货币与道具数量清单。</summary>
+        public List<ItemCountSaveEntry> Items = new List<ItemCountSaveEntry>();
+
+        /// <summary>当日各货币补给档位的已使用次数记录。</summary>
+        public List<DailySupplyUsageEntry> DailySupplyUsages = new List<DailySupplyUsageEntry>();
+    }
+
+    /// <summary>
+    /// 单个道具或货币的存档数量条目。
+    /// </summary>
+    [Serializable]
+    public sealed class ItemCountSaveEntry
+    {
+        /// <summary>道具配置 ID。</summary>
+        public int ItemID;
+
+        /// <summary>当前持有数量。</summary>
+        public long Count;
+    }
+
+    /// <summary>
+    /// 单条货币补给档位的当日使用次数条目。
+    /// </summary>
+    [Serializable]
+    public sealed class DailySupplyUsageEntry
+    {
+        /// <summary>货币补给档位配置 ID。</summary>
+        public int OfferID;
+
+        /// <summary>当日已领取或兑换次数。</summary>
+        public int UsedCount;
+    }
+}

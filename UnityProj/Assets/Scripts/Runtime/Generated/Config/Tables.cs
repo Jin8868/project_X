@@ -20,6 +20,7 @@ public partial class Tables
     public BuffConfigTable BuffConfigTable {get; }
     public BulletConfigTable BulletConfigTable {get; }
     public BulletEffectConfigTable BulletEffectConfigTable {get; }
+    public CurrencySupplyConfigTable CurrencySupplyConfigTable {get; }
     public EquipmentConfigTable EquipmentConfigTable {get; }
     public EquipmentQualityRuleConfigTable EquipmentQualityRuleConfigTable {get; }
     public GachaBannerConfigTable GachaBannerConfigTable {get; }
@@ -46,6 +47,7 @@ public partial class Tables
         BuffConfigTable = new BuffConfigTable(loader("buffconfigtable"));
         BulletConfigTable = new BulletConfigTable(loader("bulletconfigtable"));
         BulletEffectConfigTable = new BulletEffectConfigTable(loader("bulleteffectconfigtable"));
+        CurrencySupplyConfigTable = new CurrencySupplyConfigTable(loader("currencysupplyconfigtable"));
         EquipmentConfigTable = new EquipmentConfigTable(loader("equipmentconfigtable"));
         EquipmentQualityRuleConfigTable = new EquipmentQualityRuleConfigTable(loader("equipmentqualityruleconfigtable"));
         GachaBannerConfigTable = new GachaBannerConfigTable(loader("gachabannerconfigtable"));
@@ -74,6 +76,7 @@ public partial class Tables
         BuffConfigTable.ResolveRef(this);
         BulletConfigTable.ResolveRef(this);
         BulletEffectConfigTable.ResolveRef(this);
+        CurrencySupplyConfigTable.ResolveRef(this);
         EquipmentConfigTable.ResolveRef(this);
         EquipmentQualityRuleConfigTable.ResolveRef(this);
         GachaBannerConfigTable.ResolveRef(this);

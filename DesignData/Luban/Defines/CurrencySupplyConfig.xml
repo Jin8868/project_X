@@ -1,0 +1,26 @@
+<module name="">
+  <bean name="CurrencySupplyConfig">
+    <var name="id" type="int"/>
+    <var name="currency_id" type="int#ref=ItemConfigTable"/>
+    <var name="sort_order" type="int"/>
+    <var name="title" type="string"/>
+    <var name="daily_limit" type="int"/>
+    <var name="is_enabled" type="bool"/>
+    <bean name="AdCurrencySupplyConfig" alias="RewardedVideo">
+      <var name="ad_placement_id" type="string"/>
+      <var name="reward_base" type="int"/>
+      <var name="reward_per_batch" type="int"/>
+    </bean>
+    <bean name="ExchangeCurrencySupplyConfig" alias="ItemExchange">
+      <var name="cost_item_id" type="int#ref=ItemConfigTable"/>
+      <var name="cost_count" type="int"/>
+      <var name="reward_count" type="int"/>
+    </bean>
+    <bean name="ConsumableCurrencySupplyConfig" alias="UseConsumable">
+      <var name="consumable_item_id" type="int#ref=ItemConfigTable"/>
+      <var name="consume_count" type="int"/>
+      <var name="reward_count" type="int"/>
+    </bean>
+  </bean>
+  <table name="CurrencySupplyConfigTable" value="CurrencySupplyConfig" input="CurrencySupplyConfig.xlsx" index="id" group="c"/>
+</module>

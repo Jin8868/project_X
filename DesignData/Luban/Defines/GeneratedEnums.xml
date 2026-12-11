@@ -168,4 +168,9 @@
     <var name="Overlay" value="0" />
     <var name="Push" value="1" />
   </enum>
+  <enum name="ECurrencySupplyType">
+    <var name="RewardedVideo" value="0" />
+    <var name="ItemExchange" value="1" />
+    <var name="UseConsumable" value="2" />
+  </enum>
 </module>

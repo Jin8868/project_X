@@ -13,6 +13,21 @@ MonoBehaviour:
   m_Name: UIAuthoringSettings
   m_EditorClassIdentifier: 
   m_items:
+  - m_prefabGuid: a14c8f2b91e04b7da3f60218c9b4e105
+    m_uiName: CurrencySupplyUI
+    m_dataTypeName: Game.UI.CurrencySupplyUIData
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/CurrencySupplyUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/CurrencySupplyUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
   - m_prefabGuid: e1f49915fab2589478fb75ebfb15d884
     m_uiName: HomeUI
     m_dataTypeName: 

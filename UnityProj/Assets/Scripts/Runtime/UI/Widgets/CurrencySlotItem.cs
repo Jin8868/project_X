@@ -1,0 +1,222 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Game.UI
+{
+    /// <summary>
+    /// 顶部货币栏的单个货币槽位表现组件，负责图标、数量、体力倒计时与加号点击转发。
+    /// </summary>
+    public sealed class CurrencySlotItem : MonoBehaviour
+    {
+        private const float PULSEDURATION = 0.16f; // 数值变化时轻缩放脉冲总时长（秒）。
+        private const float PULSESCALE = 1.12f; // 数值变化时文本峰值缩放比例。
+
+        [SerializeField]
+        private Image m_iconImage; // 货币图标图片组件。
+
+        [SerializeField]
+        private TMP_Text m_amountText; // 货币数量或体力比例文本。
+
+        [SerializeField]
+        private TMP_Text m_countdownText; // 体力自然恢复倒计时文本，非体力或满体力时隐藏。
+
+        [SerializeField]
+        private Button m_addButton; // 右侧加号按钮，仅在配置了补给档位时显示。
+
+        [SerializeField]
+        private Button m_slotButton; // 整条槽位点击按钮，可选用于快速触发补给或来源提示。
+
+        [SerializeField]
+        private LayoutElement m_layoutElement; // 用于按当前展示货币数量动态调整槽位宽度。
+
+        private int m_currencyID; // 当前槽位绑定的货币配置 ID。
+        private float m_pulseElapsed = PULSEDURATION; // 当前脉冲动画已经过时间。
+
+        /// <summary>
+        /// 点击该槽位加号按钮时触发（参数：货币配置 ID）。
+        /// </summary>
+        public event Action<int> AddClicked;
+
+        /// <summary>
+        /// 点击该槽位主体区域时触发（参数：货币配置 ID）。
+        /// </summary>
+        public event Action<int> SlotClicked;
+
+        /// <summary>
+        /// 获取当前槽位绑定的货币配置 ID。
+        /// </summary>
+        public int CurrencyID => m_currencyID;
+
+        /// <summary>
+        /// 绑定槽位目标货币、加号显隐与布局宽度。
+        /// </summary>
+        /// <param name="currencyID">货币配置 ID。</param>
+        /// <param name="showAddButton">是否显示右侧加号按钮。</param>
+        /// <param name="preferredWidth">期望布局宽度（像素）。</param>
+        public void Bind(int currencyID, bool showAddButton, float preferredWidth)
+        {
+            m_currencyID = currencyID;
+            if (m_addButton != null)
+            {
+                m_addButton.gameObject.SetActive(showAddButton);
+            }
+
+            if (m_layoutElement != null && preferredWidth > 0f)
+            {
+                m_layoutElement.preferredWidth = preferredWidth;
+            }
+
+            SetCountdown(string.Empty, false);
+            ResetPulse();
+        }
+
+        /// <summary>
+        /// 更新槽位展示的货币数量或体力比例文本。
+        /// </summary>
+        /// <param name="text">格式化后的展示文本。</param>
+        /// <param name="playPulse">是否播放轻量缩放脉冲反馈。</param>
+        public void SetAmountText(string text, bool playPulse)
+        {
+            if (m_amountText == null)
+            {
+                return;
+            }
+
+            m_amountText.text = text;
+            if (playPulse)
+            {
+                m_pulseElapsed = 0f;
+            }
+        }
+
+        /// <summary>
+        /// 更新体力恢复倒计时文本与显隐状态。
+        /// </summary>
+        /// <param name="text">倒计时文本（如 08:42）。</param>
+        /// <param name="isVisible">是否显示倒计时节点。</param>
+        public void SetCountdown(string text, bool isVisible)
+        {
+            if (m_countdownText == null)
+            {
+                return;
+            }
+
+            if (m_countdownText.gameObject.activeSelf != isVisible)
+            {
+                m_countdownText.gameObject.SetActive(isVisible);
+            }
+
+            if (isVisible)
+            {
+                m_countdownText.text = text;
+            }
+        }
+
+        /// <summary>
+        /// 设置货币图标精灵；若使用兜底占位图标则按货币类型着色以便快速区分。
+        /// </summary>
+        /// <param name="sprite">图标精灵。</param>
+        /// <param name="isFallback">是否为缺失资源兜底图。</param>
+        public void SetIconSprite(Sprite sprite, bool isFallback)
+        {
+            if (m_iconImage == null)
+            {
+                return;
+            }
+
+            if (sprite != null)
+            {
+                m_iconImage.sprite = sprite;
+            }
+
+            m_iconImage.color = isFallback ? ResolveFallbackTint(m_currencyID) : Color.white;
+        }
+
+        private void Awake()
+        {
+            if (m_addButton != null)
+            {
+                m_addButton.onClick.AddListener(HandleAddButtonClicked);
+            }
+
+            if (m_slotButton != null)
+            {
+                m_slotButton.onClick.AddListener(HandleSlotButtonClicked);
+            }
+        }
+
+        private void Update()
+        {
+            if (m_pulseElapsed >= PULSEDURATION || m_amountText == null)
+            {
+                return;
+            }
+
+            m_pulseElapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(m_pulseElapsed / PULSEDURATION);
+            float wave = Mathf.Sin(progress * Mathf.PI);
+            float scale = Mathf.Lerp(1f, PULSESCALE, wave);
+            m_amountText.rectTransform.localScale = new Vector3(scale, scale, 1f);
+            if (progress >= 1f)
+            {
+                m_amountText.rectTransform.localScale = Vector3.one;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (m_addButton != null)
+            {
+                m_addButton.onClick.RemoveListener(HandleAddButtonClicked);
+            }
+
+            if (m_slotButton != null)
+            {
+                m_slotButton.onClick.RemoveListener(HandleSlotButtonClicked);
+            }
+
+            AddClicked = null;
+            SlotClicked = null;
+        }
+
+        private void HandleAddButtonClicked()
+        {
+            AddClicked?.Invoke(m_currencyID);
+        }
+
+        private void HandleSlotButtonClicked()
+        {
+            SlotClicked?.Invoke(m_currencyID);
+        }
+
+        private void ResetPulse()
+        {
+            m_pulseElapsed = PULSEDURATION;
+            if (m_amountText != null)
+            {
+                m_amountText.rectTransform.localScale = Vector3.one;
+            }
+        }
+
+        private static Color ResolveFallbackTint(int currencyID)
+        {
+            switch (currencyID)
+            {
+                case GameDefine.ItemID.GEM:
+                    return new Color(0.45f, 0.85f, 1f, 1f);
+                case GameDefine.ItemID.STAMINA:
+                    return new Color(0.45f, 0.95f, 0.55f, 1f);
+                case GameDefine.ItemID.GEARPART:
+                    return new Color(0.75f, 0.8f, 0.88f, 1f);
+                case GameDefine.ItemID.GACHATICKET:
+                    return new Color(1f, 0.65f, 0.95f, 1f);
+                case GameDefine.ItemID.PURPLEFRAGMENT:
+                    return new Color(0.76f, 0.52f, 1f, 1f);
+                default:
+                    return Color.white;
+            }
+        }
+    }
+}

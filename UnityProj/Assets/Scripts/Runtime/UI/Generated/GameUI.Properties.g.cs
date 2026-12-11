@@ -8,6 +8,18 @@ namespace Game.UI
     {
 
         /// <summary>
+        /// CurrencySupplyUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            CurrencySupplyUIView,
+            CurrencySupplyUIController,
+            CurrencySupplyUIData> CurrencySupplyUI =>
+            (UIDefinition<
+                CurrencySupplyUIView,
+                CurrencySupplyUIController,
+                CurrencySupplyUIData>)m_definitions["CurrencySupplyUI"];
+
+        /// <summary>
         /// DefeatUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<DefeatUIView, DefeatUIController> DefeatUI =>
