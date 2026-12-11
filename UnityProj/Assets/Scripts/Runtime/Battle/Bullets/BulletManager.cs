@@ -124,6 +124,10 @@ namespace Game.Battle
         /// <param name="overrideTargetPoint">可选覆盖落点坐标（供 Densest 抛物线投掷使用）。</param>
         /// <param name="requiredTags">命中过滤要求包含的标签。</param>
         /// <param name="excludedTags">命中过滤要求排除的标签。</param>
+        /// <param name="procRate">本发子弹携带的武器触发系数（默认 1）。</param>
+        /// <param name="damageScale">本发子弹伤害缩放系数（默认 1）。</param>
+        /// <param name="extraPierceCount">本发子弹额外穿透目标数（默认 0）。</param>
+        /// <param name="allowPlayerAugments">是否启用玩家局内三选一附加特效。</param>
         /// <returns>成功发射的活跃子弹；发射者为空时返回 null。</returns>
         public Bullet Fire(
             int bulletID,
@@ -132,7 +136,11 @@ namespace Game.Battle
             Vector2? overrideDirection = null,
             Vector2? overrideTargetPoint = null,
             EUnitTag requiredTags = EUnitTag.None,
-            EUnitTag excludedTags = EUnitTag.None)
+            EUnitTag excludedTags = EUnitTag.None,
+            float procRate = 1f,
+            float damageScale = 1f,
+            int extraPierceCount = 0,
+            bool allowPlayerAugments = false)
         {
             if (owner == null)
             {
@@ -185,7 +193,11 @@ namespace Game.Battle
                 direction,
                 targetPoint,
                 requiredTags,
-                excludedTags);
+                excludedTags,
+                procRate,
+                damageScale,
+                extraPierceCount,
+                allowPlayerAugments);
             bullet.OnEnable();
 
             if (m_isUpdating)
@@ -241,12 +253,35 @@ namespace Game.Battle
                 ? (aimPoint - owner.Position).normalized
                 : owner.ForwardDirection;
 
-            int count = Mathf.Max(1, weapon.BulletCount);
+            int extraBullets = Mathf.Max(0, Mathf.RoundToInt(owner.Buffs.GetAdditiveBonus(EBuffAttr.ExtraBulletCount)));
+            int extraPierce = Mathf.Max(0, Mathf.RoundToInt(owner.Buffs.GetAdditiveBonus(EBuffAttr.ExtraPierceCount)));
+            float multiPenalty = m_simulation.DamageCalculator.Caps.MultiShotDamagePenalty;
+            float damageScale = extraBullets > 0
+                ? Mathf.Max(0.55f, 1f - extraBullets * multiPenalty)
+                : 1f;
+            float procRate = weapon.ProcRate > 0f ? weapon.ProcRate : 1f;
+            int count = Mathf.Max(1, weapon.BulletCount + extraBullets);
             float spread = Mathf.Max(0f, weapon.Spread);
+            if (count > 1 && spread <= 0f)
+            {
+                spread = Mathf.Min(24f, (count - 1) * 8f);
+            }
 
+            bool allowAugments = owner.Faction == EBattleFaction.Player;
             if (count == 1)
             {
-                Fire(weapon.BulletId, owner, target, baseDirection, aimPoint, requiredTags, excludedTags);
+                Fire(
+                    weapon.BulletId,
+                    owner,
+                    target,
+                    baseDirection,
+                    aimPoint,
+                    requiredTags,
+                    excludedTags,
+                    procRate,
+                    damageScale,
+                    extraPierce,
+                    allowAugments);
                 return 1;
             }
 
@@ -258,7 +293,18 @@ namespace Game.Battle
                 float angleDeg = startAngle + angleStep * index;
                 Vector2 dir = RotateVector(baseDirection, angleDeg);
                 Vector2 targetPoint = owner.Position + dir * Vector2.Distance(owner.Position, aimPoint);
-                Fire(weapon.BulletId, owner, target, dir, targetPoint, requiredTags, excludedTags);
+                Fire(
+                    weapon.BulletId,
+                    owner,
+                    target,
+                    dir,
+                    targetPoint,
+                    requiredTags,
+                    excludedTags,
+                    procRate,
+                    damageScale,
+                    extraPierce,
+                    allowAugments);
             }
 
             return count;
@@ -403,7 +449,6 @@ namespace Game.Battle
             float halfSpanX = Mathf.Abs(segEnd.x - segStart.x) * 0.5f + bulletRadius;
             float halfSpanY = Mathf.Abs(segEnd.y - segStart.y) * 0.5f + bulletRadius;
 
-            IBulletHitType hitType = bullet.HitType;
             EUnitTag requiredTags = bullet.RequiredTags;
             EUnitTag excludedTags = bullet.ExcludedTags;
 
@@ -419,7 +464,7 @@ namespace Game.Battle
                     continue;
                 }
 
-                if (hitType != null && !hitType.CanHit(candidate))
+                if (!bullet.CanHitTarget(candidate))
                 {
                     continue;
                 }

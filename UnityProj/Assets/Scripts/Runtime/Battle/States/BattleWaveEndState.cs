@@ -39,7 +39,16 @@ namespace Game.Battle
                 return;
             }
 
-            // 仍有后续波次，进入波间三选一阶段。
+            // 仍有后续波次：若弹簧槽升阶提供波间城墙回血则先恢复城墙血量，再进入波间三选一阶段。
+            if (Context.PlayerUnit != null && Context.PlayerUnit.IsAlive && Context.PlayerUnit.WaveHealRatio > 0f)
+            {
+                float healAmount = Context.PlayerUnit.Attr.Get(EAttrType.MaxHp) * Context.PlayerUnit.WaveHealRatio;
+                if (Context.PlayerUnit.Heal(healAmount) > 0f)
+                {
+                    Context.SceneController?.RefreshWallHealth();
+                }
+            }
+
             m_nextTransition = EWaveEndTransition.GoToRewardChoice;
             AlloyDebug.Log(
                 $"[BattleFSM] 第 {Context.CurrentWaveIndex + 1}/{Context.TotalWaveCount} 波清空，准备进入三选一。");

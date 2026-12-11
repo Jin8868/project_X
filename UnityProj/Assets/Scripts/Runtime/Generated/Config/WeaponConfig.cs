@@ -17,13 +17,17 @@ public sealed partial class WeaponConfig : Luban.BeanBase
     public WeaponConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
+        Quality = (EEquipmentQuality)_buf.ReadInt();
         FireInterval = _buf.ReadFloat();
         BulletCount = _buf.ReadInt();
         Spread = _buf.ReadFloat();
+        ProcRate = _buf.ReadFloat();
         Targeting = (ETargetStrategy)_buf.ReadInt();
         TagFilter = _buf.ReadString();
         BulletId = _buf.ReadInt();
         BulletId_Ref = null;
+        SpineAttachment = _buf.ReadString();
+        VfxGlowKey = _buf.ReadString();
     }
 
     public static WeaponConfig DeserializeWeaponConfig(ByteBuf _buf)
@@ -32,13 +36,17 @@ public sealed partial class WeaponConfig : Luban.BeanBase
     }
 
     public readonly int Id;
+    public readonly EEquipmentQuality Quality;
     public readonly float FireInterval;
     public readonly int BulletCount;
     public readonly float Spread;
+    public readonly float ProcRate;
     public readonly ETargetStrategy Targeting;
     public readonly string TagFilter;
     public readonly int BulletId;
     public BulletConfig BulletId_Ref;
+    public readonly string SpineAttachment;
+    public readonly string VfxGlowKey;
    
     public const int __ID__ = 127041694;
     public override int GetTypeId() => __ID__;
@@ -52,12 +60,16 @@ public sealed partial class WeaponConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
+        + "quality:" + Quality + ","
         + "fireInterval:" + FireInterval + ","
         + "bulletCount:" + BulletCount + ","
         + "spread:" + Spread + ","
+        + "procRate:" + ProcRate + ","
         + "targeting:" + Targeting + ","
         + "tagFilter:" + TagFilter + ","
         + "bulletId:" + BulletId + ","
+        + "spineAttachment:" + SpineAttachment + ","
+        + "vfxGlowKey:" + VfxGlowKey + ","
         + "}";
     }
 }

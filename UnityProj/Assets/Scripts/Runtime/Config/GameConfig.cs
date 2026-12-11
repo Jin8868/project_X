@@ -34,6 +34,14 @@ namespace Game
             "bulleteffectconfigtable",
             "bulletconfigtable",
             "weaponconfigtable",
+            "equipmentconfigtable",
+            "equipmentqualityruleconfigtable",
+            "gachabannerconfigtable",
+            "gachapoolconfigtable",
+            "wheelconfigtable",
+            "sevendayconfigtable",
+            "gamebalanceconfigtable",
+            "systempowerbudgetconfigtable",
         };
 
         // 启动配置资源句柄列表。

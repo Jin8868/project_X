@@ -8,6 +8,7 @@
     <bean name="AoeBulletEffectConfig" alias="Aoe">
       <var name="radius" type="float"/>
       <var name="atk_ratio" type="float"/>
+      <var name="scale_by_bullet_ratio" type="bool"/>
       <var name="sub_effects" type="(list#sep=,),int#ref=BulletEffectConfigTable"/>
       <var name="tag_filter" type="string"/>
     </bean>
@@ -17,6 +18,16 @@
     <bean name="ApplyBuffBulletEffectConfig" alias="ApplyBuff">
       <var name="buff_id" type="int"/>
       <var name="stack_count" type="int"/>
+      <var name="chance" type="float"/>
+      <var name="use_proc_rate" type="bool"/>
+    </bean>
+    <bean name="ChainLightningBulletEffectConfig" alias="ChainLightning">
+      <var name="max_targets" type="int"/>
+      <var name="chain_radius" type="float"/>
+      <var name="atk_ratio" type="float"/>
+      <var name="damage_decay" type="float"/>
+      <var name="scale_by_bullet_ratio" type="bool"/>
+      <var name="tag_filter" type="string"/>
     </bean>
   </bean>
   <table name="BulletEffectConfigTable" value="BulletEffectConfig" input="BulletEffectConfig.xlsx" index="id" group="c"/>

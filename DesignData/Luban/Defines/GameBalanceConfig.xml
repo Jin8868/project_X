@@ -1,0 +1,29 @@
+<module name="">
+  <bean name="GameBalanceConfig">
+    <var name="id" type="int"/>
+    <var name="defense_ratio_coeff" type="float"/>
+    <var name="damage_bonus_cap" type="float"/>
+    <var name="crit_rate_cap" type="float"/>
+    <var name="crit_damage_cap" type="float"/>
+    <var name="attack_speed_bonus_cap" type="float"/>
+    <var name="armor_break_cap" type="float"/>
+    <var name="burn_max_stacks" type="int"/>
+    <var name="arena_march_distance" type="float"/>
+    <var name="multi_shot_damage_penalty" type="float"/>
+    <var name="stamina_max" type="int"/>
+    <var name="stamina_per_battle" type="int"/>
+    <var name="stamina_regen_seconds" type="int"/>
+    <var name="ad_stamina_amount" type="int"/>
+    <var name="ad_stamina_daily_limit" type="int"/>
+    <var name="ad_gold_base" type="int"/>
+    <var name="ad_gold_per_batch" type="int"/>
+    <var name="ad_gold_daily_limit" type="int"/>
+    <var name="ad_double_reward_daily_limit" type="int"/>
+    <var name="wheel_daily_free_count" type="int"/>
+    <var name="wheel_daily_ad_limit" type="int"/>
+    <var name="purple_fragment_cost" type="int"/>
+    <var name="defeat_min_reward_ratio" type="float"/>
+    <var name="defeat_max_reward_ratio" type="float"/>
+  </bean>
+  <table name="GameBalanceConfigTable" value="GameBalanceConfig" input="GameBalanceConfig.xlsx" index="id" group="c"/>
+</module>

@@ -22,8 +22,11 @@ namespace Game.Battle
         /// <param name="affectTags">仅对具备这些标签的单位可挂载（None 表示不限）。</param>
         /// <param name="immuneTags">带这些标签的单位可挂载但不生效（免疫）。</param>
         /// <param name="tickInterval">周期触发间隔秒数（小于等于 0 表示非周期型）。</param>
-        /// <param name="tickValue">每跳数值（负数走 TakeDamage 扣血，正数走 Heal 回血）。</param>
+        /// <param name="tickValue">每跳固定数值（负数走 TakeDamage 扣血，正数走 Heal 回血）。</param>
         /// <param name="modifiers">聚合后的修正三元组列表。</param>
+        /// <param name="tickAtkRatio">按施法者攻击力比例结算的周期跳伤系数（负数伤害，0 时回退固定 tickValue）。</param>
+        /// <param name="vfxArtID">挂载在目标身上的状态常驻特效美术 ID（0 表示无）。</param>
+        /// <param name="statusTag">语义状态标签（如 burn / freeze / slow / armor_break / vuln）。</param>
         public BuffDefinition(
             int id,
             float duration,
@@ -33,7 +36,10 @@ namespace Game.Battle
             EUnitTag immuneTags,
             float tickInterval,
             float tickValue,
-            List<ModifierData> modifiers)
+            List<ModifierData> modifiers,
+            float tickAtkRatio = 0f,
+            int vfxArtID = 0,
+            string statusTag = "")
         {
             Id = id;
             Duration = duration;
@@ -43,6 +49,9 @@ namespace Game.Battle
             ImmuneTags = immuneTags;
             TickInterval = tickInterval > 0f ? tickInterval : 0f;
             TickValue = tickValue;
+            TickAtkRatio = tickAtkRatio;
+            VfxArtID = vfxArtID;
+            StatusTag = statusTag ?? string.Empty;
             m_modifiers = modifiers ?? new List<ModifierData>();
 
             for (int index = 0; index < m_modifiers.Count; index++)
@@ -79,8 +88,17 @@ namespace Game.Battle
         /// <summary>获取周期结算间隔秒数（0 表示非周期型）。</summary>
         public float TickInterval { get; }
 
-        /// <summary>获取每跳数值（负数伤害，正数治疗）。</summary>
+        /// <summary>获取每跳固定数值（负数伤害，正数治疗）。</summary>
         public float TickValue { get; }
+
+        /// <summary>获取按施法者攻击力比例结算的周期跳伤系数（负数伤害）。</summary>
+        public float TickAtkRatio { get; }
+
+        /// <summary>获取目标身上常驻状态特效的美术 ID（0 表示无）。</summary>
+        public int VfxArtID { get; }
+
+        /// <summary>获取语义状态标签（如 burn / freeze / slow）。</summary>
+        public string StatusTag { get; }
 
         /// <summary>获取是否包含 MaxHp 修正。</summary>
         public bool AffectsMaxHp => m_affectsMaxHp;

@@ -1,7 +1,17 @@
 <module name="">
   <bean name="LevelConfig">
     <var name="id" type="int"/>
+    <var name="batch_id" type="int"/>
+    <var name="stage_in_batch" type="int"/>
     <var name="wave_ids" type="(list#sep=,),int#ref=WaveConfigTable"/>
+    <var name="monster_hp_scale" type="float"/>
+    <var name="monster_def_scale" type="float"/>
+    <var name="monster_atk_scale" type="float"/>
+    <var name="monster_move_speed_scale" type="float"/>
+    <var name="recommended_power" type="int"/>
+    <var name="stamina_cost" type="int"/>
+    <var name="target_duration_sec" type="int"/>
+    <var name="unlock_system" type="EStatSourceSystem"/>
     <var name="first_clear_rewards" type="(list#sep=;),ItemReward"/>
     <var name="repeat_clear_rewards" type="(list#sep=;),ItemReward"/>
     <var name="background_path" type="string"/>

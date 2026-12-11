@@ -1,0 +1,23 @@
+<module name="">
+  <bean name="EquipmentConfig">
+    <var name="id" type="int"/>
+    <var name="name_key" type="string"/>
+    <var name="slot" type="EEquipmentSlot"/>
+    <var name="quality" type="EEquipmentQuality"/>
+    <var name="primary_attr" type="EEquipmentPrimaryAttr"/>
+    <var name="base_value" type="float"/>
+    <var name="per_level_value" type="float"/>
+    <var name="ascend1_bonus" type="float"/>
+    <var name="ascend2_bonus" type="float"/>
+    <var name="ascend3_bonus" type="float"/>
+    <var name="ascend_sub_attr" type="EEquipmentAscendAttr"/>
+    <var name="ascend1_sub_value" type="float"/>
+    <var name="ascend2_sub_value" type="float"/>
+    <var name="ascend3_sub_value" type="float"/>
+    <var name="weapon_id" type="int"/>
+    <var name="icon_path" type="string"/>
+    <var name="purple_glow_vfx" type="string"/>
+    <var name="awakening_desc_key" type="string"/>
+  </bean>
+  <table name="EquipmentConfigTable" value="EquipmentConfig" input="EquipmentConfig.xlsx" index="id" group="c"/>
+</module>

@@ -31,6 +31,7 @@ namespace Game.Battle
             new Dictionary<int, BulletConfig>(); // 子弹配置表。
         private readonly Dictionary<int, WeaponConfig> m_weapons =
             new Dictionary<int, WeaponConfig>(); // 武器配置表。
+        private GameBalanceConfig m_balanceConfig; // 全局战斗与经济平衡配置（ID=1）。
 
         /// <summary>获取全部单位配置只读集合。</summary>
         public IReadOnlyDictionary<int, UnitConfig> Units => m_units;
@@ -65,6 +66,9 @@ namespace Game.Battle
         /// <summary>获取全部武器配置只读集合。</summary>
         public IReadOnlyDictionary<int, WeaponConfig> Weapons => m_weapons;
 
+        /// <summary>获取全局平衡配置（未注入时为 null，战斗管线自动回退默认值）。</summary>
+        public GameBalanceConfig BalanceConfig => m_balanceConfig;
+
         /// <summary>
         /// 从已加载的 Luban Tables 集合构建战斗配置仓库。
         /// </summary>
@@ -89,7 +93,8 @@ namespace Game.Battle
                 tables.SkillConfigTable.DataList,
                 tables.BulletEffectConfigTable.DataList,
                 tables.BulletConfigTable.DataList,
-                tables.WeaponConfigTable.DataList);
+                tables.WeaponConfigTable.DataList,
+                tables.GameBalanceConfigTable != null ? tables.GameBalanceConfigTable.GetOrDefault(1) : null);
             return repository;
         }
 
@@ -106,6 +111,7 @@ namespace Game.Battle
         /// <param name="bulletEffects">子弹效果配置列表。</param>
         /// <param name="bullets">子弹配置列表。</param>
         /// <param name="weapons">武器配置列表。</param>
+        /// <param name="balanceConfig">可选全局平衡配置（ID=1）。</param>
         public void LoadFromLists(
             IReadOnlyList<UnitConfig> units,
             IReadOnlyList<ArtConfig> arts,
@@ -116,9 +122,11 @@ namespace Game.Battle
             IReadOnlyList<SkillConfig> skills = null,
             IReadOnlyList<BulletEffectConfig> bulletEffects = null,
             IReadOnlyList<BulletConfig> bullets = null,
-            IReadOnlyList<WeaponConfig> weapons = null)
+            IReadOnlyList<WeaponConfig> weapons = null,
+            GameBalanceConfig balanceConfig = null)
         {
             Clear();
+            m_balanceConfig = balanceConfig;
 
             if (arts != null)
             {
@@ -341,6 +349,7 @@ namespace Game.Battle
             m_bulletEffects.Clear();
             m_bullets.Clear();
             m_weapons.Clear();
+            m_balanceConfig = null;
         }
 
         private void AggregateBuffDefinitions(IReadOnlyList<BuffConfig> buffs)
@@ -382,7 +391,10 @@ namespace Game.Battle
                     immuneTags,
                     first.TickInterval,
                     first.TickValue,
-                    modifiers);
+                    modifiers,
+                    first.TickAtkRatio,
+                    first.VfxArtId,
+                    first.StatusTag);
             }
         }
 

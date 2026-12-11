@@ -20,6 +20,20 @@ namespace Game.Config
         MoveSpeed = 4,
         IncomingDamage = 5,
         Stun = 6,
+        CritRate = 7,
+        CritDamage = 8,
+        DamageBonus = 9,
+        ArmorBreak = 10,
+        BurnDamageBonus = 11,
+        ExtraBulletCount = 12,
+        ExtraPierceCount = 13,
+        OnHitExplosionLevel = 14,
+        OnHitLightningLevel = 15,
+        OnHitFreezeLevel = 16,
+        OnHitBurnLevel = 17,
+        OnHitArmorBreakLevel = 18,
+        OnHitVulnerableLevel = 19,
+        OnHitSlowLevel = 20,
     }
 
 } 

@@ -36,6 +36,7 @@ public abstract partial class BehaviorStepConfig : Luban.BeanBase
             case ApplyBuffStepConfig.__ID__: return new ApplyBuffStepConfig(_buf);
             case SequenceStepConfig.__ID__: return new SequenceStepConfig(_buf);
             case RandomOneStepConfig.__ID__: return new RandomOneStepConfig(_buf);
+            case EquipTempWeaponStepConfig.__ID__: return new EquipTempWeaponStepConfig(_buf);
             default: throw new SerializationException();
         }
     }

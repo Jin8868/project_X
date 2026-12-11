@@ -1,0 +1,17 @@
+<module name="">
+  <bean name="GachaBannerConfig">
+    <var name="id" type="int"/>
+    <var name="name_key" type="string"/>
+    <var name="cost_item_id" type="int#ref=ItemConfigTable"/>
+    <var name="ticket_item_id" type="int#ref=ItemConfigTable"/>
+    <var name="single_cost" type="int"/>
+    <var name="ten_cost" type="int"/>
+    <var name="normal_pool_id" type="int"/>
+    <var name="ten_guarantee_pool_id" type="int"/>
+    <var name="pity_threshold" type="int"/>
+    <var name="pity_pool_id" type="int"/>
+    <var name="daily_ad_single_limit" type="int"/>
+    <var name="ad_ten_progress_target" type="int"/>
+  </bean>
+  <table name="GachaBannerConfigTable" value="GachaBannerConfig" input="GachaBannerConfig.xlsx" index="id" group="c"/>
+</module>

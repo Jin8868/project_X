@@ -17,14 +17,19 @@ public sealed partial class SkillConfig : Luban.BeanBase
     public SkillConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
+        Rarity = (ESkillRarity)_buf.ReadInt();
         BehaviorId = _buf.ReadInt();
         BehaviorId_Ref = null;
         Icon = _buf.ReadString();
         NameKey = _buf.ReadString();
+        DescKey = _buf.ReadString();
         Weight = _buf.ReadInt();
         MaxLevel = _buf.ReadInt();
         LevelUpBehaviorId = _buf.ReadInt();
         MutexGroup = _buf.ReadInt();
+        MinLevelId = _buf.ReadInt();
+        MinWave = _buf.ReadInt();
+        TrialWeaponId = _buf.ReadInt();
     }
 
     public static SkillConfig DeserializeSkillConfig(ByteBuf _buf)
@@ -33,14 +38,19 @@ public sealed partial class SkillConfig : Luban.BeanBase
     }
 
     public readonly int Id;
+    public readonly ESkillRarity Rarity;
     public readonly int BehaviorId;
     public BehaviorConfig BehaviorId_Ref;
     public readonly string Icon;
     public readonly string NameKey;
+    public readonly string DescKey;
     public readonly int Weight;
     public readonly int MaxLevel;
     public readonly int LevelUpBehaviorId;
     public readonly int MutexGroup;
+    public readonly int MinLevelId;
+    public readonly int MinWave;
+    public readonly int TrialWeaponId;
    
     public const int __ID__ = -844226349;
     public override int GetTypeId() => __ID__;
@@ -54,13 +64,18 @@ public sealed partial class SkillConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
+        + "rarity:" + Rarity + ","
         + "behaviorId:" + BehaviorId + ","
         + "icon:" + Icon + ","
         + "nameKey:" + NameKey + ","
+        + "descKey:" + DescKey + ","
         + "weight:" + Weight + ","
         + "maxLevel:" + MaxLevel + ","
         + "levelUpBehaviorId:" + LevelUpBehaviorId + ","
         + "mutexGroup:" + MutexGroup + ","
+        + "minLevelId:" + MinLevelId + ","
+        + "minWave:" + MinWave + ","
+        + "trialWeaponId:" + TrialWeaponId + ","
         + "}";
     }
 }

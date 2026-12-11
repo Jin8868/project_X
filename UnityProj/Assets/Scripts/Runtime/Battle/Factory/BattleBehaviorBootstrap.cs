@@ -48,6 +48,7 @@ namespace Game.Battle
             actionFactory.Register(new DashActionBuilder());
             actionFactory.Register(new SpawnActionBuilder());
             actionFactory.Register(new ApplyBuffActionBuilder());
+            actionFactory.Register(new EquipTempWeaponActionBuilder());
 
             // 4. 注册全部动作组合器（深度限制 <= 1）。
             actionFactory.Register(new SequenceActionBuilder(actionFactory), isCombinator: true);

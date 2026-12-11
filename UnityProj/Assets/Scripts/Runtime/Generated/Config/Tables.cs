@@ -20,14 +20,22 @@ public partial class Tables
     public BuffConfigTable BuffConfigTable {get; }
     public BulletConfigTable BulletConfigTable {get; }
     public BulletEffectConfigTable BulletEffectConfigTable {get; }
+    public EquipmentConfigTable EquipmentConfigTable {get; }
+    public EquipmentQualityRuleConfigTable EquipmentQualityRuleConfigTable {get; }
+    public GachaBannerConfigTable GachaBannerConfigTable {get; }
+    public GachaPoolConfigTable GachaPoolConfigTable {get; }
+    public GameBalanceConfigTable GameBalanceConfigTable {get; }
     public ItemConfigTable ItemConfigTable {get; }
     public LevelConfigTable LevelConfigTable {get; }
     public MonsterConfigTable MonsterConfigTable {get; }
+    public SevenDayConfigTable SevenDayConfigTable {get; }
     public SkillConfigTable SkillConfigTable {get; }
+    public SystemPowerBudgetConfigTable SystemPowerBudgetConfigTable {get; }
     public UIJumpConfigTable UIJumpConfigTable {get; }
     public UnitConfigTable UnitConfigTable {get; }
     public WaveConfigTable WaveConfigTable {get; }
     public WeaponConfigTable WeaponConfigTable {get; }
+    public WheelConfigTable WheelConfigTable {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
@@ -38,14 +46,22 @@ public partial class Tables
         BuffConfigTable = new BuffConfigTable(loader("buffconfigtable"));
         BulletConfigTable = new BulletConfigTable(loader("bulletconfigtable"));
         BulletEffectConfigTable = new BulletEffectConfigTable(loader("bulleteffectconfigtable"));
+        EquipmentConfigTable = new EquipmentConfigTable(loader("equipmentconfigtable"));
+        EquipmentQualityRuleConfigTable = new EquipmentQualityRuleConfigTable(loader("equipmentqualityruleconfigtable"));
+        GachaBannerConfigTable = new GachaBannerConfigTable(loader("gachabannerconfigtable"));
+        GachaPoolConfigTable = new GachaPoolConfigTable(loader("gachapoolconfigtable"));
+        GameBalanceConfigTable = new GameBalanceConfigTable(loader("gamebalanceconfigtable"));
         ItemConfigTable = new ItemConfigTable(loader("itemconfigtable"));
         LevelConfigTable = new LevelConfigTable(loader("levelconfigtable"));
         MonsterConfigTable = new MonsterConfigTable(loader("monsterconfigtable"));
+        SevenDayConfigTable = new SevenDayConfigTable(loader("sevendayconfigtable"));
         SkillConfigTable = new SkillConfigTable(loader("skillconfigtable"));
+        SystemPowerBudgetConfigTable = new SystemPowerBudgetConfigTable(loader("systempowerbudgetconfigtable"));
         UIJumpConfigTable = new UIJumpConfigTable(loader("uijumpconfigtable"));
         UnitConfigTable = new UnitConfigTable(loader("unitconfigtable"));
         WaveConfigTable = new WaveConfigTable(loader("waveconfigtable"));
         WeaponConfigTable = new WeaponConfigTable(loader("weaponconfigtable"));
+        WheelConfigTable = new WheelConfigTable(loader("wheelconfigtable"));
         ResolveRef();
     }
     
@@ -58,14 +74,22 @@ public partial class Tables
         BuffConfigTable.ResolveRef(this);
         BulletConfigTable.ResolveRef(this);
         BulletEffectConfigTable.ResolveRef(this);
+        EquipmentConfigTable.ResolveRef(this);
+        EquipmentQualityRuleConfigTable.ResolveRef(this);
+        GachaBannerConfigTable.ResolveRef(this);
+        GachaPoolConfigTable.ResolveRef(this);
+        GameBalanceConfigTable.ResolveRef(this);
         ItemConfigTable.ResolveRef(this);
         LevelConfigTable.ResolveRef(this);
         MonsterConfigTable.ResolveRef(this);
+        SevenDayConfigTable.ResolveRef(this);
         SkillConfigTable.ResolveRef(this);
+        SystemPowerBudgetConfigTable.ResolveRef(this);
         UIJumpConfigTable.ResolveRef(this);
         UnitConfigTable.ResolveRef(this);
         WaveConfigTable.ResolveRef(this);
         WeaponConfigTable.ResolveRef(this);
+        WheelConfigTable.ResolveRef(this);
     }
 }
 

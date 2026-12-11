@@ -18,6 +18,8 @@ public sealed partial class ApplyBuffBulletEffectConfig : BulletEffectConfig
     {
         BuffId = _buf.ReadInt();
         StackCount = _buf.ReadInt();
+        Chance = _buf.ReadFloat();
+        UseProcRate = _buf.ReadBool();
     }
 
     public static ApplyBuffBulletEffectConfig DeserializeApplyBuffBulletEffectConfig(ByteBuf _buf)
@@ -27,6 +29,8 @@ public sealed partial class ApplyBuffBulletEffectConfig : BulletEffectConfig
 
     public readonly int BuffId;
     public readonly int StackCount;
+    public readonly float Chance;
+    public readonly bool UseProcRate;
    
     public const int __ID__ = -449991434;
     public override int GetTypeId() => __ID__;
@@ -43,6 +47,8 @@ public sealed partial class ApplyBuffBulletEffectConfig : BulletEffectConfig
         + "artId:" + ArtId + ","
         + "buffId:" + BuffId + ","
         + "stackCount:" + StackCount + ","
+        + "chance:" + Chance + ","
+        + "useProcRate:" + UseProcRate + ","
         + "}";
     }
 }

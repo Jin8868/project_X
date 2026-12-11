@@ -17,7 +17,10 @@ public sealed partial class ItemConfig : Luban.BeanBase
     public ItemConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
+        NameKey = _buf.ReadString();
+        Category = (EItemCategory)_buf.ReadInt();
         IconPath = _buf.ReadString();
+        DescKey = _buf.ReadString();
     }
 
     public static ItemConfig DeserializeItemConfig(ByteBuf _buf)
@@ -26,7 +29,10 @@ public sealed partial class ItemConfig : Luban.BeanBase
     }
 
     public readonly int Id;
+    public readonly string NameKey;
+    public readonly EItemCategory Category;
     public readonly string IconPath;
+    public readonly string DescKey;
    
     public const int __ID__ = -764023723;
     public override int GetTypeId() => __ID__;
@@ -39,7 +45,10 @@ public sealed partial class ItemConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
+        + "nameKey:" + NameKey + ","
+        + "category:" + Category + ","
         + "iconPath:" + IconPath + ","
+        + "descKey:" + DescKey + ","
         + "}";
     }
 }

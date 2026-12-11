@@ -55,6 +55,9 @@
       <var name="step_ids" type="(list#sep=,),int#ref=BehaviorStepConfigTable"/>
       <var name="weights" type="(list#sep=,),int"/>
     </bean>
+    <bean name="EquipTempWeaponStepConfig" alias="EquipTempWeapon">
+      <var name="weapon_id" type="int#ref=WeaponConfigTable"/>
+    </bean>
   </bean>
   <table name="BehaviorStepConfigTable" value="BehaviorStepConfig" input="BehaviorStepConfig.xlsx" index="id" group="c"/>
 </module>

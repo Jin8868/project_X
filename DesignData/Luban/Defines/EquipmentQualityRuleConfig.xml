@@ -1,0 +1,18 @@
+<module name="">
+  <bean name="EquipmentQualityRuleConfig">
+    <var name="id" type="int"/>
+    <var name="quality" type="EEquipmentQuality"/>
+    <var name="max_level" type="int"/>
+    <var name="max_ascend" type="int"/>
+    <var name="ascend_step_level" type="int"/>
+    <var name="upgrade_gold_base" type="int"/>
+    <var name="upgrade_gold_step" type="int"/>
+    <var name="upgrade_part_base" type="int"/>
+    <var name="upgrade_part_interval" type="int"/>
+    <var name="ascend_gold_base" type="int"/>
+    <var name="ascend_part_base" type="int"/>
+    <var name="recycle_gold" type="int"/>
+    <var name="recycle_parts" type="int"/>
+  </bean>
+  <table name="EquipmentQualityRuleConfigTable" value="EquipmentQualityRuleConfig" input="EquipmentQualityRuleConfig.xlsx" index="id" group="c"/>
+</module>

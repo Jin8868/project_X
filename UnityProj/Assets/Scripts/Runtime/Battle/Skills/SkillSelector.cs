@@ -81,12 +81,20 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除已满级与互斥组冲突项）。
+        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除满级、互斥组、未达解锁关卡/波次及已拥有紫武体验卡）。
         /// </summary>
         /// <param name="count">期望抽取数量（默认 3）。</param>
         /// <param name="results">外部传入的结果接收列表（调用前自动清空）。</param>
+        /// <param name="levelID">当前关卡 ID（0 表示不校验 min_level_id）。</param>
+        /// <param name="waveNumber">当前已通关波次编号（1 基，0 表示不校验 min_wave）。</param>
+        /// <param name="ownedWeaponIDs">玩家已拥有的武器 ID 集合（用于自动排除对应紫武体验卡）。</param>
         /// <returns>实际抽到的候选项数量。</returns>
-        public int RollCandidates(int count, List<SkillCandidate> results)
+        public int RollCandidates(
+            int count,
+            List<SkillCandidate> results,
+            int levelID = 0,
+            int waveNumber = 0,
+            ISet<int> ownedWeaponIDs = null)
         {
             results.Clear();
             if (count <= 0)
@@ -94,12 +102,27 @@ namespace Game.Battle
                 return 0;
             }
 
-            // 1. 过滤出未满级且不与已选技能互斥的合法候选池。
+            // 1. 过滤出未满级、不互斥、满足关卡波次解锁条件且未拥有体验紫武的合法候选池。
             m_poolBuffer.Clear();
             foreach (KeyValuePair<int, SkillConfig> pair in m_repository.Skills)
             {
                 SkillConfig skill = pair.Value;
                 if (skill == null || skill.Weight <= 0)
+                {
+                    continue;
+                }
+
+                if (skill.MinLevelId > 0 && levelID > 0 && levelID < skill.MinLevelId)
+                {
+                    continue;
+                }
+
+                if (skill.MinWave > 0 && waveNumber > 0 && waveNumber < skill.MinWave)
+                {
+                    continue;
+                }
+
+                if (skill.TrialWeaponId > 0 && ownedWeaponIDs != null && ownedWeaponIDs.Contains(skill.TrialWeaponId))
                 {
                     continue;
                 }

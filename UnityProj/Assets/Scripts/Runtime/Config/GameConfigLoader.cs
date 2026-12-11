@@ -32,6 +32,14 @@ namespace Game
             config.Register(new BulletEffectConfigTableProvider(tables.BulletEffectConfigTable));
             config.Register(new BulletConfigTableProvider(tables.BulletConfigTable));
             config.Register(new WeaponConfigTableProvider(tables.WeaponConfigTable));
+            config.Register(new EquipmentConfigTableProvider(tables.EquipmentConfigTable));
+            config.Register(new EquipmentQualityRuleConfigTableProvider(tables.EquipmentQualityRuleConfigTable));
+            config.Register(new GachaBannerConfigTableProvider(tables.GachaBannerConfigTable));
+            config.Register(new GachaPoolConfigTableProvider(tables.GachaPoolConfigTable));
+            config.Register(new WheelConfigTableProvider(tables.WheelConfigTable));
+            config.Register(new SevenDayConfigTableProvider(tables.SevenDayConfigTable));
+            config.Register(new GameBalanceConfigTableProvider(tables.GameBalanceConfigTable));
+            config.Register(new SystemPowerBudgetConfigTableProvider(tables.SystemPowerBudgetConfigTable));
         }
 
         /// <summary>

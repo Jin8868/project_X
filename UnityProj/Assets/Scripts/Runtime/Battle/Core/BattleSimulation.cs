@@ -31,6 +31,7 @@ namespace Game.Battle
 
         private IUnitSpawner m_unitSpawner; // 单位工厂召唤接口。
         private BattleConfigRepository m_configRepository; // 战斗配置仓库（供 BuffContainer 与 BulletFactory 查表）。
+        private IDamageCalculator m_damageCalculator = DamageFormulaPipeline.Default; // 可插拔的统一伤害计算管线。
         private int m_lastAliveEnemyCount; // 上一帧存活敌方数量，用于检测全怪清空钩子。
 
         /// <summary>
@@ -67,6 +68,18 @@ namespace Game.Battle
         public float ElapsedBattleTime =>
             m_unitManager.TimeSource != null ? m_unitManager.TimeSource.TotalBattleTime : 0f;
 
+        /// <summary>获取当前生效的可插拔伤害计算管线。</summary>
+        public IDamageCalculator DamageCalculator => m_damageCalculator;
+
+        /// <summary>
+        /// 替换本局战斗使用的伤害计算管线（便于切换特殊活动规则或单元测试自定义公式）。
+        /// </summary>
+        /// <param name="calculator">伤害计算管线实现；传 null 回退默认 5 乘区管线。</param>
+        public void SetDamageCalculator(IDamageCalculator calculator)
+        {
+            m_damageCalculator = calculator ?? DamageFormulaPipeline.Default;
+        }
+
         /// <summary>
         /// 绑定单位召唤工厂（供 spawn 动作使用）。
         /// </summary>
@@ -77,13 +90,22 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 绑定战斗配置仓库（同时自动配置 BuffContainer 查表与 BulletFactory 子弹装配工厂）。
+        /// 绑定战斗配置仓库（同时自动配置 BuffContainer 查表、BulletFactory 与全局平衡上限管线）。
         /// </summary>
         /// <param name="repository">战斗配置仓库。</param>
         public void SetConfigRepository(BattleConfigRepository repository)
         {
             m_configRepository = repository;
             m_bulletManager.SetFactory(repository != null ? new BulletFactory(repository) : null);
+            if (repository != null && repository.BalanceConfig != null)
+            {
+                m_damageCalculator = new DamageFormulaPipeline(
+                    CombatBalanceCaps.FromConfig(repository.BalanceConfig));
+            }
+            else
+            {
+                m_damageCalculator = DamageFormulaPipeline.Default;
+            }
         }
 
         /// <summary>

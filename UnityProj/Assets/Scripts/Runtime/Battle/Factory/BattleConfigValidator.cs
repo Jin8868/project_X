@@ -250,9 +250,11 @@ namespace Game.Battle
                         firstRow.StackRule != row.StackRule ||
                         firstRow.MaxStack != row.MaxStack ||
                         !UnityEngine.Mathf.Approximately(firstRow.TickInterval, row.TickInterval) ||
-                        !UnityEngine.Mathf.Approximately(firstRow.TickValue, row.TickValue))
+                        !UnityEngine.Mathf.Approximately(firstRow.TickValue, row.TickValue) ||
+                        !UnityEngine.Mathf.Approximately(firstRow.TickAtkRatio, row.TickAtkRatio) ||
+                        firstRow.VfxArtId != row.VfxArtId)
                     {
-                        errors.Add($"{source}: 同 ID 多行的 duration / stack_rule / max_stack / tick 字段不一致。");
+                        errors.Add($"{source}: 同 ID 多行的 duration / stack_rule / max_stack / tick / vfx 字段不一致。");
                     }
                 }
             }
@@ -288,6 +290,11 @@ namespace Game.Battle
                 if (skill.MutexGroup < 0)
                 {
                     errors.Add($"{source}: mutex_group={skill.MutexGroup} 不能为负数。");
+                }
+
+                if (skill.TrialWeaponId > 0 && !repository.TryGetWeapon(skill.TrialWeaponId, out _))
+                {
+                    errors.Add($"{source}: trial_weapon_id={skill.TrialWeaponId} 在 weapons 表中不存在。");
                 }
             }
         }
@@ -408,6 +415,11 @@ namespace Game.Battle
                 if (weapon.Spread < 0f)
                 {
                     errors.Add($"{source}: spread={weapon.Spread} 不能为负数。");
+                }
+
+                if (weapon.ProcRate <= 0f)
+                {
+                    errors.Add($"{source}: proc_rate={weapon.ProcRate} 必须大于 0。");
                 }
 
                 if (!Enum.IsDefined(typeof(ETargetStrategy), weapon.Targeting))

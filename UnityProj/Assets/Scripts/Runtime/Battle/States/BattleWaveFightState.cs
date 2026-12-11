@@ -193,7 +193,28 @@ namespace Game.Battle
             Vector2 targetPoint = new Vector2(laneOffset, wallContact.y);
             Vector2 marchDirection = (targetPoint - spawnPosition).normalized;
 
-            CombatUnitBase monster = Context.UnitFactory.SpawnUnit(monsterID, spawnPosition);
+            // 读取当前关卡配置的三倍率缩放系数（血量/攻击/防御与受控移速）动态装配怪物。
+            LevelConfig levelConfig = Context.LevelConfig;
+            float hpScale = levelConfig != null && levelConfig.MonsterHpScale > 0f
+                ? levelConfig.MonsterHpScale
+                : 1f;
+            float atkScale = levelConfig != null && levelConfig.MonsterAtkScale > 0f
+                ? levelConfig.MonsterAtkScale
+                : 1f;
+            float defScale = levelConfig != null && levelConfig.MonsterDefScale >= 0f
+                ? levelConfig.MonsterDefScale
+                : 1f;
+            float moveScale = levelConfig != null && levelConfig.MonsterMoveSpeedScale > 0f
+                ? levelConfig.MonsterMoveSpeedScale
+                : 1f;
+
+            CombatUnitBase monster = Context.UnitFactory.SpawnUnit(
+                monsterID,
+                spawnPosition,
+                hpScale,
+                atkScale,
+                defScale,
+                moveScale);
             if (monster != null && marchDirection.sqrMagnitude > 0.0001f)
             {
                 monster.ForwardDirection = marchDirection;

@@ -190,19 +190,29 @@ namespace Game.Battle
                 BuffInstance instance = m_buffs[index];
                 BuffDefinition def = instance.Definition;
 
-                // 阶段 7：周期型 Buff（如灼烧/中毒/回复），免疫不生效，走标准 TakeDamage / Heal 流水线。
-                if (def.TickInterval > 0f && !Mathf.Approximately(def.TickValue, 0f) && IsBuffEffective(instance))
+                // 阶段 7：周期型 Buff（如灼烧/中毒/回复），支持按施法者攻击力比例或固定值跳伤，免疫不生效。
+                bool hasTickEffect = def.TickInterval > 0f &&
+                    (!Mathf.Approximately(def.TickValue, 0f) || !Mathf.Approximately(def.TickAtkRatio, 0f));
+                if (hasTickEffect && IsBuffEffective(instance))
                 {
                     instance.TickTimer += deltaTime;
                     while (instance.TickTimer + 0.00001f >= def.TickInterval && m_owner.IsAlive)
                     {
                         instance.TickTimer -= def.TickInterval;
-                        float tickAmount = def.TickValue * instance.Stack;
+                        float tickAmount = ResolveTickAmount(def, instance);
                         if (tickAmount < 0f)
                         {
-                            m_owner.TakeDamage(instance.Source, -tickAmount);
+                            DamageRequest dotRequest = new DamageRequest(
+                                instance.Source,
+                                m_owner,
+                                -tickAmount,
+                                forceCrit: false,
+                                ignoreDefense: false,
+                                ignoreCrit: true,
+                                isDot: true);
+                            m_owner.TakeDamage(dotRequest);
                         }
-                        else
+                        else if (tickAmount > 0f)
                         {
                             m_owner.Heal(tickAmount);
                         }
@@ -333,35 +343,170 @@ namespace Game.Battle
             return true;
         }
 
+        /// <summary>
+        /// 判断当前单位是否挂有指定语义状态标签的有效 Buff（如 burn / freeze / slow / armor_break）。
+        /// </summary>
+        /// <param name="statusTag">语义状态标签名。</param>
+        /// <returns>存在未免疫的匹配 Buff 时返回 true。</returns>
+        public bool HasStatusTag(string statusTag)
+        {
+            if (string.IsNullOrEmpty(statusTag))
+            {
+                return false;
+            }
+
+            for (int index = 0; index < m_buffs.Count; index++)
+            {
+                BuffInstance instance = m_buffs[index];
+                if (!IsBuffEffective(instance))
+                {
+                    continue;
+                }
+
+                if (string.Equals(instance.Definition.StatusTag, statusTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 按 EBuffAttr 直接汇总所有有效加算修正（用于读取增伤池、破甲、灼烧增伤与局内三选一子弹附加等级）。
+        /// </summary>
+        /// <param name="buffAttr">目标 Buff 属性枚举。</param>
+        /// <returns>有效加值总和。</returns>
+        public float GetAdditiveBonus(EBuffAttr buffAttr)
+        {
+            return ComputeAdditiveSum(buffAttr);
+        }
+
+        /// <summary>
+        /// 汇总受击易伤/减伤乘算 Buff 的加法增量总和（Σ(mul - 1) × stack，供 5 乘区合并加法池使用）。
+        /// </summary>
+        /// <returns>受击易伤合并增量（例如 1.3 倍易伤返回 +0.3）。</returns>
+        public float GetIncomingDamageAdditiveRatio()
+        {
+            return ComputeAdditiveRatioSum(EBuffAttr.IncomingDamage);
+        }
+
         /// <inheritdoc/>
         public float GetAdditiveBonus(EAttrType attrType)
         {
-            if (attrType > EAttrType.MoveSpeed)
+            EBuffAttr buffAttr;
+            if (!TryMapAttrType(attrType, out buffAttr))
             {
                 return 0f;
             }
 
-            return ComputeAdditiveSum((EBuffAttr)attrType);
+            return ComputeAdditiveSum(buffAttr);
         }
 
         /// <inheritdoc/>
         public float GetMultiplierFactor(EAttrType attrType)
         {
-            if (attrType > EAttrType.MoveSpeed)
+            EBuffAttr buffAttr;
+            if (!TryMapAttrType(attrType, out buffAttr))
             {
                 return 1f;
             }
 
-            return ComputeMultiplierProduct((EBuffAttr)attrType);
+            // 乘区 1（Atk）与攻速（AttackSpeed）采用区内置加倍率防指数膨胀；其余属性维持累乘保证减速/眩晕归零。
+            if (attrType == EAttrType.Atk)
+            {
+                return Mathf.Max(0.1f, 1f + ComputeAdditiveRatioSum(buffAttr));
+            }
+
+            if (attrType == EAttrType.AttackSpeed)
+            {
+                float cap = m_owner.Simulation != null
+                    ? m_owner.Simulation.DamageCalculator.Caps.AttackSpeedBonusCap
+                    : CombatBalanceCaps.Default.AttackSpeedBonusCap;
+                float bonus = Mathf.Clamp(ComputeAdditiveRatioSum(buffAttr), -0.8f, cap);
+                return Mathf.Max(0.05f, 1f + bonus);
+            }
+
+            return ComputeMultiplierProduct(buffAttr);
         }
 
         /// <inheritdoc/>
         public float ModifyIncomingDamage(CombatUnitBase target, CombatUnitBase attacker, float damage)
         {
-            // 阶段 2.3：受入伤害同样采用三层统一合成规则 (raw + Σadd) × Π(1 + (value - 1) × stack)。
+            // 保留接口兼容：按合并加法易伤池 + 封顶计算受击修正。
             float add = ComputeAdditiveSum(EBuffAttr.IncomingDamage);
-            float mul = ComputeMultiplierProduct(EBuffAttr.IncomingDamage);
-            return Mathf.Max(0f, (damage + add) * mul);
+            float cap = m_owner.Simulation != null
+                ? m_owner.Simulation.DamageCalculator.Caps.DamageBonusCap
+                : CombatBalanceCaps.Default.DamageBonusCap;
+            float ratio = Mathf.Clamp(ComputeAdditiveRatioSum(EBuffAttr.IncomingDamage), -0.8f, cap);
+            return Mathf.Max(0f, (damage + add) * (1f + ratio));
+        }
+
+        private static float ResolveTickAmount(BuffDefinition def, BuffInstance instance)
+        {
+            if (!Mathf.Approximately(def.TickAtkRatio, 0f) && instance.Source != null)
+            {
+                return instance.Source.Attr.Get(EAttrType.Atk) * def.TickAtkRatio * instance.Stack;
+            }
+
+            return def.TickValue * instance.Stack;
+        }
+
+        private static bool TryMapAttrType(EAttrType attrType, out EBuffAttr buffAttr)
+        {
+            switch (attrType)
+            {
+                case EAttrType.MaxHp:
+                    buffAttr = EBuffAttr.MaxHp;
+                    return true;
+                case EAttrType.Atk:
+                    buffAttr = EBuffAttr.Atk;
+                    return true;
+                case EAttrType.AttackSpeed:
+                    buffAttr = EBuffAttr.AttackSpeed;
+                    return true;
+                case EAttrType.Defense:
+                    buffAttr = EBuffAttr.Defense;
+                    return true;
+                case EAttrType.MoveSpeed:
+                    buffAttr = EBuffAttr.MoveSpeed;
+                    return true;
+                case EAttrType.CritRate:
+                    buffAttr = EBuffAttr.CritRate;
+                    return true;
+                case EAttrType.CritDamage:
+                    buffAttr = EBuffAttr.CritDamage;
+                    return true;
+                default:
+                    buffAttr = EBuffAttr.MaxHp;
+                    return false;
+            }
+        }
+
+        private float ComputeAdditiveRatioSum(EBuffAttr targetAttr)
+        {
+            float totalRatio = 0f;
+            for (int index = 0; index < m_buffs.Count; index++)
+            {
+                BuffInstance instance = m_buffs[index];
+                if (!IsBuffEffective(instance))
+                {
+                    continue;
+                }
+
+                IReadOnlyList<ModifierData> mods = instance.Definition.Modifiers;
+                for (int modIndex = 0; modIndex < mods.Count; modIndex++)
+                {
+                    ModifierData mod = mods[modIndex];
+                    if (mod.Attr == targetAttr && mod.Op == EBuffModifierOp.Mul)
+                    {
+                        // 同乘区各 Buff 线性增量相加：Σ((value - 1) × 层数)，彻底防止指数膨胀。
+                        totalRatio += (mod.Value - 1f) * instance.Stack;
+                    }
+                }
+            }
+
+            return totalRatio;
         }
 
         private float ComputeAdditiveSum(EBuffAttr targetAttr)

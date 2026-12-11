@@ -229,43 +229,55 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 统一受击伤害流水线：判活 → 暴击判定 → Buff 修正与防御减免 → 掉血 → 受击事件 → 死亡标记。
+        /// 统一受击伤害流水线（简化重载）：委托给战斗世界可插拔的 IDamageCalculator（5 乘区 + 方案 A 攻防比值）。
         /// </summary>
         /// <param name="attacker">伤害来源单位（环境伤害可为空）。</param>
-        /// <param name="rawDamage">原始伤害值。</param>
+        /// <param name="rawDamage">原始伤害值（EffAtk * HitRatio）。</param>
         /// <param name="isCrit">是否由调用方强制指定暴击（默认 false 时按攻击者 CritRate 判定）。</param>
         /// <returns>实际扣除的伤害值。</returns>
         public float TakeDamage(CombatUnitBase attacker, float rawDamage, bool isCrit = false)
         {
-            if (!IsAlive || rawDamage <= 0f)
+            DamageRequest request = new DamageRequest(attacker, this, rawDamage, forceCrit: isCrit);
+            return TakeDamage(request).FinalDamage;
+        }
+
+        /// <summary>
+        /// 统一受击伤害完整流水线：经抽象 IDamageCalculator 结算 5 乘区 → 扣血 → 受击事件 → 死亡标记。
+        /// </summary>
+        /// <param name="request">完整伤害结算请求。</param>
+        /// <returns>包含最终伤害与各乘区系数的结算快照。</returns>
+        public DamageResult TakeDamage(DamageRequest request)
+        {
+            if (!IsAlive || request.RawDamage <= 0f)
             {
-                return 0f;
+                return new DamageResult(0f, false, 1f, 1f);
             }
 
-            // 1. 若调用方未强制暴击，按攻击者暴击率与暴击倍率结算暴击。
-            float effectiveRawDamage = rawDamage;
-            if (!isCrit && attacker != null)
+            // 1. 通过可插拔的伤害计算管线统一结算 5 乘区与方案 A 攻防破甲公式。
+            IDamageCalculator calculator = Simulation != null
+                ? Simulation.DamageCalculator
+                : DamageFormulaPipeline.Default;
+            DamageRequest targetRequest = ReferenceEquals(request.Target, this)
+                ? request
+                : new DamageRequest(
+                    request.Attacker,
+                    this,
+                    request.RawDamage,
+                    request.ForceCrit,
+                    request.IgnoreDefense,
+                    request.IgnoreCrit,
+                    request.IsDot);
+            DamageResult result = calculator.Calculate(targetRequest);
+            float finalDamage = result.FinalDamage;
+            if (finalDamage <= 0f)
             {
-                float critRate = attacker.Attr.Get(EAttrType.CritRate);
-                if (critRate > 0f && UnityEngine.Random.value < critRate)
-                {
-                    isCrit = true;
-                    float critMultiplier = Mathf.Max(1.1f, attacker.Attr.Get(EAttrType.CritDamage));
-                    effectiveRawDamage *= critMultiplier;
-                }
+                return result;
             }
 
-            // 2. Buff 伤害修正预留环节 + 防御力结算（至少造成 1 点保底伤害）。
-            float modifiedDamage = m_damageModifier != null
-                ? m_damageModifier.ModifyIncomingDamage(this, attacker, effectiveRawDamage)
-                : effectiveRawDamage;
-            float defense = m_attr.Get(EAttrType.Defense);
-            float finalDamage = Mathf.Max(1f, modifiedDamage - defense);
-
-            // 3. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件。
+            // 2. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件。
             m_attr.ChangeHp(-finalDamage);
-            OnHurt?.Invoke(this, attacker, finalDamage);
-            OnHurtDetailed?.Invoke(this, attacker, finalDamage, isCrit);
+            OnHurt?.Invoke(this, targetRequest.Attacker, finalDamage);
+            OnHurtDetailed?.Invoke(this, targetRequest.Attacker, finalDamage, result.IsCrit);
             DispatchEvent(EGameEvent.OnHurt);
 
             // 3. 生命归零时判定死亡：发事件、触发 OnDeath / 击杀者 OnKill、打移除标记等待帧末清扫。
@@ -277,17 +289,17 @@ namespace Game.Battle
                     m_activeCastBehavior.InterruptCast(this);
                 }
 
-                OnDeath?.Invoke(this, attacker);
+                OnDeath?.Invoke(this, targetRequest.Attacker);
                 DispatchEvent(EGameEvent.OnDeath);
-                if (attacker != null && attacker.IsAlive)
+                if (targetRequest.Attacker != null && targetRequest.Attacker.IsAlive)
                 {
-                    attacker.DispatchEvent(EGameEvent.OnKill);
+                    targetRequest.Attacker.DispatchEvent(EGameEvent.OnKill);
                 }
 
                 MarkForRemoval();
             }
 
-            return finalDamage;
+            return result;
         }
 
         /// <summary>

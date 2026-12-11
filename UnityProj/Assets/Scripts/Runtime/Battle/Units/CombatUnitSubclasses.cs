@@ -9,6 +9,7 @@ namespace Game.Battle
     {
         private IWeapon m_weapon; // 可选自定义武器接口引用。
         private WeaponConfig m_equippedWeapon; // 当前装备的配置表武器引用（运行时换枪立即生效）。
+        private float m_waveHealRatio; // 弹簧槽升阶提供的波间城墙回血比例（0~0.35）。
 
         /// <summary>
         /// 构造己方阵营单位。
@@ -18,14 +19,28 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 当玩家运行时切换武器（含三选一紫武体验卡）时触发，供 Spine 表现层更换武器挂件与流光。
+        /// </summary>
+        public event System.Action<PlayerUnit, WeaponConfig> OnWeaponChanged;
+
+        /// <summary>
         /// 获取当前装备的自定义武器接口引用。
         /// </summary>
         public IWeapon Weapon => m_weapon;
 
         /// <summary>
-        /// 获取当前装备的配置表武器引用（弹速、射速、散布、索敌与穿透全由武器配置决定）。
+        /// 获取当前装备的配置表武器引用（弹速、射速、散布、触发系数与穿透全由武器配置决定）。
         /// </summary>
         public WeaponConfig EquippedWeapon => m_equippedWeapon;
+
+        /// <summary>
+        /// 获取或设置波间自动回复的最大生命值比例（由弹簧槽升阶副属性写入）。
+        /// </summary>
+        public float WaveHealRatio
+        {
+            get => m_waveHealRatio;
+            set => m_waveHealRatio = UnityEngine.Mathf.Clamp(value, 0f, 0.35f);
+        }
 
         /// <summary>
         /// 运行时切换玩家装备的自定义武器接口。
@@ -37,12 +52,13 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 运行时切换玩家装备的配置表武器（换武器 = 换配置引用，射速、子弹与散布全跟随）。
+        /// 运行时切换玩家装备的配置表武器（换武器 = 换配置引用，射速、子弹、散布与 Spine 样式全跟随）。
         /// </summary>
         /// <param name="weaponConfig">新的武器配置记录（传 null 卸下武器）。</param>
         public void EquipWeapon(WeaponConfig weaponConfig)
         {
             m_equippedWeapon = weaponConfig;
+            OnWeaponChanged?.Invoke(this, weaponConfig);
         }
 
         /// <summary>
@@ -64,14 +80,17 @@ namespace Game.Battle
             }
 
             m_equippedWeapon = config;
+            OnWeaponChanged?.Invoke(this, config);
             return true;
         }
 
         /// <inheritdoc/>
         protected override void OnDestroyInternal()
         {
+            OnWeaponChanged = null;
             m_weapon = null;
             m_equippedWeapon = null;
+            m_waveHealRatio = 0f;
             base.OnDestroyInternal();
         }
     }

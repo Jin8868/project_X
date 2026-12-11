@@ -1,0 +1,12 @@
+<module name="">
+  <bean name="SevenDayConfig">
+    <var name="id" type="int"/>
+    <var name="day" type="int"/>
+    <var name="main_reward_type" type="EGachaRewardType"/>
+    <var name="main_target_id" type="int"/>
+    <var name="main_count" type="int"/>
+    <var name="sub_rewards" type="(list#sep=;),ItemReward"/>
+    <var name="allow_ad_double" type="bool"/>
+  </bean>
+  <table name="SevenDayConfigTable" value="SevenDayConfig" input="SevenDayConfig.xlsx" index="id" group="c"/>
+</module>

@@ -1,0 +1,11 @@
+<module name="">
+  <bean name="WheelConfig">
+    <var name="id" type="int"/>
+    <var name="reward_type" type="EGachaRewardType"/>
+    <var name="target_id" type="int"/>
+    <var name="count" type="int"/>
+    <var name="quality" type="EEquipmentQuality"/>
+    <var name="weight" type="int"/>
+  </bean>
+  <table name="WheelConfigTable" value="WheelConfig" input="WheelConfig.xlsx" index="id" group="c"/>
+</module>

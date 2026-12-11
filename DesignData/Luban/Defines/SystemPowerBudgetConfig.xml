@@ -1,0 +1,14 @@
+<module name="">
+  <bean name="SystemPowerBudgetConfig">
+    <var name="id" type="int"/>
+    <var name="system" type="EStatSourceSystem"/>
+    <var name="unlock_level_id" type="int"/>
+    <var name="is_enabled" type="bool"/>
+    <var name="reserved_from_batch" type="int"/>
+    <var name="max_flat_atk_ratio" type="float"/>
+    <var name="max_pct_atk_budget" type="float"/>
+    <var name="max_pct_hp_budget" type="float"/>
+    <var name="design_note" type="string"/>
+  </bean>
+  <table name="SystemPowerBudgetConfigTable" value="SystemPowerBudgetConfig" input="SystemPowerBudgetConfig.xlsx" index="id" group="c"/>
+</module>

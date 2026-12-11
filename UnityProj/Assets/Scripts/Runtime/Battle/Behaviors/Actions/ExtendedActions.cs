@@ -330,4 +330,52 @@ namespace Game.Battle
             });
         }
     }
+
+    /// <summary>切换本局体验武器动作（EquipTempWeapon）：仅替换战斗内运行时武器引用，不写入局外存档。</summary>
+    public sealed class EquipTempWeaponAction : IAction
+    {
+        private readonly int m_weaponID; // 本局临时体验的目标武器 ID。
+
+        /// <summary>
+        /// 构造本局体验武器动作。
+        /// </summary>
+        /// <param name="weaponID">目标 WeaponConfig ID。</param>
+        public EquipTempWeaponAction(int weaponID)
+        {
+            m_weaponID = weaponID;
+        }
+
+        /// <inheritdoc/>
+        public void Execute(CombatUnitBase unit, BehaviorState state)
+        {
+            PlayerUnit player = unit as PlayerUnit;
+            if (player == null)
+            {
+                return;
+            }
+
+            player.EquipWeaponByID(m_weaponID);
+        }
+    }
+
+    /// <summary>EquipTempWeapon 动作工厂构建器（仅在工厂边界读取 EquipTempWeaponStepConfig）。</summary>
+    public sealed class EquipTempWeaponActionBuilder : IActionBuilder<EquipTempWeaponStepConfig>
+    {
+        /// <inheritdoc/>
+        public IAction Build(EquipTempWeaponStepConfig config, ActionBuildContext context)
+        {
+            if (config.WeaponId <= 0)
+            {
+                throw new FormatException($"[EquipTempWeaponAction] {context.SourceContext} 的 weapon_id 必须大于 0。");
+            }
+
+            if (context.Repository != null && !context.Repository.TryGetWeapon(config.WeaponId, out _))
+            {
+                throw new System.Collections.Generic.KeyNotFoundException(
+                    $"[EquipTempWeaponAction] {context.SourceContext} 引用了不存在的武器 ID={config.WeaponId}。");
+            }
+
+            return new EquipTempWeaponAction(config.WeaponId);
+        }
+    }
 }

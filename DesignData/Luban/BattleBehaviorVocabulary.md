@@ -48,17 +48,22 @@
 | `ApplyBuff_施加Buff` | `ApplyBuff` | `buff_id`、`target_scope` (`EBuffTargetScope`)、`stack_count`、`radius`、`tag_filter` | 按阵营范围枚举与标签过滤批量施加 Buff |
 | `Sequence_顺序时间轴` | `Sequence` | `step_ids` (`(list#sep=,),int#ref`) | 顺序执行子动作；任一步 `delay > 0` 自动进入施法独占态，深度 ≤ 1 |
 | `RandomOne_权重随机` | `RandomOne` | `step_ids` (`(list#sep=,),int#ref`)、`weights` | 按正整数权重随机抽选单个子动作，深度 ≤ 1 |
+| `EquipTempWeapon_体验武器` | `EquipTempWeapon` | `weapon_id` (`int#ref=WeaponConfigTable`) | 本局临时替换玩家武器（三选一紫武体验卡），不落盘存档 |
 
 ---
 
-## 三、Buff 数值合成与叠加规则（写死契约）
+## 三、5 大受控乘区、方案 A 攻防公式与 Buff 叠加规则（写死契约）
 
-1. **唯一修正形态**：`(attr, op, value)` 三元组（`EBuffAttr` × `EBuffModifierOp` × `float`），同 `id` 多行自动聚合为同一条 Buff 的多条修正。
-2. **三层合成公式**：`最终值 = (base + Σ(add × 层数)) × Π(各 Buff 的 mul)`；同 Buff 乘算层数线性增量 `1 + (value - 1) × 层数`，不同 Buff 乘算互相累乘。
-3. **`MaxHp` 特殊语义**：提高上限时当前血量等量增加；到期扣减上限时当前血量等量扣除但不扣死（钳制到 `1`）。
-4. **标签与免疫**：`affect_tags` 不满足拒绝挂载；`immune_tags` 命中时允许挂载但修正与周期跳伤不生效。
-5. **周期型 Buff**：`tick_interval > 0` 按周期触发，`tick_value < 0` 走 `TakeDamage`，`tick_value > 0` 走 `Heal`，目标死亡立即停止。
-6. **技能等级双通道**：数值总量成长走 `Stack` Buff 叠层（重派 `OnPickup`）；行为质变走 `SkillConfig.level_up_behavior_id`（`RemoveBehavior` + `AddBehavior`）。
+1. **统一伤害流水线抽象（`IDamageCalculator` / `DamageFormulaPipeline`）**：
+   - `FinalDmg = EffAtk × HitRatio × DefFactor × MergedDmgMult × CritMult`；
+   - **方案 A 攻防动态比值**：`DefFactor = EffAtk / (EffAtk + c × EffDef)`（其中 `EffDef = BaseDef × (1 - ΣArmorBreak)`，破甲上限 `85%`），单发与多发武器共享面板总攻破防率；
+   - **乘区 4 合并加法池**：玩家增伤（`DamageBonus`）+ 怪物易伤（`IncomingDamage`）+ 状态特攻（`BurnDamageBonus`）相加且硬封顶 `+150%`（即 `2.5×`）；
+   - **乘区 5 暴击上限**：`CritRate ≤ 75%`、`CritDamage ≤ 3.0×`；攻速同区加法且硬封顶 `+120%`。
+2. **唯一修正形态**：`(attr, op, value)` 三元组（`EBuffAttr` × `EBuffModifierOp` × `float`），同 `id` 多行自动聚合为同一条 Buff 的多条修正。
+3. **周期型 Buff**：`tick_interval > 0` 按周期触发，优先使用 `tick_atk_ratio`（按施法者攻击力比例跳伤，禁止无上限目标最大生命百分比扣血），为 `0` 时回退 `tick_value`，目标死亡立即停止。
+4. **`MaxHp` 特殊语义**：提高上限时当前血量等量增加；到期扣减上限时当前血量等量扣除但不扣死（钳制到 `1`）。
+5. **标签与免疫**：`affect_tags` 不满足拒绝挂载；`immune_tags` 命中时允许挂载但修正与周期跳伤不生效（Boss 免疫冰冻时自动回退强力减速 `105`）。
+6. **未来扩展防崩边界（`PlayerStatComposer` + `SystemPowerBudgetConfig`）**：所有局外系统按 `EStatSourceSystem` 分桶并受 `unlock_level_id` 与预算上限约束，汇入唯一共享加法池，杜绝新系统打穿旧关卡。
 
 ---
 
@@ -83,9 +88,10 @@
 | Sheet 分页名 | `$type` 枚举 | 专属强类型参数列 | 含义 |
 | --- | --- | --- | --- |
 | `Damage_伤害` | `Damage` | `atk_ratio` | 发射者合成后 `Atk × atk_ratio`，走目标 `TakeDamage` 流水线 |
-| `Aoe_范围` | `Aoe` | `radius`、`atk_ratio`、`sub_effects` (`#ref`)、`tag_filter` | 命中/落点范围伤害并递归执行子效果（深度 ≤ 1） |
+| `Aoe_范围` | `Aoe` | `radius`、`atk_ratio`、`scale_by_bullet_ratio`、`sub_effects` (`#ref`)、`tag_filter` | 命中/落点范围伤害并递归执行子效果（深度 ≤ 1） |
 | `Knockback_击退` | `Knockback` | `distance` | 写入目标 `AddKnockbackIntent` 移动意图，不直接改坐标 |
-| `ApplyBuff_挂Buff` | `ApplyBuff` | `buff_id`、`stack_count` | 直接调用目标 `BuffContainer.AddBuff` |
+| `ApplyBuff_挂Buff` | `ApplyBuff` | `buff_id`、`stack_count`、`chance`、`use_proc_rate` | 支持基础概率与武器 `proc_rate` 折算挂 Buff，走完整叠层与免疫校验 |
+| `ChainLightning_连锁闪电` | `ChainLightning` | `max_targets`、`chain_radius`、`atk_ratio`、`damage_decay`、`scale_by_bullet_ratio`、`tag_filter` | 命中后按半径链式弹射周围未重复敌方单位，支持每跳衰减与主弹倍率折算 |
 
 ---
 

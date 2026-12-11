@@ -44,7 +44,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 按单位配置 ID 完整装配、启用并注册一个战斗单位到战斗世界。
+        /// 按单位配置 ID 完整装配、启用并注册一个战斗单位到战斗世界（使用 1.0 默认属性倍率）。
         /// </summary>
         /// <param name="unitConfigID">units 表中的单位 ID。</param>
         /// <param name="position">初始逻辑坐标。</param>
@@ -52,13 +52,40 @@ namespace Game.Battle
         /// <exception cref="KeyNotFoundException">单位 ID 或其引用的配置不存在时抛出。</exception>
         public CombatUnitBase SpawnUnit(int unitConfigID, Vector2 position)
         {
+            return SpawnUnit(unitConfigID, position, 1f, 1f, 1f, 1f);
+        }
+
+        /// <summary>
+        /// 按单位配置 ID 与关卡三倍率缩放（血量/攻击/防御 + 受控移速）完整装配并注册一个战斗单位。
+        /// </summary>
+        /// <param name="unitConfigID">units 表中的单位 ID。</param>
+        /// <param name="position">初始逻辑坐标。</param>
+        /// <param name="hpScale">血量缩放倍率（来自 LevelConfig.monster_hp_scale）。</param>
+        /// <param name="atkScale">攻击缩放倍率（来自 LevelConfig.monster_atk_scale）。</param>
+        /// <param name="defScale">防御缩放倍率（来自 LevelConfig.monster_def_scale）。</param>
+        /// <param name="moveSpeedScale">移速缩放倍率（安全钳制在 0.5~1.15 保护行军时间窗）。</param>
+        /// <returns>已完成装配并注册的战斗单位。</returns>
+        /// <exception cref="KeyNotFoundException">单位 ID 或其引用的配置不存在时抛出。</exception>
+        public CombatUnitBase SpawnUnit(
+            int unitConfigID,
+            Vector2 position,
+            float hpScale,
+            float atkScale,
+            float defScale,
+            float moveSpeedScale = 1f)
+        {
             UnitConfig config;
             if (!m_repository.TryGetUnit(unitConfigID, out config) || config == null)
             {
                 throw new KeyNotFoundException($"[UnitFactory] 未找到 units 配置 ID={unitConfigID}。");
             }
 
-            // 1. 按阵营实例化薄子类，并写入基础属性、半径、存活时限、不可索敌标记、美术 ID 与语义标签。
+            float safeHpScale = hpScale > 0f ? hpScale : 1f;
+            float safeAtkScale = atkScale > 0f ? atkScale : 1f;
+            float safeDefScale = defScale >= 0f ? defScale : 1f;
+            float safeMoveScale = moveSpeedScale > 0f ? Mathf.Clamp(moveSpeedScale, 0.5f, 1.15f) : 1f;
+
+            // 1. 按阵营实例化薄子类，并写入缩放后的基础属性、半径、存活时限、不可索敌标记、美术 ID 与语义标签。
             CombatUnitBase unit = CreateUnitInstance(config.Faction);
             unit.UnitConfigID = config.Id;
             unit.ArtID = config.ArtId;
@@ -69,11 +96,11 @@ namespace Game.Battle
             unit.Tags = ParseUnitTags(config);
             unit.Buffs.SetConfigRepository(m_repository);
             unit.Attr.InitializeBaseValues(
-                config.MaxHp,
-                config.Atk,
+                config.MaxHp * safeHpScale,
+                config.Atk * safeAtkScale,
                 config.AttackSpeed,
-                config.Defense,
-                config.MoveSpeed);
+                config.Defense * safeDefScale,
+                config.MoveSpeed * safeMoveScale);
 
             // 2. 严格按配置表 behaviors 逗号顺序递归装配行为（含组合器与子表）。
             if (config.Behaviors != null)

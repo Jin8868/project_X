@@ -5,7 +5,10 @@
   </bean>
   <bean name="ItemConfig">
     <var name="id" type="int"/>
+    <var name="name_key" type="string"/>
+    <var name="category" type="EItemCategory"/>
     <var name="icon_path" type="string"/>
+    <var name="desc_key" type="string"/>
   </bean>
   <table name="ItemConfigTable" value="ItemConfig" input="ItemConfig.xlsx" index="id" group="c"/>
 </module>

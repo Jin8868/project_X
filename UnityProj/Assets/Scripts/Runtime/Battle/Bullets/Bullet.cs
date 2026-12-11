@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Game.Config;
 using UnityEngine;
 
 namespace Game.Battle
@@ -9,10 +11,34 @@ namespace Game.Battle
     public sealed class Bullet : LifecycleEntity
     {
         private const float DEFAULTBOUNDLIMIT = 25f; // 默认战场边界绝对值上限（超出自动回收）。
+        private const float EXTRAPIERCEDAMAGERETENTION = 0.85f; // 贯穿弹芯额外穿透后的伤害保留系数。
+        private const int EXPLOSIONFXARTID = 3002; // 局内高爆弹头爆炸特效美术 ID。
+        private const int LIGHTNINGFXARTID = 3005; // 局内连锁闪电电弧特效美术 ID。
+        private const int FREEZEFXARTID = 3006; // 局内极寒冰冻特效美术 ID。
+        private const int BURNFXARTID = 3007; // 局内烈焰燃烧特效美术 ID。
+        private const int ARMORBREAKFXARTID = 3008; // 局内破甲酸液特效美术 ID。
+        private const int SLOWFXARTID = 3009; // 局内粘液迟缓特效美术 ID。
+        private const int VULNFXARTID = 3004; // 局内弱点易伤特效美术 ID。
+        private const int BURNBUFFID = 301; // 灼烧目标 Buff ID。
+        private const int ARMORBREAKLV1BUFFID = 302; // 破甲 1 级 Buff ID。
+        private const int ARMORBREAKLV2BUFFID = 303; // 破甲 2 级 Buff ID。
+        private const int ARMORBREAKLV3BUFFID = 304; // 破甲 3 级 Buff ID。
+        private const int VULNBUFFID = 305; // 弱点易伤目标 Buff ID。
+        private const int SLOWBUFFID = 306; // 粘液迟缓目标 Buff ID。
+        private const int FREEZEBUFFID = 307; // 极寒冰冻目标 Buff ID。
+        private const int BOSSFREEZESLOWBUFFID = 105; // Boss 免疫硬控时的强力减速回退 Buff ID。
+
+        private readonly List<CombatUnitBase> m_extraPierceVisited =
+            new List<CombatUnitBase>(4); // 局内额外穿透已命中目标缓存（复用防 GC）。
+        private readonly List<CombatUnitBase> m_augmentTargetBuffer =
+            new List<CombatUnitBase>(16); // 局内爆炸/闪电链附加效果查询缓存（复用防 GC）。
+        private readonly List<CombatUnitBase> m_chainVisitedBuffer =
+            new List<CombatUnitBase>(8); // 局内闪电链单次弹射去重缓存（复用防 GC）。
 
         private int m_bulletConfigID; // 来源子弹配置 ID（同时作为分池键）。
         private int m_artID; // 弹体自身美术配置 ID（不含命中/爆炸特效）。
         private float m_radius = 0.25f; // 子弹逻辑碰撞半径。
+        private float m_primaryDamageRatio = 1f; // 本子弹主伤害倍率（供爆炸/闪电链折算，防多发武器超模）。
         private IBulletMover m_mover; // 飞行轨迹组件。
         private IBulletHitType m_hitType; // 命中与穿透判定组件。
         private IBulletEffect[] m_effects; // 命中后按配置顺序执行的效果数组。
@@ -26,6 +52,10 @@ namespace Game.Battle
         private Vector2 m_direction; // 当前归一化飞行方向。
         private Vector2 m_targetPoint; // 固定落点坐标（供抛物线弹使用）。
         private float m_visualHeight; // 抛物线视觉拱起高度（仅表现层读取）。
+        private float m_procRate = 1f; // 本发子弹携带的武器特效触发系数（防止多发武器永冻超模）。
+        private float m_damageScale = 1f; // 本发子弹伤害缩放系数（多重连射衰减与额外穿透衰减）。
+        private int m_extraPierceRemaining; // 局内三选一赋予的剩余额外穿透次数。
+        private bool m_allowPlayerAugments; // 是否触发玩家局内三选一子弹附加特效（主武器子弹为 true）。
         private EUnitTag m_requiredTags; // 命中过滤要求包含的标签掩码。
         private EUnitTag m_excludedTags; // 命中过滤要求排除的标签掩码。
         private int m_runtimeInstanceID; // 运行时唯一实例编号。
@@ -88,6 +118,15 @@ namespace Game.Battle
         /// <summary>获取命中过滤要求排除的标签掩码。</summary>
         public EUnitTag ExcludedTags => m_excludedTags;
 
+        /// <summary>获取子弹主伤害倍率（供附属爆炸/闪电链折算，保证多发与单发武器特效 DPS 公平）。</summary>
+        public float PrimaryDamageRatio => m_primaryDamageRatio;
+
+        /// <summary>获取本发子弹携带的武器概率触发系数（如加特林 0.25 / 水枪 1.0 / 狙击 1.5）。</summary>
+        public float ProcRate => m_procRate;
+
+        /// <summary>获取本发子弹的伤害缩放系数（含多重连射衰减与穿透衰减）。</summary>
+        public float DamageScale => m_damageScale;
+
         /// <summary>获取当前装配的轨迹组件。</summary>
         public IBulletMover Mover => m_mover;
 
@@ -121,6 +160,7 @@ namespace Game.Battle
             m_mover = mover ?? throw new ArgumentNullException(nameof(mover));
             m_hitType = hitType ?? throw new ArgumentNullException(nameof(hitType));
             m_effects = effects ?? Array.Empty<IBulletEffect>();
+            m_primaryDamageRatio = ResolvePrimaryDamageRatio(m_effects);
             Init();
         }
 
@@ -136,6 +176,10 @@ namespace Game.Battle
         /// <param name="targetPoint">固定目标落点。</param>
         /// <param name="requiredTags">命中过滤要求包含的标签。</param>
         /// <param name="excludedTags">命中过滤要求排除的标签。</param>
+        /// <param name="procRate">武器概率触发系数（默认 1）。</param>
+        /// <param name="damageScale">本发伤害缩放系数（默认 1）。</param>
+        /// <param name="extraPierceCount">局内三选一赋予的额外穿透数（默认 0）。</param>
+        /// <param name="allowPlayerAugments">是否允许结算玩家三选一子弹附加特效。</param>
         public void PrepareLaunch(
             BattleSimulation simulation,
             BulletManager manager,
@@ -145,7 +189,11 @@ namespace Game.Battle
             Vector2 direction,
             Vector2 targetPoint,
             EUnitTag requiredTags,
-            EUnitTag excludedTags)
+            EUnitTag excludedTags,
+            float procRate = 1f,
+            float damageScale = 1f,
+            int extraPierceCount = 0,
+            bool allowPlayerAugments = false)
         {
             m_simulation = simulation;
             m_manager = manager;
@@ -156,8 +204,38 @@ namespace Game.Battle
             m_direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.up;
             m_targetPoint = targetPoint;
             m_visualHeight = 0f;
+            m_procRate = Mathf.Max(0.05f, procRate);
+            m_damageScale = Mathf.Max(0.1f, damageScale);
+            m_extraPierceRemaining = Mathf.Max(0, extraPierceCount);
+            m_allowPlayerAugments = allowPlayerAugments;
             m_requiredTags = requiredTags;
             m_excludedTags = excludedTags;
+        }
+
+        /// <summary>
+        /// 统一判定本子弹是否允许命中指定候选目标（同时兼顾基础 HitType 与局内额外穿透去重）。
+        /// </summary>
+        /// <param name="target">待检测敌方单位。</param>
+        /// <returns>允许命中返回 true。</returns>
+        public bool CanHitTarget(CombatUnitBase target)
+        {
+            if (target == null)
+            {
+                return false;
+            }
+
+            if (m_extraPierceVisited.Contains(target))
+            {
+                return false;
+            }
+
+            if (m_hitType != null && !m_hitType.CanHit(target))
+            {
+                // 基础命中策略已耗尽但仍持有局内额外穿透次数时，允许继续命中未穿透目标。
+                return m_extraPierceRemaining > 0;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -181,8 +259,21 @@ namespace Game.Battle
         public void OnHit(CombatUnitBase target, Vector2 hitPoint)
         {
             ExecuteEffects(target, hitPoint);
-            if (m_hitType != null && m_hitType.RegisterHitAndShouldRecycle(target))
+            if (target != null && !m_extraPierceVisited.Contains(target))
             {
+                m_extraPierceVisited.Add(target);
+            }
+
+            bool baseShouldRecycle = m_hitType != null && m_hitType.RegisterHitAndShouldRecycle(target);
+            if (baseShouldRecycle)
+            {
+                if (m_extraPierceRemaining > 0)
+                {
+                    m_extraPierceRemaining--;
+                    m_damageScale *= EXTRAPIERCEDAMAGERETENTION;
+                    return;
+                }
+
                 MarkForRemoval();
             }
         }
@@ -193,6 +284,7 @@ namespace Game.Battle
             // 池化对称重置：确保每个组合件恢复全新发射态，杜绝脏状态残留。
             m_prevPosition = m_position;
             m_visualHeight = 0f;
+            m_extraPierceVisited.Clear();
             m_hitType?.Reset();
             m_mover?.Reset(this);
         }
@@ -213,7 +305,8 @@ namespace Game.Battle
             // 2. 直线/追踪类轨迹执行扫掠线段碰撞检测；穿透弹可在一帧内依次结算多个先后穿过的目标。
             if (m_mover.UsesCollisionSweep)
             {
-                int maxStepHits = m_hitType != null ? Mathf.Max(1, m_hitType.MaxHitsPerStep) : 1;
+                int maxStepHits = (m_hitType != null ? Mathf.Max(1, m_hitType.MaxHitsPerStep) : 1)
+                    + m_extraPierceRemaining;
                 for (int hitIndex = 0; hitIndex < maxStepHits && !IsMarkedForRemoval; hitIndex++)
                 {
                     Vector2 hitPoint;
@@ -266,6 +359,13 @@ namespace Game.Battle
             m_direction = Vector2.up;
             m_targetPoint = Vector2.zero;
             m_visualHeight = 0f;
+            m_procRate = 1f;
+            m_damageScale = 1f;
+            m_extraPierceRemaining = 0;
+            m_allowPlayerAugments = false;
+            m_extraPierceVisited.Clear();
+            m_augmentTargetBuffer.Clear();
+            m_chainVisitedBuffer.Clear();
             m_requiredTags = EUnitTag.None;
             m_excludedTags = EUnitTag.None;
         }
@@ -276,19 +376,235 @@ namespace Game.Battle
             m_mover = null;
             m_hitType = null;
             m_effects = Array.Empty<IBulletEffect>();
+            m_extraPierceVisited.Clear();
+            m_augmentTargetBuffer.Clear();
+            m_chainVisitedBuffer.Clear();
         }
 
         private void ExecuteEffects(CombatUnitBase hitTarget, Vector2 impactPoint)
         {
-            if (m_effects == null || m_effects.Length == 0)
+            if (m_effects != null && m_effects.Length > 0)
+            {
+                for (int index = 0; index < m_effects.Length; index++)
+                {
+                    m_effects[index].Apply(this, hitTarget, impactPoint);
+                }
+            }
+
+            // 玩家主武器子弹命中时，自动叠加局内三选一获得的爆炸/闪电链/冰冻/灼烧/破甲/易伤/减速词条。
+            if (m_allowPlayerAugments && m_owner != null && m_simulation != null)
+            {
+                ApplyRuntimePlayerAugments(hitTarget, impactPoint);
+            }
+        }
+
+        private void ApplyRuntimePlayerAugments(CombatUnitBase hitTarget, Vector2 impactPoint)
+        {
+            BuffContainer ownerBuffs = m_owner.Buffs;
+            float baseHitDamage = m_owner.Attr.Get(EAttrType.Atk) * m_primaryDamageRatio * m_damageScale;
+
+            // 1. 高爆弹头：半径 1.8/2.2/2.6，范围伤害 50%/70%/90% 本次主弹伤害。
+            int expLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitExplosionLevel));
+            if (expLevel > 0)
+            {
+                float radius = 1.4f + Mathf.Min(expLevel, 3) * 0.4f;
+                float ratio = 0.3f + Mathf.Min(expLevel, 3) * 0.2f;
+                ApplyAugmentExplosion(impactPoint, radius, baseHitDamage * ratio);
+            }
+
+            // 2. 连锁闪电：命中主目标后弹射周围 3/4/5 只敌人，伤害 45%/55%/65% 本次主弹伤害（每跳 0.85 衰减）。
+            int lightningLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitLightningLevel));
+            if (lightningLevel > 0 && hitTarget != null)
+            {
+                int maxTargets = 2 + Mathf.Min(lightningLevel, 3);
+                float ratio = 0.35f + Mathf.Min(lightningLevel, 3) * 0.1f;
+                ApplyAugmentChainLightning(hitTarget, maxTargets, 3.5f, baseHitDamage * ratio, 0.85f);
+            }
+
+            if (hitTarget == null || !hitTarget.IsAlive)
             {
                 return;
             }
 
-            for (int index = 0; index < m_effects.Length; index++)
+            // 3. 极寒冰冻：(20%/30%/40%) * 武器 proc_rate 概率触发冰冻；Boss 免疫冰冻转为强力减速。
+            int freezeLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitFreezeLevel));
+            if (freezeLevel > 0)
             {
-                m_effects[index].Apply(this, hitTarget, impactPoint);
+                float baseChance = 0.1f + Mathf.Min(freezeLevel, 3) * 0.1f;
+                float effectiveChance = Mathf.Clamp01(baseChance * m_procRate);
+                if (m_simulation.NextRandomFloat() < effectiveChance)
+                {
+                    if (hitTarget.HasTag(EUnitTag.StunImmune))
+                    {
+                        hitTarget.Buffs.AddBuff(BOSSFREEZESLOWBUFFID, m_owner, 1);
+                    }
+                    else
+                    {
+                        hitTarget.Buffs.AddBuff(FREEZEBUFFID, m_owner, 1);
+                    }
+
+                    NotifyEffectTriggered(FREEZEFXARTID, hitTarget.Position);
+                }
             }
+
+            // 4. 烈焰燃烧：命中附加按施法者攻击力结算的灼烧 DoT（最高 3 层）。
+            int burnLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitBurnLevel));
+            if (burnLevel > 0)
+            {
+                if (hitTarget.Buffs.AddBuff(BURNBUFFID, m_owner, Mathf.Min(burnLevel, 3)))
+                {
+                    NotifyEffectTriggered(BURNFXARTID, hitTarget.Position);
+                }
+            }
+
+            // 5. 破甲酸液：按等级挂 30%/45%/60% 护甲削减 Buff。
+            int armorBreakLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitArmorBreakLevel));
+            if (armorBreakLevel > 0)
+            {
+                int armorBuffID = armorBreakLevel >= 3
+                    ? ARMORBREAKLV3BUFFID
+                    : (armorBreakLevel == 2 ? ARMORBREAKLV2BUFFID : ARMORBREAKLV1BUFFID);
+                if (hitTarget.Buffs.AddBuff(armorBuffID, m_owner, 1))
+                {
+                    NotifyEffectTriggered(ARMORBREAKFXARTID, hitTarget.Position);
+                }
+            }
+
+            // 6. 弱点易伤：命中挂易伤（汇入乘区 4 合并加法池）。
+            int vulnLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitVulnerableLevel));
+            if (vulnLevel > 0)
+            {
+                if (hitTarget.Buffs.AddBuff(VULNBUFFID, m_owner, Mathf.Min(vulnLevel, 2)))
+                {
+                    NotifyEffectTriggered(VULNFXARTID, hitTarget.Position);
+                }
+            }
+
+            // 7. 粘液迟缓：命中挂减速延长怪物到墙行军时间。
+            int slowLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitSlowLevel));
+            if (slowLevel > 0)
+            {
+                if (hitTarget.Buffs.AddBuff(SLOWBUFFID, m_owner, Mathf.Min(slowLevel, 2)))
+                {
+                    NotifyEffectTriggered(SLOWFXARTID, hitTarget.Position);
+                }
+            }
+        }
+
+        private void ApplyAugmentExplosion(Vector2 impactPoint, float radius, float splashDamage)
+        {
+            if (splashDamage <= 0f)
+            {
+                return;
+            }
+
+            NotifyEffectTriggered(EXPLOSIONFXARTID, impactPoint);
+            m_augmentTargetBuffer.Clear();
+            m_simulation.UnitManager.QueryEnemiesInRadius(
+                m_owner,
+                impactPoint,
+                radius,
+                EUnitTag.None,
+                EUnitTag.None,
+                m_augmentTargetBuffer);
+
+            for (int index = 0; index < m_augmentTargetBuffer.Count; index++)
+            {
+                CombatUnitBase candidate = m_augmentTargetBuffer[index];
+                if (candidate.IsAlive)
+                {
+                    candidate.TakeDamage(m_owner, splashDamage);
+                }
+            }
+
+            m_augmentTargetBuffer.Clear();
+        }
+
+        private void ApplyAugmentChainLightning(
+            CombatUnitBase primaryTarget,
+            int maxTargets,
+            float chainRadius,
+            float firstJumpDamage,
+            float decay)
+        {
+            if (firstJumpDamage <= 0f || maxTargets <= 0)
+            {
+                return;
+            }
+
+            m_chainVisitedBuffer.Clear();
+            m_chainVisitedBuffer.Add(primaryTarget);
+            Vector2 currentOrigin = primaryTarget.Position;
+            float currentDamage = firstJumpDamage;
+
+            for (int jump = 0; jump < maxTargets; jump++)
+            {
+                m_augmentTargetBuffer.Clear();
+                m_simulation.UnitManager.QueryEnemiesInRadius(
+                    m_owner,
+                    currentOrigin,
+                    chainRadius,
+                    EUnitTag.None,
+                    EUnitTag.None,
+                    m_augmentTargetBuffer);
+
+                CombatUnitBase nearest = null;
+                float bestDistSq = float.MaxValue;
+                for (int index = 0; index < m_augmentTargetBuffer.Count; index++)
+                {
+                    CombatUnitBase candidate = m_augmentTargetBuffer[index];
+                    if (!candidate.IsAlive || m_chainVisitedBuffer.Contains(candidate))
+                    {
+                        continue;
+                    }
+
+                    float distSq = (candidate.Position - currentOrigin).sqrMagnitude;
+                    if (distSq < bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        nearest = candidate;
+                    }
+                }
+
+                if (nearest == null)
+                {
+                    break;
+                }
+
+                m_chainVisitedBuffer.Add(nearest);
+                nearest.TakeDamage(m_owner, currentDamage);
+                NotifyEffectTriggered(LIGHTNINGFXARTID, nearest.Position);
+                currentOrigin = nearest.Position;
+                currentDamage *= decay;
+            }
+
+            m_augmentTargetBuffer.Clear();
+            m_chainVisitedBuffer.Clear();
+        }
+
+        private static float ResolvePrimaryDamageRatio(IBulletEffect[] effects)
+        {
+            if (effects == null)
+            {
+                return 1f;
+            }
+
+            for (int index = 0; index < effects.Length; index++)
+            {
+                DamageBulletEffect damageEffect = effects[index] as DamageBulletEffect;
+                if (damageEffect != null && damageEffect.AtkRatio > 0f)
+                {
+                    return damageEffect.AtkRatio;
+                }
+
+                AoeBulletEffect aoeEffect = effects[index] as AoeBulletEffect;
+                if (aoeEffect != null && aoeEffect.AtkRatio > 0f)
+                {
+                    return aoeEffect.AtkRatio;
+                }
+            }
+
+            return 1f;
         }
     }
 }

@@ -1,13 +1,18 @@
 <module name="">
   <bean name="SkillConfig">
     <var name="id" type="int"/>
+    <var name="rarity" type="ESkillRarity"/>
     <var name="behavior_id" type="int#ref=BehaviorConfigTable"/>
     <var name="icon" type="string"/>
     <var name="name_key" type="string"/>
+    <var name="desc_key" type="string"/>
     <var name="weight" type="int"/>
     <var name="max_level" type="int"/>
     <var name="level_up_behavior_id" type="int"/>
     <var name="mutex_group" type="int"/>
+    <var name="min_level_id" type="int"/>
+    <var name="min_wave" type="int"/>
+    <var name="trial_weapon_id" type="int"/>
   </bean>
   <table name="SkillConfigTable" value="SkillConfig" input="SkillConfig.xlsx" index="id" group="c"/>
 </module>

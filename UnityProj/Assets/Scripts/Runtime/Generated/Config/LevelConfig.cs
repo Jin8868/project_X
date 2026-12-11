@@ -17,7 +17,17 @@ public sealed partial class LevelConfig : Luban.BeanBase
     public LevelConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
+        BatchId = _buf.ReadInt();
+        StageInBatch = _buf.ReadInt();
         {int n0 = _buf.ReadSize(); WaveIds = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); WaveIds.Add(_e0);}}
+        MonsterHpScale = _buf.ReadFloat();
+        MonsterDefScale = _buf.ReadFloat();
+        MonsterAtkScale = _buf.ReadFloat();
+        MonsterMoveSpeedScale = _buf.ReadFloat();
+        RecommendedPower = _buf.ReadInt();
+        StaminaCost = _buf.ReadInt();
+        TargetDurationSec = _buf.ReadInt();
+        UnlockSystem = (EStatSourceSystem)_buf.ReadInt();
         {int n0 = _buf.ReadSize(); FirstClearRewards = new System.Collections.Generic.List<ItemReward>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { ItemReward _e0;  _e0 = global::Game.Config.ItemReward.DeserializeItemReward(_buf); FirstClearRewards.Add(_e0);}}
         {int n0 = _buf.ReadSize(); RepeatClearRewards = new System.Collections.Generic.List<ItemReward>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { ItemReward _e0;  _e0 = global::Game.Config.ItemReward.DeserializeItemReward(_buf); RepeatClearRewards.Add(_e0);}}
         BackgroundPath = _buf.ReadString();
@@ -29,8 +39,18 @@ public sealed partial class LevelConfig : Luban.BeanBase
     }
 
     public readonly int Id;
+    public readonly int BatchId;
+    public readonly int StageInBatch;
     public readonly System.Collections.Generic.List<int> WaveIds;
     public System.Collections.Generic.List<WaveConfig> WaveIds_Ref;
+    public readonly float MonsterHpScale;
+    public readonly float MonsterDefScale;
+    public readonly float MonsterAtkScale;
+    public readonly float MonsterMoveSpeedScale;
+    public readonly int RecommendedPower;
+    public readonly int StaminaCost;
+    public readonly int TargetDurationSec;
+    public readonly EStatSourceSystem UnlockSystem;
     public readonly System.Collections.Generic.List<ItemReward> FirstClearRewards;
     public readonly System.Collections.Generic.List<ItemReward> RepeatClearRewards;
     public readonly string BackgroundPath;
@@ -51,7 +71,17 @@ public sealed partial class LevelConfig : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
+        + "batchId:" + BatchId + ","
+        + "stageInBatch:" + StageInBatch + ","
         + "waveIds:" + Luban.StringUtil.CollectionToString(WaveIds) + ","
+        + "monsterHpScale:" + MonsterHpScale + ","
+        + "monsterDefScale:" + MonsterDefScale + ","
+        + "monsterAtkScale:" + MonsterAtkScale + ","
+        + "monsterMoveSpeedScale:" + MonsterMoveSpeedScale + ","
+        + "recommendedPower:" + RecommendedPower + ","
+        + "staminaCost:" + StaminaCost + ","
+        + "targetDurationSec:" + TargetDurationSec + ","
+        + "unlockSystem:" + UnlockSystem + ","
         + "firstClearRewards:" + Luban.StringUtil.CollectionToString(FirstClearRewards) + ","
         + "repeatClearRewards:" + Luban.StringUtil.CollectionToString(RepeatClearRewards) + ","
         + "backgroundPath:" + BackgroundPath + ","

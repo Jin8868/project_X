@@ -93,8 +93,9 @@ namespace Game.Battle
             allPassed &= RunStage("阶段8-Buff表现绑定器可整体拔插", repository, VerifyStage8);
             allPassed &= RunStage("阶段9-AddBehavior/RemoveBehavior运行时挂载", repository, VerifyStage9);
             allPassed &= RunStage("阶段10-三选一与四类技能纯配置验收", repository, VerifyStage10);
+            allPassed &= RunStage("阶段11-5乘区封顶方案A破甲与未来系统预算隔离", repository, VerifyStage11);
 
-            AlloyDebug.Log($"[BuffVerifier] 全 10 阶段验收完成，结果={(allPassed ? "全部通过" : "存在失败项")}。");
+            AlloyDebug.Log($"[BuffVerifier] 全 11 阶段验收完成，结果={(allPassed ? "全部通过" : "存在失败项")}。");
             return allPassed;
         }
 
@@ -156,11 +157,11 @@ namespace Game.Battle
             float hurtNormal = unit.TakeDamage(null, 20f);
             Assert(Mathf.Approximately(hurtNormal, 20f), $"易伤到期后伤害应恢复为 20，实际={hurtNormal}。");
 
-            // 2. 不同 buff 乘算互相累乘：201(+5%=1.05) × 103(+50%=1.5) = 1.575。
+            // 2. 攻速乘区同区加法叠加（防指数膨胀）：201(+5%) + 103(+50%) = 1 + 0.55 = 1.55。
             unit.Buffs.AddBuff(201, null);
             unit.Buffs.AddBuff(103, null);
             float atkSpeed = unit.Attr.Get(EAttrType.AttackSpeed);
-            Assert(Mathf.Approximately(atkSpeed, 1.575f), $"双乘算 Buff 合成攻速应为 1.575，实际={atkSpeed}。");
+            Assert(Mathf.Approximately(atkSpeed, 1.55f), $"同区加法合成攻速应为 1.55，实际={atkSpeed}。");
 
             // 3. MaxHp 特殊语义：挂 204(+50 MaxHp) 当前血量等量加 50；压血到 30 后到期等量扣 50 钳制为 1 不扣死。
             float hpBeforeBuff = unit.Attr.CurrentHp;
@@ -206,7 +207,8 @@ namespace Game.Battle
             // 1. Boss(1006) 残血触发纯配置 behaviors#3009 (HpBelow 0.5 -> ApplyBuff 103 狂暴)。
             CombatUnitBase boss = factory.SpawnUnit(1006, Vector2.zero);
             float baseSpeed = boss.Attr.Get(EAttrType.MoveSpeed);
-            boss.TakeDamage(null, 300f);
+            float bossMaxHp = boss.Attr.Get(EAttrType.MaxHp);
+            boss.TakeDamage(new DamageRequest(null, boss, bossMaxHp * 0.6f, ignoreDefense: true, ignoreCrit: true));
             sim.Step(0.05f);
             Assert(boss.Buffs.HasBuff(103), "Boss 残血后应通过 apply_buff 挂上狂暴(103)。");
             Assert(Mathf.Approximately(boss.Attr.Get(EAttrType.MoveSpeed), baseSpeed * 1.5f),
@@ -271,10 +273,16 @@ namespace Game.Battle
             Assert(boss.Buffs.HasBuff(104) && !boss.IsStunned, "Boss 带 stun_immune 时眩晕不应生效。");
             Assert(boss.Attr.Get(EAttrType.MoveSpeed) > 0f, "Boss 免疫眩晕时其移速乘 0 修正也不应生效。");
 
-            // 易伤(101) 对 Boss 正常生效。
-            boss.Buffs.AddBuff(101, null);
-            float bossHurt = boss.TakeDamage(null, 20f);
-            Assert(Mathf.Approximately(bossHurt, 21f), $"Boss 易伤后 (20*1.3 - 5防 = 21)，实际={bossHurt}。");
+            // 易伤(101) + 方案 A 攻防比值对 Boss 正常生效：参考攻 50 vs Boss 防御 28 -> 50/(50+28) * 1.3。
+            PlayerUnit attacker = new PlayerUnit();
+            attacker.Attr.InitializeBaseValues(500f, 50f, 1f, 0f, 0f, critRate: 0f, critDamage: 1.8f);
+            sim.RegisterUnit(attacker);
+            boss.Buffs.AddBuff(101, attacker);
+            float bossDefense = boss.Attr.Get(EAttrType.Defense);
+            float expectedDamage = 50f * (50f / (50f + bossDefense)) * 1.3f;
+            float bossHurt = boss.TakeDamage(attacker, 50f);
+            Assert(Mathf.Abs(bossHurt - expectedDamage) < 0.05f,
+                $"Boss 方案 A 易伤伤害预期={expectedDamage:F2}，实际={bossHurt:F2}。");
         }
 
         private static void VerifyStage7(BattleConfigRepository repository)
@@ -409,6 +417,60 @@ namespace Game.Battle
             }
 
             Assert(!slowFieldStillAlive, "减速场(201)超过 lifetime=6 秒后应已被自动清扫回收。");
+        }
+
+        private static void VerifyStage11(BattleConfigRepository repository)
+        {
+            BattleSimulation sim = CreateSimulation(repository);
+            PlayerUnit player = new PlayerUnit();
+            player.Attr.InitializeBaseValues(800f, 100f, 1f, 10f, 0f, critRate: 0f, critDamage: 1.8f);
+            sim.RegisterUnit(player);
+
+            MonsterUnit boss = new MonsterUnit();
+            boss.Attr.InitializeBaseValues(5000f, 60f, 1f, 100f, 1f);
+            sim.RegisterUnit(boss);
+
+            // 1. 方案 A 攻防比值与破甲酸液：Atk=100 vs Def=100 -> 50% 伤害；挂 304(-60%防) -> Def=40 -> 71.43%。
+            float dmgBeforeBreak = boss.TakeDamage(player, 100f);
+            Assert(Mathf.Abs(dmgBeforeBreak - 50f) < 0.05f, $"平级 100 攻打 100 防应为 50，实际={dmgBeforeBreak:F2}。");
+
+            Assert(boss.Buffs.AddBuff(304, player), "应成功挂载 304 破甲酸液(-60%防)。");
+            float dmgAfterBreak = boss.TakeDamage(player, 100f);
+            float expectedAfterBreak = 100f * (100f / 140f);
+            Assert(Mathf.Abs(dmgAfterBreak - expectedAfterBreak) < 0.1f,
+                $"破甲后预期={expectedAfterBreak:F2}，实际={dmgAfterBreak:F2}。");
+
+            // 2. 乘区 4 硬封顶验证（增伤 + 易伤 + 灼烧特攻合并不得超过 2.5 倍）。
+            MonsterUnit dummy = new MonsterUnit();
+            dummy.Attr.InitializeBaseValues(5000f, 0f, 1f, 0f, 0f);
+            sim.RegisterUnit(dummy);
+            player.Buffs.AddBuff(312, player, 3); // +75% 增伤
+            player.Buffs.AddBuff(318, player, 2); // +60% 对灼烧增伤
+            dummy.Buffs.AddBuff(301, player, 1);  // 挂灼烧 status_tag=burn
+            dummy.Buffs.AddBuff(101, player, 1);  // +30% 易伤
+            dummy.Buffs.AddBuff(305, player, 2);  // +40% 易伤 (总计 +205% > 150% 上限)
+            DamageResult cappedResult = dummy.TakeDamage(new DamageRequest(player, dummy, 100f, ignoreCrit: true));
+            Assert(Mathf.Approximately(cappedResult.DamageBonusMultiplier, 2.5f),
+                $"乘区 4 必须严格硬封顶 2.5x，实际={cappedResult.DamageBonusMultiplier:F2}。");
+
+            // 3. 未来系统战力预算门禁验证：第 1 章(通关 1005) 时未启用/未解锁的 Talent 不得膨胀玩家战力。
+            List<SystemPowerBudgetConfig> budgets = new List<SystemPowerBudgetConfig>();
+            PlayerStatComposer composer = new PlayerStatComposer(CombatBalanceCaps.Default, budgets);
+            StatSystemContribution equip = new StatSystemContribution(
+                EStatSourceSystem.Equipment,
+                flatAtk: 34f,
+                flatMaxHp: 300f);
+            ComposedPlayerStats stage1Stats = composer.Compose(
+                500f,
+                16f,
+                1f,
+                2f,
+                0.18f,
+                1.8f,
+                highestClearedLevelID: 1005,
+                contributions: new StatSystemContribution[] { equip });
+            Assert(Mathf.Approximately(stage1Stats.Atk, 50f) && Mathf.Approximately(stage1Stats.MaxHp, 800f),
+                $"第 1 关合成属性应为 Atk=50 / MaxHp=800，实际={stage1Stats.Atk}/{stage1Stats.MaxHp}。");
         }
 
         private static BattleSimulation CreateSimulation(BattleConfigRepository repository)

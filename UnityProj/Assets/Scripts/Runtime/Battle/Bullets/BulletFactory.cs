@@ -312,11 +312,12 @@ namespace Game.Battle
             hitTypeFactory.Register(EBulletHitType.Single, new SingleHitTypeBuilder());
             hitTypeFactory.Register(EBulletHitType.Pierce, new PierceHitTypeBuilder());
 
-            // 3. 注册全部多态效果原子：单体伤害、范围递归、击退、挂 Buff。
+            // 3. 注册全部多态效果原子：单体伤害、范围递归、击退、挂 Buff、连锁闪电。
             effectFactory.Register(new DamageEffectBuilder());
             effectFactory.Register(new AoeEffectBuilder(effectFactory));
             effectFactory.Register(new KnockbackEffectBuilder());
             effectFactory.Register(new ApplyBuffEffectBuilder());
+            effectFactory.Register(new ChainLightningEffectBuilder());
         }
     }
 

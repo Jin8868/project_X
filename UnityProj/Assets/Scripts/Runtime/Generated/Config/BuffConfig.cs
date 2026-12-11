@@ -27,6 +27,9 @@ public sealed partial class BuffConfig : Luban.BeanBase
         Value = _buf.ReadFloat();
         TickInterval = _buf.ReadFloat();
         TickValue = _buf.ReadFloat();
+        TickAtkRatio = _buf.ReadFloat();
+        VfxArtId = _buf.ReadInt();
+        StatusTag = _buf.ReadString();
     }
 
     public static BuffConfig DeserializeBuffConfig(ByteBuf _buf)
@@ -45,6 +48,9 @@ public sealed partial class BuffConfig : Luban.BeanBase
     public readonly float Value;
     public readonly float TickInterval;
     public readonly float TickValue;
+    public readonly float TickAtkRatio;
+    public readonly int VfxArtId;
+    public readonly string StatusTag;
    
     public const int __ID__ = -1370631787;
     public override int GetTypeId() => __ID__;
@@ -67,6 +73,9 @@ public sealed partial class BuffConfig : Luban.BeanBase
         + "value:" + Value + ","
         + "tickInterval:" + TickInterval + ","
         + "tickValue:" + TickValue + ","
+        + "tickAtkRatio:" + TickAtkRatio + ","
+        + "vfxArtId:" + VfxArtId + ","
+        + "statusTag:" + StatusTag + ","
         + "}";
     }
 }

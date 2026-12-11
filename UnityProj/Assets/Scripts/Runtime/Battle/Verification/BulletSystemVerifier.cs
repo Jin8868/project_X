@@ -81,8 +81,9 @@ namespace Game.Battle
             allPassed &= RunStageWithRepo("阶段2-直线穿透爆炸与追踪抛物线击退挂Buff", repository, VerifyStage2);
             allPassed &= RunStageWithRepo("阶段3-水枪加特林狙击枪纯配置换枪与Densest索敌", repository, VerifyStage3);
             allPassed &= RunStageWithRepo("阶段4-表现层可拔插解耦与60+子弹池化压测", repository, VerifyStage4);
+            allPassed &= RunStageWithRepo("阶段5-连锁闪电紫武体验卡与关卡三倍率刷怪", repository, VerifyStage5);
 
-            AlloyDebug.Log($"[BulletVerifier] 全 4 阶段验证完成，最终结果={(allPassed ? "全部通过" : "存在失败项")}。");
+            AlloyDebug.Log($"[BulletVerifier] 全 5 阶段验证完成，最终结果={(allPassed ? "全部通过" : "存在失败项")}。");
             return allPassed;
         }
 
@@ -385,6 +386,54 @@ namespace Game.Battle
             Assert(sim.BulletManager.GetCreatedCount(102) <= 20 && sim.BulletManager.GetIdleCount(102) <= 20,
                 $"4 波共发射 80 发 102 子弹后，池累计新建实例应稳定在单波峰值(<=20)，实际={sim.BulletManager.GetCreatedCount(102)}。");
             Assert(sim.ActiveBulletCount == 0, "全部压测子弹飞行结束后活跃数应清零。");
+        }
+
+        private static void VerifyStage5(BattleConfigRepository repository)
+        {
+            BattleSimulation sim = new BattleSimulation();
+            sim.SetConfigRepository(repository);
+            TriggerFactory triggerFactory = new TriggerFactory();
+            ActionFactory actionFactory = new ActionFactory();
+            BattleBehaviorBootstrap.RegisterAllBuiltins(triggerFactory, actionFactory);
+            UnitFactory unitFactory = new UnitFactory(repository, triggerFactory, actionFactory, sim, false);
+            sim.SetUnitSpawner(unitFactory);
+
+            // 1. 紫武电磁脉冲炮(武器5/子弹105) 命中主目标后通过 ChainLightning(113) 弹射周围 2 名敌人。
+            PlayerUnit player = (PlayerUnit)unitFactory.SpawnUnit(100, new Vector2(0f, -4f));
+            player.Attr.InitializeBaseValues(800f, 60f, 1f, 5f, 0f, critRate: 0f, critDamage: 1.8f);
+            MonsterUnit mainTarget = CreateDummyMonster(sim, new Vector2(0f, 1f), 500f, EUnitTag.None);
+            MonsterUnit chainA = CreateDummyMonster(sim, new Vector2(1.5f, 1.5f), 500f, EUnitTag.None);
+            MonsterUnit chainB = CreateDummyMonster(sim, new Vector2(2.8f, 1.5f), 500f, EUnitTag.None);
+
+            // 2. 通过三选一紫武体验卡(619) 切换玩家武器为电磁脉冲炮(Weapon 5)。
+            SkillSelector selector = new SkillSelector(repository, unitFactory, sim);
+            Assert(selector.ApplySkill(player, 619), "选择紫武体验卡(619)应成功切换武器为电磁脉冲炮。");
+            Assert(player.EquippedWeapon != null && player.EquippedWeapon.Id == 5,
+                "EquipTempWeapon 动作应将玩家武器切换为 Weapon 5。");
+
+            sim.BulletManager.Fire(105, player, mainTarget);
+            for (int step = 0; step < 20; step++)
+            {
+                sim.Step(0.05f);
+            }
+
+            Assert(mainTarget.Attr.CurrentHp < 500f && chainA.Attr.CurrentHp < 500f && chainB.Attr.CurrentHp < 500f,
+                "紫武电磁脉冲炮子弹(105)命中后应经 ChainLightning 连锁弹射伤害周围 2 名敌人。");
+
+            // 3. 关卡三倍率刷怪校验：验证 hp_scale / def_scale / atk_scale 独立缩放且移速受 1.15 上限保护。
+            CombatUnitBase scaledBoss = unitFactory.SpawnUnit(
+                1006,
+                new Vector2(0f, 5f),
+                hpScale: 5.10f,
+                atkScale: 2.20f,
+                defScale: 2.90f,
+                moveSpeedScale: 2.0f);
+            Assert(Mathf.Abs(scaledBoss.Attr.GetBase(EAttrType.MaxHp) - 1550f * 5.10f) < 1f,
+                "关卡 1-10 Boss 血量应严格按 hp_scale=5.10 缩放。");
+            Assert(Mathf.Abs(scaledBoss.Attr.GetBase(EAttrType.Defense) - 28f * 2.90f) < 0.5f,
+                "关卡 1-10 Boss 防御应严格按 def_scale=2.90 缩放。");
+            Assert(scaledBoss.Attr.GetBase(EAttrType.MoveSpeed) <= 0.95f * 1.15f + 0.01f,
+                "怪物移速缩放必须受 1.15 硬上限保护，防止破坏行军输出时间窗。");
         }
 
         private static MonsterUnit CreateDummyMonster(

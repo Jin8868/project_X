@@ -18,6 +18,7 @@ public sealed partial class AoeBulletEffectConfig : BulletEffectConfig
     {
         Radius = _buf.ReadFloat();
         AtkRatio = _buf.ReadFloat();
+        ScaleByBulletRatio = _buf.ReadBool();
         {int n0 = _buf.ReadSize(); SubEffects = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); SubEffects.Add(_e0);}}
         TagFilter = _buf.ReadString();
     }
@@ -29,6 +30,7 @@ public sealed partial class AoeBulletEffectConfig : BulletEffectConfig
 
     public readonly float Radius;
     public readonly float AtkRatio;
+    public readonly bool ScaleByBulletRatio;
     public readonly System.Collections.Generic.List<int> SubEffects;
     public System.Collections.Generic.List<BulletEffectConfig> SubEffects_Ref;
     public readonly string TagFilter;
@@ -51,6 +53,7 @@ public sealed partial class AoeBulletEffectConfig : BulletEffectConfig
         + "artId:" + ArtId + ","
         + "radius:" + Radius + ","
         + "atkRatio:" + AtkRatio + ","
+        + "scaleByBulletRatio:" + ScaleByBulletRatio + ","
         + "subEffects:" + Luban.StringUtil.CollectionToString(SubEffects) + ","
         + "tagFilter:" + TagFilter + ","
         + "}";

@@ -17,6 +17,7 @@ namespace Game.Config
         Aoe = 1,
         Knockback = 2,
         ApplyBuff = 3,
+        ChainLightning = 4,
     }
 
 } 

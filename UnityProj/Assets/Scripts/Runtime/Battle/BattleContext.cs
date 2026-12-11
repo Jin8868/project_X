@@ -18,6 +18,8 @@ namespace Game.Battle
         private readonly BattleClock m_clock = new BattleClock(); // 独立战斗逻辑倍速时钟。
         private readonly List<SkillCandidate> m_skillCandidates =
             new List<SkillCandidate>(); // 本次三选一抽取的候选技能列表。
+        private readonly HashSet<int> m_ownedWeaponIDs =
+            new HashSet<int>(); // 玩家已拥有的武器 ID 集合（用于三选一排除已拥有紫武体验卡）。
         private BattleSimulation m_simulation; // 本局纯 C# 战斗逻辑世界。
         private BattleConfigRepository m_configRepository; // 本局单位/行为配置仓库。
         private UnitFactory m_unitFactory; // 本局战斗单位装配工厂。
@@ -400,7 +402,12 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 抽取本次波间三选一候选技能（最多 3 项）。
+        /// 获取玩家已拥有的武器 ID 集合（由外围装备系统入局前填充，三选一据此排除重复紫武体验卡）。
+        /// </summary>
+        public ISet<int> OwnedWeaponIDs => m_ownedWeaponIDs;
+
+        /// <summary>
+        /// 抽取本次波间三选一候选技能（最多 3 项，自动传入当前关卡 ID、波次与已拥有武器集合）。
         /// </summary>
         /// <param name="count">期望抽取数量。</param>
         /// <returns>实际抽到的候选数量。</returns>
@@ -413,7 +420,12 @@ namespace Game.Battle
                 return 0;
             }
 
-            return m_skillSelector.RollCandidates(count, m_skillCandidates);
+            return m_skillSelector.RollCandidates(
+                count,
+                m_skillCandidates,
+                LevelID,
+                CurrentWaveIndex + 1,
+                m_ownedWeaponIDs);
         }
 
         /// <summary>

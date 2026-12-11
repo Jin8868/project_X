@@ -304,10 +304,11 @@ namespace Game.Battle
                 logBehaviorOrder: false);
             simulation.SetUnitSpawner(unitFactory);
 
-            CombatUnitBase player = unitFactory.SpawnUnit(100, new Vector2(0f, -5f));
+            PlayerUnit player = (PlayerUnit)unitFactory.SpawnUnit(100, new Vector2(0f, -5f));
+            player.EquipWeaponByID(1);
             CombatUnitBase monster = unitFactory.SpawnUnit(1001, new Vector2(0f, 3f));
 
-            for (int frame = 0; frame < 80 && monster.IsAlive; frame++)
+            for (int frame = 0; frame < 140 && monster.IsAlive; frame++)
             {
                 simulation.Step(0.05f);
             }
@@ -355,15 +356,26 @@ namespace Game.Battle
 
             Assert(recorder.Events.Contains("camera_shake"), "Boss 走路定时震屏未触发。");
 
-            // 扣血到 45% 验证残血吼叫。
-            boss.TakeDamage(normalTarget, 280f);
+            // 按 Boss 真实上限血量折算扣血到 45% 以下，验证残血吼叫（适配方案 A 防御与未来血量调优）。
+            float bossMaxHp = boss.Attr.Get(EAttrType.MaxHp);
+            boss.TakeDamage(new DamageRequest(
+                normalTarget,
+                boss,
+                bossMaxHp * 0.6f,
+                ignoreDefense: true,
+                ignoreCrit: true));
             simulation.Step(0.05f);
             Assert(recorder.Events.Contains("boss_roar"), "Boss 残血吼叫未触发。");
 
             // 击杀 Boss 验证死亡自爆：普通目标掉血，带 boss 标签的目标不受 !boss 自爆伤害。
             float hpBefore = normalTarget.Attr.CurrentHp;
             float bossTaggedHpBefore = bossTaggedTarget.Attr.CurrentHp;
-            boss.TakeDamage(normalTarget, 999f);
+            boss.TakeDamage(new DamageRequest(
+                normalTarget,
+                boss,
+                bossMaxHp * 2f,
+                ignoreDefense: true,
+                ignoreCrit: true));
             simulation.Step(0.05f);
 
             Assert(normalTarget.Attr.CurrentHp < hpBefore, "Boss 死亡自爆应伤害范围内的非 Boss 目标。");

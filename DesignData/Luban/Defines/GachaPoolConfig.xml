@@ -1,0 +1,14 @@
+<module name="">
+  <bean name="GachaPoolConfig">
+    <var name="id" type="int"/>
+    <var name="pool_id" type="int"/>
+    <var name="reward_type" type="EGachaRewardType"/>
+    <var name="target_id" type="int"/>
+    <var name="count_min" type="int"/>
+    <var name="count_max" type="int"/>
+    <var name="quality" type="EEquipmentQuality"/>
+    <var name="weight" type="int"/>
+    <var name="resets_pity" type="bool"/>
+  </bean>
+  <table name="GachaPoolConfigTable" value="GachaPoolConfig" input="GachaPoolConfig.xlsx" index="id" group="c"/>
+</module>

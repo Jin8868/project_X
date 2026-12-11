@@ -130,7 +130,7 @@ namespace Game.Battle
                 return baseValue;
             }
 
-            // 合成公式：(base + Σadd) × Π(各 buff 的 mul)，唯一属性合成出口。
+            // 合成公式：(base + Σadd) × factor，唯一属性合成出口（暴击率/暴伤额外钳制在合法区间）。
             float additive = m_modifierProvider.GetAdditiveBonus(key);
             float multiplier = m_modifierProvider.GetMultiplierFactor(key);
             float synthesized = (baseValue + additive) * Mathf.Max(0f, multiplier);
@@ -142,6 +142,16 @@ namespace Game.Battle
             if (key == EAttrType.AttackSpeed)
             {
                 return Mathf.Max(0.05f, synthesized);
+            }
+
+            if (key == EAttrType.CritRate)
+            {
+                return Mathf.Clamp01(synthesized);
+            }
+
+            if (key == EAttrType.CritDamage)
+            {
+                return Mathf.Max(1f, synthesized);
             }
 
             return Mathf.Max(0f, synthesized);

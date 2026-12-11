@@ -25,6 +25,7 @@ namespace Game.Config
         Sequence = 9,
         RandomOne = 10,
         ApplyBuff = 11,
+        EquipTempWeapon = 12,
     }
 
 } 

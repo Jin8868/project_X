@@ -28,6 +28,7 @@ public abstract partial class BulletEffectConfig : Luban.BeanBase
             case AoeBulletEffectConfig.__ID__: return new AoeBulletEffectConfig(_buf);
             case KnockbackBulletEffectConfig.__ID__: return new KnockbackBulletEffectConfig(_buf);
             case ApplyBuffBulletEffectConfig.__ID__: return new ApplyBuffBulletEffectConfig(_buf);
+            case ChainLightningBulletEffectConfig.__ID__: return new ChainLightningBulletEffectConfig(_buf);
             default: throw new SerializationException();
         }
     }

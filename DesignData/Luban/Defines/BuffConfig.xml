@@ -11,6 +11,9 @@
     <var name="value" type="float"/>
     <var name="tick_interval" type="float"/>
     <var name="tick_value" type="float"/>
+    <var name="tick_atk_ratio" type="float"/>
+    <var name="vfx_art_id" type="int"/>
+    <var name="status_tag" type="string"/>
   </bean>
   <table name="BuffConfigTable" value="BuffConfig" mode="list" input="BuffConfig.xlsx" group="c"/>
 </module>

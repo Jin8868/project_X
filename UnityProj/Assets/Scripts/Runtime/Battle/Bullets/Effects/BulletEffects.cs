@@ -27,6 +27,9 @@ namespace Game.Battle
         /// <inheritdoc/>
         public int ArtID => m_artID;
 
+        /// <summary>获取单体攻击力倍率（供子弹计算主伤害倍率）。</summary>
+        public float AtkRatio => m_atkRatio;
+
         /// <inheritdoc/>
         public void Apply(Bullet bullet, CombatUnitBase hitTarget, Vector2 impactPoint)
         {
@@ -35,7 +38,7 @@ namespace Game.Battle
                 return;
             }
 
-            float damage = bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio;
+            float damage = bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * bullet.DamageScale;
             if (damage > 0f)
             {
                 hitTarget.TakeDamage(bullet.Owner, damage);
@@ -52,6 +55,7 @@ namespace Game.Battle
     {
         private readonly float m_radius; // 爆炸范围半径。
         private readonly float m_atkRatio; // 范围伤害攻击倍率（可为 0 仅执行子效果）。
+        private readonly bool m_scaleByBulletRatio; // 是否跟随子弹主伤害倍率折算，避免多发武器超模。
         private readonly IBulletEffect[] m_subEffects; // 递归子效果数组（深度限制 <= 1）。
         private readonly EUnitTag m_requiredTags; // 要求目标包含的标签掩码。
         private readonly EUnitTag m_excludedTags; // 要求目标排除的标签掩码（如 !boss）。
@@ -67,16 +71,19 @@ namespace Game.Battle
         /// <param name="requiredTags">要求包含的标签掩码。</param>
         /// <param name="excludedTags">要求排除的标签掩码。</param>
         /// <param name="artID">爆炸特效美术 ID。</param>
+        /// <param name="scaleByBulletRatio">是否按子弹主倍率折算范围伤害。</param>
         public AoeBulletEffect(
             float radius,
             float atkRatio,
             IBulletEffect[] subEffects,
             EUnitTag requiredTags,
             EUnitTag excludedTags,
-            int artID)
+            int artID,
+            bool scaleByBulletRatio = false)
         {
             m_radius = Mathf.Max(0.1f, radius);
             m_atkRatio = Mathf.Max(0f, atkRatio);
+            m_scaleByBulletRatio = scaleByBulletRatio;
             m_subEffects = subEffects ?? Array.Empty<IBulletEffect>();
             m_requiredTags = requiredTags;
             m_excludedTags = excludedTags;
@@ -85,6 +92,9 @@ namespace Game.Battle
 
         /// <inheritdoc/>
         public int ArtID => m_artID;
+
+        /// <summary>获取范围伤害倍率。</summary>
+        public float AtkRatio => m_atkRatio;
 
         /// <inheritdoc/>
         public void Apply(Bullet bullet, CombatUnitBase hitTarget, Vector2 impactPoint)
@@ -105,7 +115,10 @@ namespace Game.Battle
                 m_excludedTags,
                 m_targetBuffer);
 
-            float damage = m_atkRatio > 0f ? bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio : 0f;
+            float bulletFactor = m_scaleByBulletRatio ? bullet.PrimaryDamageRatio : 1f;
+            float damage = m_atkRatio > 0f
+                ? bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * bulletFactor * bullet.DamageScale
+                : 0f;
             int targetCount = m_targetBuffer.Count;
             for (int index = 0; index < targetCount; index++)
             {
@@ -184,12 +197,17 @@ namespace Game.Battle
     }
 
     /// <summary>
-    /// 命中挂 Buff 效果（ApplyBuff）：直接接通 BuffContainer.AddBuff，走完整叠层与免疫校验。
+    /// 命中挂 Buff 效果（ApplyBuff）：支持基础触发概率与武器 proc_rate 折算，走完整叠层与免疫校验。
     /// </summary>
     public sealed class ApplyBuffBulletEffect : IBulletEffect
     {
+        private const int FREEZEBUFFID = 307; // 极寒冰冻 Buff ID（Boss 免疫时转强力减速）。
+        private const int BOSSSLOWFALLBACKBUFFID = 105; // Boss 免疫硬控时的强力减速回退 Buff ID。
+
         private readonly int m_buffID; // 目标 Buff ID。
         private readonly int m_stackCount; // 施加层数。
+        private readonly float m_chance; // 基础触发概率（0~1）。
+        private readonly bool m_useProcRate; // 是否乘以武器触发系数 proc_rate。
         private readonly int m_artID; // 特效美术配置 ID。
 
         /// <summary>
@@ -198,10 +216,19 @@ namespace Game.Battle
         /// <param name="buffID">Buff 配置 ID。</param>
         /// <param name="stackCount">叠加层数。</param>
         /// <param name="artID">特效美术 ID。</param>
-        public ApplyBuffBulletEffect(int buffID, int stackCount, int artID)
+        /// <param name="chance">基础触发概率（0~1，默认 1）。</param>
+        /// <param name="useProcRate">是否乘武器触发系数（默认 false）。</param>
+        public ApplyBuffBulletEffect(
+            int buffID,
+            int stackCount,
+            int artID,
+            float chance = 1f,
+            bool useProcRate = false)
         {
             m_buffID = buffID;
             m_stackCount = Mathf.Max(1, stackCount);
+            m_chance = Mathf.Clamp01(chance);
+            m_useProcRate = useProcRate;
             m_artID = artID;
         }
 
@@ -216,10 +243,143 @@ namespace Game.Battle
                 return;
             }
 
-            if (hitTarget.Buffs.AddBuff(m_buffID, bullet.Owner, m_stackCount))
+            float effectiveChance = m_useProcRate ? Mathf.Clamp01(m_chance * bullet.ProcRate) : m_chance;
+            if (effectiveChance < 1f)
+            {
+                float roll = bullet.Simulation != null
+                    ? bullet.Simulation.NextRandomFloat()
+                    : UnityEngine.Random.value;
+                if (roll >= effectiveChance)
+                {
+                    return;
+                }
+            }
+
+            // 若目标免疫冰冻硬控（如 Boss），冰冻 Buff 自动降级为强力减速，保证寒冰流对 Boss 仍有收益。
+            int targetBuffID = (m_buffID == FREEZEBUFFID && hitTarget.HasTag(EUnitTag.StunImmune))
+                ? BOSSSLOWFALLBACKBUFFID
+                : m_buffID;
+
+            if (hitTarget.Buffs.AddBuff(targetBuffID, bullet.Owner, m_stackCount))
             {
                 bullet.NotifyEffectTriggered(m_artID, hitTarget.Position);
             }
+        }
+    }
+
+    /// <summary>
+    /// 连锁闪电效果（ChainLightning）：命中目标后在半径内依次弹射最多 maxTargets 名未重复敌人，支持每跳衰减与主弹倍率折算。
+    /// </summary>
+    public sealed class ChainLightningBulletEffect : IBulletEffect
+    {
+        private readonly int m_maxTargets; // 命中后最大额外弹射目标数。
+        private readonly float m_chainRadius; // 单次弹射搜索半径。
+        private readonly float m_atkRatio; // 首跳伤害倍率。
+        private readonly float m_damageDecay; // 每跳伤害衰减系数（0~1）。
+        private readonly bool m_scaleByBulletRatio; // 是否乘主弹伤害倍率。
+        private readonly EUnitTag m_requiredTags; // 要求包含的标签掩码。
+        private readonly EUnitTag m_excludedTags; // 要求排除的标签掩码。
+        private readonly int m_artID; // 闪电特效美术配置 ID。
+        private readonly List<CombatUnitBase> m_queryBuffer =
+            new List<CombatUnitBase>(16); // 范围查询复用缓冲。
+        private readonly List<CombatUnitBase> m_visitedBuffer =
+            new List<CombatUnitBase>(8); // 单次闪电链去重缓冲。
+
+        /// <summary>
+        /// 构造连锁闪电子弹效果。
+        /// </summary>
+        /// <param name="maxTargets">最大弹射目标数。</param>
+        /// <param name="chainRadius">单跳搜索半径。</param>
+        /// <param name="atkRatio">首跳伤害倍率。</param>
+        /// <param name="damageDecay">每跳衰减系数。</param>
+        /// <param name="scaleByBulletRatio">是否按子弹主倍率折算。</param>
+        /// <param name="requiredTags">要求包含标签。</param>
+        /// <param name="excludedTags">要求排除标签。</param>
+        /// <param name="artID">特效美术 ID。</param>
+        public ChainLightningBulletEffect(
+            int maxTargets,
+            float chainRadius,
+            float atkRatio,
+            float damageDecay,
+            bool scaleByBulletRatio,
+            EUnitTag requiredTags,
+            EUnitTag excludedTags,
+            int artID)
+        {
+            m_maxTargets = Mathf.Max(1, maxTargets);
+            m_chainRadius = Mathf.Max(0.5f, chainRadius);
+            m_atkRatio = Mathf.Max(0f, atkRatio);
+            m_damageDecay = Mathf.Clamp(damageDecay, 0.1f, 1f);
+            m_scaleByBulletRatio = scaleByBulletRatio;
+            m_requiredTags = requiredTags;
+            m_excludedTags = excludedTags;
+            m_artID = artID;
+        }
+
+        /// <inheritdoc/>
+        public int ArtID => m_artID;
+
+        /// <inheritdoc/>
+        public void Apply(Bullet bullet, CombatUnitBase hitTarget, Vector2 impactPoint)
+        {
+            if (bullet == null || bullet.Owner == null || bullet.Simulation == null || m_atkRatio <= 0f)
+            {
+                return;
+            }
+
+            m_visitedBuffer.Clear();
+            if (hitTarget != null)
+            {
+                m_visitedBuffer.Add(hitTarget);
+            }
+
+            float bulletFactor = m_scaleByBulletRatio ? bullet.PrimaryDamageRatio : 1f;
+            float currentDamage = bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * bulletFactor * bullet.DamageScale;
+            Vector2 currentOrigin = hitTarget != null ? hitTarget.Position : impactPoint;
+
+            for (int jump = 0; jump < m_maxTargets; jump++)
+            {
+                m_queryBuffer.Clear();
+                bullet.Simulation.UnitManager.QueryEnemiesInRadius(
+                    bullet.Owner,
+                    currentOrigin,
+                    m_chainRadius,
+                    m_requiredTags,
+                    m_excludedTags,
+                    m_queryBuffer);
+
+                CombatUnitBase nextTarget = null;
+                float bestDistSq = float.MaxValue;
+                for (int index = 0; index < m_queryBuffer.Count; index++)
+                {
+                    CombatUnitBase candidate = m_queryBuffer[index];
+                    if (!candidate.IsAlive || m_visitedBuffer.Contains(candidate))
+                    {
+                        continue;
+                    }
+
+                    float distSq = (candidate.Position - currentOrigin).sqrMagnitude;
+                    if (distSq < bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        nextTarget = candidate;
+                    }
+                }
+
+                if (nextTarget == null)
+                {
+                    break;
+                }
+
+                m_visitedBuffer.Add(nextTarget);
+                nextTarget.TakeDamage(bullet.Owner, currentDamage);
+                bullet.NotifyEffectTriggered(m_artID, nextTarget.Position);
+                currentOrigin = nextTarget.Position;
+                currentDamage *= m_damageDecay;
+            }
+
+            m_queryBuffer.Clear();
+            m_visitedBuffer.Clear();
         }
     }
 
@@ -299,7 +459,8 @@ namespace Game.Battle
                 subEffects,
                 requiredTags,
                 excludedTags,
-                config.ArtId);
+                config.ArtId,
+                config.ScaleByBulletRatio);
         }
     }
 
@@ -335,7 +496,58 @@ namespace Game.Battle
                 throw new FormatException($"[BulletEffect] {context.SourceContext} 的 stack_count 必须大于 0。");
             }
 
-            return new ApplyBuffBulletEffect(config.BuffId, config.StackCount, config.ArtId);
+            if (config.Chance < 0f || config.Chance > 1f)
+            {
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 chance 必须在 [0, 1] 内。");
+            }
+
+            return new ApplyBuffBulletEffect(
+                config.BuffId,
+                config.StackCount,
+                config.ArtId,
+                config.Chance,
+                config.UseProcRate);
+        }
+    }
+
+    /// <summary>连锁闪电效果强类型配置构建器（直接消费 Luban 多态 ChainLightningBulletEffectConfig）。</summary>
+    public sealed class ChainLightningEffectBuilder : IBulletEffectBuilder<ChainLightningBulletEffectConfig>
+    {
+        /// <inheritdoc/>
+        public IBulletEffect Build(ChainLightningBulletEffectConfig config, BulletEffectBuildContext context)
+        {
+            if (config.MaxTargets <= 0)
+            {
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 max_targets 必须大于 0。");
+            }
+
+            if (config.ChainRadius <= 0f)
+            {
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 chain_radius 必须大于 0。");
+            }
+
+            if (config.AtkRatio < 0f)
+            {
+                throw new FormatException($"[BulletEffect] {context.SourceContext} 的 atk_ratio 不能为负数。");
+            }
+
+            EUnitTag requiredTags;
+            EUnitTag excludedTags;
+            UnitTagRegistry.ParseTagFilter(
+                config.TagFilter,
+                context.SourceContext,
+                out requiredTags,
+                out excludedTags);
+
+            return new ChainLightningBulletEffect(
+                config.MaxTargets,
+                config.ChainRadius,
+                config.AtkRatio,
+                config.DamageDecay,
+                config.ScaleByBulletRatio,
+                requiredTags,
+                excludedTags,
+                config.ArtId);
         }
     }
 }

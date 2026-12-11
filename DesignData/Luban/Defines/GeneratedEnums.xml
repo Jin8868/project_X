@@ -17,6 +17,13 @@
     <var name="AnyOf" value="6" />
     <var name="Not" value="7" />
   </enum>
+  <enum name="EItemCategory">
+    <var name="Currency" value="0" />
+    <var name="Material" value="1" />
+    <var name="Ticket" value="2" />
+    <var name="Consumable" value="3" />
+    <var name="Fragment" value="4" />
+  </enum>
   <enum name="EBuffAttr">
     <var name="MaxHp" value="0" />
     <var name="Atk" value="1" />
@@ -25,11 +32,39 @@
     <var name="MoveSpeed" value="4" />
     <var name="IncomingDamage" value="5" />
     <var name="Stun" value="6" />
+    <var name="CritRate" value="7" />
+    <var name="CritDamage" value="8" />
+    <var name="DamageBonus" value="9" />
+    <var name="ArmorBreak" value="10" />
+    <var name="BurnDamageBonus" value="11" />
+    <var name="ExtraBulletCount" value="12" />
+    <var name="ExtraPierceCount" value="13" />
+    <var name="OnHitExplosionLevel" value="14" />
+    <var name="OnHitLightningLevel" value="15" />
+    <var name="OnHitFreezeLevel" value="16" />
+    <var name="OnHitBurnLevel" value="17" />
+    <var name="OnHitArmorBreakLevel" value="18" />
+    <var name="OnHitVulnerableLevel" value="19" />
+    <var name="OnHitSlowLevel" value="20" />
   </enum>
   <enum name="EBulletMoverType">
     <var name="Line" value="0" />
     <var name="Homing" value="1" />
     <var name="Parabola" value="2" />
+  </enum>
+  <enum name="EEquipmentQuality">
+    <var name="Green" value="0" />
+    <var name="Blue" value="1" />
+    <var name="Purple" value="2" />
+  </enum>
+  <enum name="EEquipmentAscendAttr">
+    <var name="None" value="0" />
+    <var name="WeaponPassive" value="1" />
+    <var name="CritRate" value="2" />
+    <var name="AttackSpeed" value="3" />
+    <var name="Defense" value="4" />
+    <var name="CritDamage" value="5" />
+    <var name="WaveHealRatio" value="6" />
   </enum>
   <enum name="EBuffModifierOp">
     <var name="Add" value="0" />
@@ -54,10 +89,19 @@
     <var name="Sequence" value="9" />
     <var name="RandomOne" value="10" />
     <var name="ApplyBuff" value="11" />
+    <var name="EquipTempWeapon" value="12" />
   </enum>
   <enum name="EHomingLostPolicy">
     <var name="FlyStraight" value="0" />
     <var name="Despawn" value="1" />
+  </enum>
+  <enum name="EEquipmentSlot">
+    <var name="Weapon" value="0" />
+    <var name="Gloves" value="1" />
+    <var name="Battery" value="2" />
+    <var name="Vest" value="3" />
+    <var name="Helmet" value="4" />
+    <var name="Spring" value="5" />
   </enum>
   <enum name="EBulletHitType">
     <var name="Single" value="0" />
@@ -68,11 +112,16 @@
     <var name="Aoe" value="1" />
     <var name="Knockback" value="2" />
     <var name="ApplyBuff" value="3" />
+    <var name="ChainLightning" value="4" />
   </enum>
   <enum name="EArtType">
     <var name="Unit" value="0" />
     <var name="Bullet" value="1" />
     <var name="Effect" value="2" />
+  </enum>
+  <enum name="EGachaRewardType">
+    <var name="Item" value="0" />
+    <var name="Equipment" value="1" />
   </enum>
   <enum name="EBuffStackRule">
     <var name="Refresh" value="0" />
@@ -90,11 +139,30 @@
     <var name="AllAllies" value="2" />
     <var name="Target" value="3" />
   </enum>
+  <enum name="EStatSourceSystem">
+    <var name="Base" value="0" />
+    <var name="Equipment" value="1" />
+    <var name="Talent" value="2" />
+    <var name="Gem" value="3" />
+    <var name="Skin" value="4" />
+    <var name="Mecha" value="5" />
+    <var name="Collection" value="6" />
+  </enum>
   <enum name="ETargetStrategy">
     <var name="Nearest" value="0" />
     <var name="LowestHp" value="1" />
     <var name="Frontmost" value="2" />
     <var name="Densest" value="3" />
+  </enum>
+  <enum name="ESkillRarity">
+    <var name="Green" value="0" />
+    <var name="Blue" value="1" />
+    <var name="Purple" value="2" />
+    <var name="Mythic" value="3" />
+  </enum>
+  <enum name="EEquipmentPrimaryAttr">
+    <var name="Atk" value="0" />
+    <var name="MaxHp" value="1" />
   </enum>
   <enum name="EUIJumpMode">
     <var name="Overlay" value="0" />

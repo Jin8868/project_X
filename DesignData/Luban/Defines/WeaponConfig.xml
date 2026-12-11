@@ -1,12 +1,16 @@
 <module name="">
   <bean name="WeaponConfig">
     <var name="id" type="int"/>
+    <var name="quality" type="EEquipmentQuality"/>
     <var name="fire_interval" type="float"/>
     <var name="bullet_count" type="int"/>
     <var name="spread" type="float"/>
+    <var name="proc_rate" type="float"/>
     <var name="targeting" type="ETargetStrategy"/>
     <var name="tag_filter" type="string"/>
     <var name="bullet_id" type="int#ref=BulletConfigTable"/>
+    <var name="spine_attachment" type="string"/>
+    <var name="vfx_glow_key" type="string"/>
   </bean>
   <table name="WeaponConfigTable" value="WeaponConfig" input="WeaponConfig.xlsx" index="id" group="c"/>
 </module>
