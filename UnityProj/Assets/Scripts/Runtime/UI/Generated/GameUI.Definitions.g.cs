@@ -17,7 +17,7 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(7);
+            var definitions = new Dictionary<string, UIDefinition>(9);
             AddDefinitions0(definitions);
             return definitions;
         }
@@ -93,6 +93,39 @@ namespace Game.UI
                 new UIDefinitionBuilder<HomeUIView, HomeUIController>("HomeUI")
                     .Location("Prefabs/UI/HomeUI/HomeUI")
                     .Layer(UILayer.WINDOW)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 RewardPopupUI 的静态界面定义。
+            definitions.Add(
+                "RewardPopupUI",
+                new UIDefinitionBuilder<
+                    RewardPopupUIView,
+                    RewardPopupUIController,
+                    RewardPopupUIData>("RewardPopupUI")
+                    .Location("Prefabs/UI/RewardPopupUI/RewardPopupUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 SettingsUI 的静态界面定义。
+            definitions.Add(
+                "SettingsUI",
+                new UIDefinitionBuilder<SettingsUIView, SettingsUIController>("SettingsUI")
+                    .Location("Prefabs/UI/SettingsUI/SettingsUI")
+                    .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
                     .Background(UIBackgroundMode.None)
                     .Input(UIInputMode.Block)

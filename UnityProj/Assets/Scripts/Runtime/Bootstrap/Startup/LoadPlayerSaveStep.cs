@@ -26,8 +26,9 @@ namespace Game
             PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
             await saveModel.LoadAsync(cancellationToken);
 
-            // 存档就绪后立即补算一次离线体力恢复。
+            // 存档就绪后立即补算离线体力并应用本地音频与帧率设置。
             ModelManager.Instance.Get<StaminaModel>().SyncRegen();
+            ModelManager.Instance.Get<SettingsModel>().ApplySavedSettings();
             cancellationToken.ThrowIfCancellationRequested();
             loadingSession?.CompleteStep();
         }

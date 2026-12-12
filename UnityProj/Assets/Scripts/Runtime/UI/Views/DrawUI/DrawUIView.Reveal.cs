@@ -159,7 +159,7 @@ namespace Game.UI
                 }
             }
 
-            HideTenResults();
+            ResetRevealSequence();
             if (m_revealAudio != null)
             {
                 m_revealAudio.Stop();

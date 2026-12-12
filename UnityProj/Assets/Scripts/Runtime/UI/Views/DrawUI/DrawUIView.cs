@@ -95,16 +95,6 @@ namespace Game.UI
         private UnityEngine.RectTransform m_rtBannerSlot;
 
         public UnityEngine.RectTransform RtBannerSlot => m_rtBannerSlot;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.RectTransform m_rtDrawResults;
-
-        public UnityEngine.RectTransform RtDrawResults => m_rtDrawResults;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnDismissDrawResults;
-
-        public UnityEngine.UI.Button BtnDismissDrawResults => m_btnDismissDrawResults;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>
@@ -130,11 +120,6 @@ namespace Game.UI
             /// Animation4 自定义动效 Key。
             /// </summary>
             public const string ANIMATION4 = "Animation4";
-
-            /// <summary>
-            /// Animation5 自定义动效 Key。
-            /// </summary>
-            public const string ANIMATION5 = "Animation5";
         }
         // </alloy-generated-animation-keys>
     }

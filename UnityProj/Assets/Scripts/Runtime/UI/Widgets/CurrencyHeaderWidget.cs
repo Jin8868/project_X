@@ -255,6 +255,7 @@ namespace Game.UI
 
             ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
             ModelManager.Instance.Get<StaminaModel>().StaminaChanged += HandleStaminaChanged;
+            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleSaveReset;
             m_isSubscribed = true;
         }
 
@@ -268,6 +269,7 @@ namespace Game.UI
 
             ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
             ModelManager.Instance.Get<StaminaModel>().StaminaChanged -= HandleStaminaChanged;
+            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleSaveReset;
             m_isSubscribed = false;
         }
 
@@ -298,6 +300,11 @@ namespace Game.UI
             }
 
             RefreshStaminaSlotOnly(ModelManager.Instance.Get<StaminaModel>(), true);
+        }
+
+        private void HandleSaveReset()
+        {
+            RefreshAll(false);
         }
 
         private void RefreshStaminaSlotOnly(StaminaModel staminaModel, bool playPulse)

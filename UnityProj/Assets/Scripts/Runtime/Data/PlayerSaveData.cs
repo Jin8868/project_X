@@ -10,7 +10,22 @@ namespace Game.Data
     public sealed class PlayerSaveData
     {
         /// <summary>存档结构版本号，用于后续迁移兼容。</summary>
-        public int SchemaVersion = 1;
+        public int SchemaVersion = 3;
+
+        /// <summary>背景音乐是否开启。</summary>
+        public bool MusicEnabled = true;
+
+        /// <summary>背景音乐音量（0~1）。</summary>
+        public float MusicVolume = 1f;
+
+        /// <summary>游戏音效是否开启。</summary>
+        public bool SfxEnabled = true;
+
+        /// <summary>游戏音效音量（0~1）。</summary>
+        public float SfxVolume = 1f;
+
+        /// <summary>目标渲染帧率（30 或 60）。</summary>
+        public int TargetFrameRate = 60;
 
         /// <summary>当前已通关的最高关卡 ID，0 表示尚未通关任何关卡。</summary>
         public int HighestClearedLevelID;

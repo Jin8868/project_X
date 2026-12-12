@@ -15,7 +15,8 @@ namespace Game.Data
     /// </summary>
     public sealed class PlayerSaveModel : ModelBase
     {
-        private const int CURRENTSCHEMAVERSION = 1; // 当前存档结构版本号。
+        private const int CURRENTSCHEMAVERSION = 3; // 当前存档结构版本号。
+        private const int DEFAULTTARGETFRAMERATE = 60; // 默认目标渲染帧率。
         private const long INITIALGOLD = 1500; // 新建存档初始金币数量。
         private const long INITIALGEM = 200; // 新建存档初始钻石数量。
         private const long INITIALGEARPART = 20; // 新建存档初始通用强化零件数量。
@@ -28,6 +29,11 @@ namespace Game.Data
         private bool m_isLoaded; // 是否已完成首次存档加载。
         private bool m_isSaving; // 当前是否正处于异步写盘过程中。
         private bool m_hasPendingSave; // 写盘期间是否产生了新的脏数据需要补存。
+
+        /// <summary>
+        /// 玩家存档被重置为默认初始状态后触发，通知各界面与业务模型同步刷新。
+        /// </summary>
+        public event Action SaveReset;
 
         /// <summary>
         /// 获取当前内存中的玩家存档对象；若尚未异步加载则先返回默认内存存档。
@@ -151,6 +157,17 @@ namespace Game.Data
 
             m_data.HighestClearedLevelID = levelID;
             RequestSave();
+        }
+
+        /// <summary>
+        /// 将本地存档重置为初始新号状态并立即请求写盘（供开发期设置页重置存档使用）。
+        /// </summary>
+        public void ResetToDefault()
+        {
+            m_data = CreateDefaultSaveData();
+            m_isLoaded = true;
+            RequestSave();
+            SaveReset?.Invoke();
         }
 
         /// <summary>
@@ -384,6 +401,7 @@ namespace Game.Data
         {
             m_hasPendingSave = false;
             m_isSaving = false;
+            SaveReset = null;
         }
 
         private void EnsureInitializedInMemory()
@@ -415,6 +433,11 @@ namespace Game.Data
             PlayerSaveData data = new PlayerSaveData
             {
                 SchemaVersion = CURRENTSCHEMAVERSION,
+                MusicEnabled = true,
+                MusicVolume = 1f,
+                SfxEnabled = true,
+                SfxVolume = 1f,
+                TargetFrameRate = DEFAULTTARGETFRAMERATE,
                 HighestClearedLevelID = 0,
                 CurrentStamina = staminaMax,
                 LastStaminaRegenUtcSeconds = utcNow,
@@ -455,10 +478,29 @@ namespace Game.Data
                 data.PendingEquipments = new List<GachaEquipmentRecordEntry>();
             }
 
-            if (data.SchemaVersion <= 0)
+            if (data.SchemaVersion < 2)
             {
+                data.MusicEnabled = true;
+                data.MusicVolume = 1f;
+                data.SfxEnabled = true;
+                data.SfxVolume = 1f;
+                data.TargetFrameRate = DEFAULTTARGETFRAMERATE;
                 data.SchemaVersion = CURRENTSCHEMAVERSION;
             }
+            else if (data.SchemaVersion < 3)
+            {
+                data.MusicVolume = data.MusicEnabled ? 1f : 0f;
+                data.SfxVolume = data.SfxEnabled ? 1f : 0f;
+                data.SchemaVersion = CURRENTSCHEMAVERSION;
+            }
+
+            if (data.TargetFrameRate != 30 && data.TargetFrameRate != 60)
+            {
+                data.TargetFrameRate = DEFAULTTARGETFRAMERATE;
+            }
+
+            data.MusicVolume = Mathf.Clamp01(data.MusicVolume);
+            data.SfxVolume = Mathf.Clamp01(data.SfxVolume);
 
             if (data.CurrentStamina < 0)
             {

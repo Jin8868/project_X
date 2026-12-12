@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using AlloyFramework;
 using AlloyFramework.GM;
+using AlloyFramework.UI;
+using Cysharp.Threading.Tasks;
 using Game.Config;
+using Game.UI;
 using UnityEngine.Scripting;
 
 namespace Game.Data
@@ -81,6 +85,70 @@ namespace Game.Data
         public void AddQuickGems()
         {
             AddAndLog(GameDefine.ItemID.GEM, QUICKGEMCOUNT);
+        }
+
+        /// <summary>
+        /// 快捷执行紫装碎片 20 合 1（碎片不足时自动补足至 20 片），并弹出通用恭喜获得弹窗。
+        /// </summary>
+        [Preserve]
+        [GMCommand("道具/测试紫装碎片20合1")]
+        public void TestPurpleFragmentSynthesis()
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法测试碎片合成。");
+                return;
+            }
+
+            InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            int cost = inventoryModel.PurpleFragmentSynthesisCost;
+            long owned = inventoryModel.GetCount(GameDefine.ItemID.PURPLEFRAGMENT);
+            if (owned < cost)
+            {
+                inventoryModel.AddItem(GameDefine.ItemID.PURPLEFRAGMENT, cost - owned);
+            }
+
+            PurpleFragmentSynthesisResult result = inventoryModel.TrySynthesizePurpleFragment();
+            if (!result.Succeeded)
+            {
+                AlloyDebug.Warning($"[InventoryGM] 紫装碎片合成失败：{result.Message}");
+                return;
+            }
+
+            AlloyDebug.Log($"[InventoryGM] {result.Message}");
+            if (UIManager.Instance != null)
+            {
+                RewardPopupUIData popupData = RewardPopupUIData.CreateSingleEquipment(
+                    result.EquipmentID,
+                    EEquipmentQuality.Purple,
+                    "碎片合成成功",
+                    $"消耗 {result.ConsumedFragments} 片紫装碎片");
+                UIManager.Instance.OpenAsync(GameUI.RewardPopupUI, popupData).Forget();
+            }
+        }
+
+        /// <summary>
+        /// 打开通用恭喜获得弹窗预览多物品与紫色装备混排展示效果。
+        /// </summary>
+        [Preserve]
+        [GMCommand("界面/预览恭喜获得弹窗")]
+        public void PreviewRewardPopup()
+        {
+            if (UIManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] UIManager 尚未就绪，无法预览恭喜获得弹窗。");
+                return;
+            }
+
+            List<RewardPopupEntry> entries = new List<RewardPopupEntry>(4)
+            {
+                new RewardPopupEntry(ERewardDisplayKind.Item, GameDefine.ItemID.GOLD, 1200),
+                new RewardPopupEntry(ERewardDisplayKind.Item, GameDefine.ItemID.GEM, 150),
+                new RewardPopupEntry(ERewardDisplayKind.Item, GameDefine.ItemID.GEARPART, 25),
+                new RewardPopupEntry(ERewardDisplayKind.Equipment, 10301, 1, true, EEquipmentQuality.Purple),
+            };
+            RewardPopupUIData popupData = new RewardPopupUIData(entries, "恭喜获得", "测试活动奖励发放");
+            UIManager.Instance.OpenAsync(GameUI.RewardPopupUI, popupData).Forget();
         }
 
         private static void AddAndLog(int itemID, long count)

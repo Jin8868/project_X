@@ -44,6 +44,24 @@ namespace Game.UI
             (UIDefinition<HomeUIView, HomeUIController>)m_definitions["HomeUI"];
 
         /// <summary>
+        /// RewardPopupUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            RewardPopupUIView,
+            RewardPopupUIController,
+            RewardPopupUIData> RewardPopupUI =>
+            (UIDefinition<
+                RewardPopupUIView,
+                RewardPopupUIController,
+                RewardPopupUIData>)m_definitions["RewardPopupUI"];
+
+        /// <summary>
+        /// SettingsUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<SettingsUIView, SettingsUIController> SettingsUI =>
+            (UIDefinition<SettingsUIView, SettingsUIController>)m_definitions["SettingsUI"];
+
+        /// <summary>
         /// SkillChoiceUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<SkillChoiceUIView, SkillChoiceUIController> SkillChoiceUI =>

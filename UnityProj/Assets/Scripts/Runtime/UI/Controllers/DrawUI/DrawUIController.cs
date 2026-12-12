@@ -16,6 +16,9 @@ namespace Game.UI
     /// </summary>
     public sealed class DrawUIController : UIController<DrawUIView>
     {
+        private readonly List<GachaRewardEntry> m_pendingPopupRewards =
+            new List<GachaRewardEntry>(); // 开盒演出结束后待交由通用恭喜获得弹窗展示的奖励缓存。
+
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中。
         private bool m_isProcessingDraw; // 是否正处于广告等待、图标准备或开盒演出锁定状态。
         private bool m_isSubscribed; // 是否已订阅背包与卡池状态变更事件。
@@ -34,10 +37,9 @@ namespace Game.UI
                 ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
                 : null;
 
-            // 注册框架动效帧事件音效、跳过开盒、总览关闭、四类抽卡按钮与底部导航页签。
-            View.BtnDismissDrawResults?.onClick.AddListener(View.HideTenResults);
+            // 注册框架动效帧事件音效、跳过开盒、开盒结束弹窗回调、四类抽卡按钮与底部导航页签。
             View.SkipRevealButton?.onClick.AddListener(View.SkipRemainingReveals);
-            View.TenResultsDismissed += HandleTenResultsDismissed;
+            View.RevealSequenceCompleted += HandleRevealSequenceCompleted;
             View.AnimationEventReceived += View.PlayRevealSound;
             View.BtnDraw1?.onClick.AddListener(HandleDraw1Clicked);
             View.BtnDraw10?.onClick.AddListener(HandleDraw10Clicked);
@@ -115,6 +117,7 @@ namespace Game.UI
         {
             CancelAsyncOperations();
             UnsubscribeModels();
+            m_pendingPopupRewards.Clear();
             m_isProcessingDraw = false;
             m_isOpeningSupply = false;
             View.CancelDrawResult();
@@ -141,9 +144,9 @@ namespace Game.UI
         {
             CancelAsyncOperations();
             UnsubscribeModels();
-            View.BtnDismissDrawResults?.onClick.RemoveListener(View.HideTenResults);
+            m_pendingPopupRewards.Clear();
             View.SkipRevealButton?.onClick.RemoveListener(View.SkipRemainingReveals);
-            View.TenResultsDismissed -= HandleTenResultsDismissed;
+            View.RevealSequenceCompleted -= HandleRevealSequenceCompleted;
             View.AnimationEventReceived -= View.PlayRevealSound;
             View.BtnDraw1?.onClick.RemoveListener(HandleDraw1Clicked);
             View.BtnDraw10?.onClick.RemoveListener(HandleDraw10Clicked);
@@ -474,10 +477,18 @@ namespace Game.UI
                     revealItems[index] = new DrawRevealItem(revealType, icon, entry.Count, usePurpleFrame);
                 }
 
-                // 单抽与十连统一走“全屏黑幕居中开盒 → 弹出恭喜获得总览”闭环，点击继续收起。
+                // 缓存本轮结算奖励，待开盒演出完成或跳过后弹出通用恭喜获得弹窗（RewardPopupUI）。
+                m_pendingPopupRewards.Clear();
+                for (int index = 0; index < rewards.Count; index++)
+                {
+                    m_pendingPopupRewards.Add(rewards[index]);
+                }
+
+                // 单抽与十连先播放全屏盲盒开盒动画，结束后由 HandleRevealSequenceCompleted 打开通用恭喜获得弹窗。
                 bool started = View.TryPlayDrawResults(revealItems);
                 if (!started)
                 {
+                    m_pendingPopupRewards.Clear();
                     m_isProcessingDraw = false;
                     RefreshBannerView(false);
                 }
@@ -522,10 +533,57 @@ namespace Game.UI
             }
         }
 
-        private void HandleTenResultsDismissed()
+        private void HandleRevealSequenceCompleted()
         {
-            m_isProcessingDraw = false;
-            RefreshBannerView(false);
+            if (m_pendingPopupRewards.Count == 0 || UIManager.Instance == null)
+            {
+                m_pendingPopupRewards.Clear();
+                m_isProcessingDraw = false;
+                RefreshBannerView(false);
+                return;
+            }
+
+            List<RewardPopupEntry> popupEntries = new List<RewardPopupEntry>(m_pendingPopupRewards.Count);
+            for (int index = 0; index < m_pendingPopupRewards.Count; index++)
+            {
+                GachaRewardEntry entry = m_pendingPopupRewards[index];
+                ERewardDisplayKind kind = entry.RewardType == EGachaRewardType.Equipment
+                    ? ERewardDisplayKind.Equipment
+                    : ERewardDisplayKind.Item;
+                bool hasQualityFrame = kind == ERewardDisplayKind.Equipment ||
+                    entry.Quality == EEquipmentQuality.Purple;
+                popupEntries.Add(new RewardPopupEntry(
+                    kind,
+                    entry.TargetID,
+                    entry.Count,
+                    hasQualityFrame,
+                    entry.Quality));
+            }
+
+            string subtitle = m_pendingPopupRewards.Count > 1 ? "玩具盲盒十连奖励" : "玩具盲盒单抽奖励";
+            m_pendingPopupRewards.Clear();
+            RewardPopupUIData popupData = new RewardPopupUIData(popupEntries, "恭喜获得", subtitle);
+            OpenRewardPopupAsync(popupData).Forget();
+        }
+
+        private async UniTaskVoid OpenRewardPopupAsync(RewardPopupUIData popupData)
+        {
+            try
+            {
+                if (UIManager.Instance != null)
+                {
+                    await UIManager.Instance.OpenAsync(GameUI.RewardPopupUI, popupData);
+                }
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[DrawUI] 打开通用恭喜获得弹窗失败：{exception}");
+            }
+            finally
+            {
+                m_isProcessingDraw = false;
+                RefreshBannerView(false);
+            }
         }
 
         private void HandleItemChanged(int itemID, long oldCount, long newCount)
