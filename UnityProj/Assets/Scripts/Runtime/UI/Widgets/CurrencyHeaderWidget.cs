@@ -15,9 +15,9 @@ namespace Game.UI
     public sealed class CurrencyHeaderWidget : MonoBehaviour
     {
         private const float STAMINATICKINTERVAL = 1f; // 体力倒计时刷新间隔（秒）。
-        private const float WIDTHFORTWOORLESS = 228f; // 展示 1~2 种货币时的统一紧凑槽位宽度。
-        private const float WIDTHFORTHREE = 212f; // 展示 3 种货币时的统一紧凑槽位宽度（同排等宽且留足右侧设置按钮空间）。
-        private const float WIDTHFORFOURORMORE = 186f; // 展示 4 种及以上货币时的统一紧凑槽位宽度。
+        private const float WIDTHFORTWOORLESS = 220f; // 展示 1~2 种货币时的统一紧凑槽位宽度。
+        private const float WIDTHFORTHREE = 204f; // 展示 3 种货币时的统一紧凑槽位宽度（预留右侧设置按钮与清晰间距）。
+        private const float WIDTHFORFOURORMORE = 174f; // 展示 4 种及以上货币时的统一紧凑槽位宽度。
 
         [SerializeField]
         private RectTransform m_slotContainer; // 货币槽位水平排列容器。

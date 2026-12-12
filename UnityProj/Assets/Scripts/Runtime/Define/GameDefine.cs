@@ -130,7 +130,7 @@ namespace Game
         public static class AssetPath
         {
             /// <summary>货币图标缺失时的兜底占位精灵地址。</summary>
-            public const string FALLBACKCURRENCYICON = "Atlas/UI/Common/Coin";
+            public const string FALLBACKCURRENCYICON = "Atlas/UI/Icons/Item_Coin";
 
             /// <summary>激励视频图标精灵地址。</summary>
             public const string REWARDVIDEOICON = "Atlas/UI/Common/RewardVideo";

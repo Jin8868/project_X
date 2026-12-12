@@ -34,8 +34,9 @@ namespace Game.UI
                 ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
                 : null;
 
-            // 注册框架动效帧事件音效、十连关闭回调、四类抽卡按钮与底部导航页签。
+            // 注册框架动效帧事件音效、跳过开盒、总览关闭、四类抽卡按钮与底部导航页签。
             View.BtnDismissDrawResults?.onClick.AddListener(View.HideTenResults);
+            View.SkipRevealButton?.onClick.AddListener(View.SkipRemainingReveals);
             View.TenResultsDismissed += HandleTenResultsDismissed;
             View.AnimationEventReceived += View.PlayRevealSound;
             View.BtnDraw1?.onClick.AddListener(HandleDraw1Clicked);
@@ -141,6 +142,7 @@ namespace Game.UI
             CancelAsyncOperations();
             UnsubscribeModels();
             View.BtnDismissDrawResults?.onClick.RemoveListener(View.HideTenResults);
+            View.SkipRevealButton?.onClick.RemoveListener(View.SkipRemainingReveals);
             View.TenResultsDismissed -= HandleTenResultsDismissed;
             View.AnimationEventReceived -= View.PlayRevealSound;
             View.BtnDraw1?.onClick.RemoveListener(HandleDraw1Clicked);
@@ -209,15 +211,12 @@ namespace Game.UI
                 return;
             }
 
-            // 刷新 50 抽大保底进度条与剩余抽数文案。
-            if (View.ImgGuaranteeFill != null)
-            {
-                View.ImgGuaranteeFill.fillAmount = snapshot.PityProgress;
-            }
+            // 刷新 50 抽大保底进度条（九宫格遮罩裁切）与剩余抽数文案。
+            View.SetGuaranteeProgress(snapshot.PityProgress);
 
             if (View.TmpGuaranteeRemaining != null)
             {
-                View.TmpGuaranteeRemaining.text = $"再抽 {snapshot.PityRemaining} 次必得史诗装备";
+                View.TmpGuaranteeRemaining.text = $"再抽 {snapshot.PityRemaining} 次必得紫色装备";
             }
 
             // 刷新单抽与十连的价格文案及优先消耗图标（盲盒券充足时切券，不足时切钻石）。
@@ -233,18 +232,18 @@ namespace Game.UI
 
             RefreshCostButtonIcons(snapshot, forceReloadCostIcons);
 
-            // 刷新免费广告单抽剩余次数与免费广告十连累计进度。
+            // 刷新免费看视频单抽剩余次数与看视频十连累计进度，明确标注“看视频”和次数。
             if (View.TmpFreeDraw1Label != null)
             {
                 View.TmpFreeDraw1Label.text = snapshot.DailyAdSingleRemaining > 0
-                    ? $"免费抽 1 次 ({snapshot.DailyAdSingleRemaining}/{snapshot.DailyAdSingleLimit})"
-                    : "今日已用完";
+                    ? $"看视频抽1次 ({snapshot.DailyAdSingleRemaining}/{snapshot.DailyAdSingleLimit})"
+                    : $"今日视频已用完 (0/{snapshot.DailyAdSingleLimit})";
             }
 
             if (View.TmpFreeDraw10Label != null)
             {
                 View.TmpFreeDraw10Label.text =
-                    $"免费抽 10 次 ({snapshot.AdTenProgress}/{snapshot.AdTenProgressTarget})";
+                    $"看{snapshot.AdTenProgressTarget}次视频十连 ({snapshot.AdTenProgress}/{snapshot.AdTenProgressTarget})";
             }
 
             // 刷新底部抽卡页签红点（有盲盒券或今日免费单抽剩余时亮起）。
@@ -475,26 +474,9 @@ namespace Game.UI
                     revealItems[index] = new DrawRevealItem(revealType, icon, entry.Count, usePurpleFrame);
                 }
 
-                if (revealItems.Length == 1)
-                {
-                    DrawRevealItem single = revealItems[0];
-                    bool started = View.TryPlayDrawResult(
-                        single.Result,
-                        single.Icon,
-                        HandleSingleRevealCompleted,
-                        token,
-                        single.Count);
-                    if (!started)
-                    {
-                        m_isProcessingDraw = false;
-                        RefreshBannerView(false);
-                    }
-
-                    return;
-                }
-
-                bool tenStarted = View.TryPlayTenDrawResults(revealItems);
-                if (!tenStarted)
+                // 单抽与十连统一走“全屏黑幕居中开盒 → 弹出恭喜获得总览”闭环，点击继续收起。
+                bool started = View.TryPlayDrawResults(revealItems);
+                if (!started)
                 {
                     m_isProcessingDraw = false;
                     RefreshBannerView(false);
@@ -538,17 +520,6 @@ namespace Game.UI
                 default:
                     return EDrawRevealResult.Green;
             }
-        }
-
-        private void HandleSingleRevealCompleted(Exception error)
-        {
-            if (error != null && !(error is OperationCanceledException))
-            {
-                AlloyDebug.Warning($"[DrawUI] 单抽开盒演出异常结束：{error.Message}");
-            }
-
-            m_isProcessingDraw = false;
-            RefreshBannerView(false);
         }
 
         private void HandleTenResultsDismissed()
