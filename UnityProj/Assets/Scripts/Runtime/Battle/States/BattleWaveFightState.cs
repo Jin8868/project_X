@@ -12,9 +12,11 @@ namespace Game.Battle
     {
         private const float DEFAULTSPAWNINTERVAL = 1.5f; // 波次未配置间隔时的默认刷怪间隔（秒）。
         private const float REVIVEPUSHBACKY = 3.5f; // 原地复活时将存活怪物向后击退的纵向距离。
+        private const float DOORWAYWIDTHRATIO = 0.90f; // 怪物在宽双开门处的横向展开系数。
+        private const float DOORWAYDEPTHSTEPY = 0.16f; // 门内纵深错位步长（避免同行重叠）。
 
         private static readonly float[] m_laneOffsets =
-            new float[] { 0f, -0.85f, 0.85f, -0.45f, 0.45f }; // 怪物落地接触城墙的横向分道偏移。
+            new float[] { 0f, -1.50f, 1.50f, -0.75f, 0.75f, -2.10f, 2.10f }; // 怪物从宽双开门横向铺开的 7 路分道偏移。
 
         private readonly List<int> m_pendingMonsterIds = new List<int>(); // 当前波次待刷出的怪物 ID 队列。
         private int m_spawnCursor; // 当前刷怪队列已执行到的索引。
@@ -182,14 +184,17 @@ namespace Game.Battle
         {
             Vector2 spawnAnchor = Context.SceneController != null
                 ? Context.SceneController.SpawnPosition
-                : new Vector2(-0.48f, 6.34f);
+                : new Vector2(0f, 6.45f);
             Vector2 wallContact = Context.SceneController != null
                 ? Context.SceneController.WallContactPosition
                 : new Vector2(0f, -5.95f);
 
-            // 在衣柜门处带轻微横向错位出生，并沿分道直指城墙接触点，保证抵达后落入近战射程内。
+            // 在宽敞双开木门内按多路分道横向展开并带轻微纵深错位走出，抵达城墙前自然铺开成阵型。
             float laneOffset = m_laneOffsets[spawnOrder % m_laneOffsets.Length];
-            Vector2 spawnPosition = new Vector2(spawnAnchor.x + laneOffset * 0.35f, spawnAnchor.y);
+            float depthOffsetY = (spawnOrder % 3) * DOORWAYDEPTHSTEPY;
+            Vector2 spawnPosition = new Vector2(
+                spawnAnchor.x + laneOffset * DOORWAYWIDTHRATIO,
+                spawnAnchor.y + depthOffsetY);
             Vector2 targetPoint = new Vector2(laneOffset, wallContact.y);
             Vector2 marchDirection = (targetPoint - spawnPosition).normalized;
 
@@ -267,10 +272,10 @@ namespace Game.Battle
                 playerUnit.Attr.Reset();
             }
 
-            // 将场上存活怪物向衣柜方向击退一段距离，避免复活瞬间立即再次暴毙。
+            // 将场上存活怪物向宽门方向击退一段距离，避免复活瞬间立即再次暴毙。
             float maxY = Context.SceneController != null
                 ? Context.SceneController.SpawnPosition.y
-                : 6.34f;
+                : 6.45f;
             IReadOnlyList<CombatUnitBase> enemies =
                 simulation.UnitManager.GetFactionBucket(EBattleFaction.Enemy);
             if (enemies != null)
