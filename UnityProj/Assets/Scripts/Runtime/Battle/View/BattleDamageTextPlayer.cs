@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using AlloyFramework;
 using Cysharp.Threading.Tasks;
@@ -38,10 +39,14 @@ namespace Game.Battle
         private const string UNIFIEDMATERIALLOCATION = "Materials/TMP/TMP_Font"; // 全项目统一顶点描边 TMP 材质地址。
         private const int NORMALSORTINGORDER = 25; // 普通/中等/治疗飘字的世界渲染层级。
         private const int CRITSORTINGORDER = 28; // 暴击红字置顶渲染层级，防止被普通白字遮挡。
-        private const float CRITSHAKEDURATION = 0.16f; // 暴击命中初始微震持续秒数。
-        private const float CRITSHAKEAMPLITUDE = 0.12f; // 暴击命中初始微震世界幅度。
-        private const float NORMALOUTLINEWIDTH = 0.29f; // 常规飘字顶点外描边粗细。
-        private const float CRITOUTLINEWIDTH = 0.34f; // 暴击红字加强版顶点外描边粗细。
+        private const float CRITSHAKEDURATION = 0.14f; // 暴击命中初始微震持续秒数。
+        private const float CRITSHAKEAMPLITUDE = 0.085f; // 暴击命中初始微震世界幅度。
+        private const float NORMALOUTLINEWIDTH = 0.26f; // 常规飘字顶点外描边粗细。
+        private const float CRITOUTLINEWIDTH = 0.31f; // 暴击红字加强版顶点外描边粗细。
+        private const double THOUSANDUNIT = 1000.0; // 千级缩写阈值。
+        private const double MILLIONUNIT = 1000000.0; // 百万级缩写阈值。
+        private const double BILLIONUNIT = 1000000000.0; // 十亿级缩写阈值。
+        private const double COMPACTDECIMALTHRESHOLD = 100.0; // 达到 100K/100M/100B 时省略小数以保持紧凑。
 
         private static readonly Color m_outlineColor = new Color(0.135f, 0.063f, 0.052f, 1f); // 玩具风深棕描边色。
         private static readonly Vector4 m_normalOutlineUv3 =
@@ -108,11 +113,11 @@ namespace Game.Battle
                 return;
             }
 
-            int roundedAmount = Mathf.Max(1, Mathf.RoundToInt(amount));
+            string formattedAmount = FormatDamageAmount(amount);
             int sequence = m_spawnSequence++;
             FloatingTextItem item = AcquireItem();
 
-            ConfigureItemStyle(item, worldPosition, roundedAmount, popupType, sequence);
+            ConfigureItemStyle(item, worldPosition, formattedAmount, popupType, sequence);
             ApplyFontStyle(item.Label);
             ApplyGradientAlpha(item.Label, item.TopColor, item.BottomColor, 1f);
 
@@ -123,6 +128,50 @@ namespace Game.Battle
             item.Root.SetActive(true);
             item.Label.ForceMeshUpdate(true);
             m_activeItems.Add(item);
+        }
+
+        /// <summary>
+        /// 将战斗伤害或治疗数值格式化为紧凑字符串（支持 K、M、B 缩写以适配后期巨额血量）。
+        /// </summary>
+        /// <param name="amount">待格式化的数值。</param>
+        /// <returns>格式化后的紧凑文本（如 980、1.5K、120K、2.4M、1.1B）。</returns>
+        public static string FormatDamageAmount(double amount)
+        {
+            if (double.IsNaN(amount) || double.IsInfinity(amount) || amount <= 0.0)
+            {
+                return "0";
+            }
+
+            double roundedValue = Math.Max(1.0, Math.Round(amount));
+            if (roundedValue < THOUSANDUNIT)
+            {
+                return roundedValue.ToString("0", CultureInfo.InvariantCulture);
+            }
+
+            if (roundedValue < MILLIONUNIT)
+            {
+                double thousands = roundedValue / THOUSANDUNIT;
+                if (thousands >= 999.95)
+                {
+                    return "1M";
+                }
+
+                return FormatWithSuffix(thousands, "K");
+            }
+
+            if (roundedValue < BILLIONUNIT)
+            {
+                double millions = roundedValue / MILLIONUNIT;
+                if (millions >= 999.95)
+                {
+                    return "1B";
+                }
+
+                return FormatWithSuffix(millions, "M");
+            }
+
+            double billions = roundedValue / BILLIONUNIT;
+            return FormatWithSuffix(billions, "B");
         }
 
         /// <summary>
@@ -274,7 +323,7 @@ namespace Game.Battle
             GameObject go = new GameObject("DamageText");
             go.transform.SetParent(m_root, false);
             TextMeshPro label = go.AddComponent<TextMeshPro>();
-            label.fontSize = 5.6f;
+            label.fontSize = 3.5f;
             label.fontStyle = FontStyles.Bold;
             label.alignment = TextAlignmentOptions.Center;
             label.enableWordWrapping = false;
@@ -373,15 +422,21 @@ namespace Game.Battle
             }
         }
 
+        private static string FormatWithSuffix(double scaledValue, string suffix)
+        {
+            string format = scaledValue >= COMPACTDECIMALTHRESHOLD ? "0" : "0.#";
+            return $"{scaledValue.ToString(format, CultureInfo.InvariantCulture)}{suffix}";
+        }
+
         private static void ConfigureItemStyle(
             FloatingTextItem item,
             Vector3 worldPosition,
-            int roundedAmount,
+            string formattedAmount,
             EDamagePopupType popupType,
             int sequence)
         {
-            float laneSpread = ((sequence % 5) - 2) * 0.17f;
-            float tiltDegrees = ((sequence % 3) - 1) * 5.0f;
+            float laneSpread = ((sequence % 5) - 2) * 0.14f;
+            float tiltDegrees = ((sequence % 3) - 1) * 4.0f;
 
             item.PopupType = popupType;
             item.OutlineUv3 = popupType == EDamagePopupType.Crit ? m_critOutlineUv3 : m_normalOutlineUv3;
@@ -391,73 +446,73 @@ namespace Game.Battle
             switch (popupType)
             {
                 case EDamagePopupType.Crit:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.65f, 0.28f, -0.05f);
-                    item.HorizontalDrift = laneSpread * 0.50f;
-                    item.TiltDegrees = (sequence % 2 == 0 ? 1f : -1f) * 6.5f;
-                    item.BaseScale = 1.48f;
-                    item.RiseHeight = 1.65f;
-                    item.Duration = 0.95f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.6f, 0.22f, -0.05f);
+                    item.HorizontalDrift = laneSpread * 0.45f;
+                    item.TiltDegrees = (sequence % 2 == 0 ? 1f : -1f) * 5.0f;
+                    item.BaseScale = 1.24f;
+                    item.RiseHeight = 1.32f;
+                    item.Duration = 0.85f;
                     item.TopColor = m_critTopColor;
                     item.BottomColor = m_critBottomColor;
-                    item.Label.fontSize = 6.0f;
+                    item.Label.fontSize = 4.1f;
                     item.Label.sortingOrder = CRITSORTINGORDER;
-                    item.Label.text = $"{roundedAmount}!";
+                    item.Label.text = $"{formattedAmount}!";
                     break;
 
                 case EDamagePopupType.Medium:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0.10f, 0f);
-                    item.HorizontalDrift = laneSpread * 0.85f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0.08f, 0f);
+                    item.HorizontalDrift = laneSpread * 0.75f;
                     item.TiltDegrees = tiltDegrees;
-                    item.BaseScale = 1.16f;
-                    item.RiseHeight = 1.32f;
-                    item.Duration = 0.76f;
+                    item.BaseScale = 1.04f;
+                    item.RiseHeight = 1.08f;
+                    item.Duration = 0.70f;
                     item.TopColor = m_mediumTopColor;
                     item.BottomColor = m_mediumBottomColor;
-                    item.Label.fontSize = 5.8f;
+                    item.Label.fontSize = 3.7f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
-                    item.Label.text = roundedAmount.ToString();
+                    item.Label.text = formattedAmount;
                     break;
 
                 case EDamagePopupType.Heal:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.35f, 0.14f, 0f);
+                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.35f, 0.12f, 0f);
                     item.HorizontalDrift = 0f;
                     item.TiltDegrees = 0f;
-                    item.BaseScale = 1.10f;
-                    item.RiseHeight = 1.42f;
-                    item.Duration = 0.86f;
+                    item.BaseScale = 0.98f;
+                    item.RiseHeight = 1.12f;
+                    item.Duration = 0.78f;
                     item.TopColor = m_healTopColor;
                     item.BottomColor = m_healBottomColor;
-                    item.Label.fontSize = 5.8f;
+                    item.Label.fontSize = 3.6f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
-                    item.Label.text = $"+{roundedAmount}";
+                    item.Label.text = $"+{formattedAmount}";
                     break;
 
                 case EDamagePopupType.PlayerHurt:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.8f, 0f, 0f);
-                    item.HorizontalDrift = laneSpread * 0.6f;
-                    item.TiltDegrees = tiltDegrees * 0.6f;
-                    item.BaseScale = 1.14f;
-                    item.RiseHeight = 1.22f;
-                    item.Duration = 0.78f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.75f, 0f, 0f);
+                    item.HorizontalDrift = laneSpread * 0.55f;
+                    item.TiltDegrees = tiltDegrees * 0.55f;
+                    item.BaseScale = 1.02f;
+                    item.RiseHeight = 1.00f;
+                    item.Duration = 0.72f;
                     item.TopColor = m_playerHitTopColor;
                     item.BottomColor = m_playerHitBottomColor;
-                    item.Label.fontSize = 5.8f;
+                    item.Label.fontSize = 3.7f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
-                    item.Label.text = $"-{roundedAmount}";
+                    item.Label.text = $"-{formattedAmount}";
                     break;
 
                 default:
                     item.StartPosition = worldPosition + new Vector3(laneSpread, 0f, 0f);
-                    item.HorizontalDrift = laneSpread * 0.9f;
+                    item.HorizontalDrift = laneSpread * 0.8f;
                     item.TiltDegrees = tiltDegrees;
-                    item.BaseScale = 1.0f;
-                    item.RiseHeight = 1.16f;
-                    item.Duration = 0.66f;
+                    item.BaseScale = 0.92f;
+                    item.RiseHeight = 0.95f;
+                    item.Duration = 0.60f;
                     item.TopColor = m_normalTopColor;
                     item.BottomColor = m_normalBottomColor;
-                    item.Label.fontSize = 5.5f;
+                    item.Label.fontSize = 3.4f;
                     item.Label.sortingOrder = NORMALSORTINGORDER;
-                    item.Label.text = roundedAmount.ToString();
+                    item.Label.text = formattedAmount;
                     break;
             }
         }
@@ -488,32 +543,32 @@ namespace Game.Battle
         {
             if (popupType == EDamagePopupType.Crit)
             {
-                // 暴击红字专属二段爆发弹跳：猛冲过冲 -> 回弹 -> 二次微弹 -> 饱满悬停 -> 淡出微缩。
+                // 暴击红字专属二段爆发弹跳：紧凑过冲 -> 回弹 -> 微弹 -> 饱满悬停 -> 淡出微缩。
                 if (progress < 0.12f)
                 {
                     float t = progress / 0.12f;
-                    return Mathf.Lerp(0.28f, 1.68f, 1f - (1f - t) * (1f - t));
+                    return Mathf.Lerp(0.38f, 1.42f, 1f - (1f - t) * (1f - t));
                 }
 
                 if (progress < 0.25f)
                 {
                     float t = (progress - 0.12f) / 0.13f;
-                    return Mathf.Lerp(1.68f, 1.05f, t);
+                    return Mathf.Lerp(1.42f, 1.00f, t);
                 }
 
                 if (progress < 0.36f)
                 {
                     float t = (progress - 0.25f) / 0.11f;
-                    return Mathf.Lerp(1.05f, 1.18f, Mathf.Sin(t * Mathf.PI));
+                    return Mathf.Lerp(1.00f, 1.10f, Mathf.Sin(t * Mathf.PI));
                 }
 
                 if (progress > 0.74f)
                 {
                     float t = (progress - 0.74f) / 0.26f;
-                    return Mathf.Lerp(1.08f, 0.90f, t);
+                    return Mathf.Lerp(1.04f, 0.88f, t);
                 }
 
-                return 1.08f;
+                return 1.04f;
             }
 
             if (popupType == EDamagePopupType.Heal)
