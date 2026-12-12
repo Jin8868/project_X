@@ -88,6 +88,21 @@ MonoBehaviour:
     m_openMode: 0
     m_navigation: 0
     m_pauseCovered: 0
+  - m_prefabGuid: d202b6d4f5a647b89c8d7e6f5a4b3c02
+    m_uiName: SkillChoiceUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/SkillChoiceUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/SkillChoiceUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
   - m_prefabGuid: ca500c323232f92ace0d7a81d1dc7355
     m_uiName: DefeatUI
     m_dataTypeName: 

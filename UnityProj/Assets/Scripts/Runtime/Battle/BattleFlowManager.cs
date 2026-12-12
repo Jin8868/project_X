@@ -196,6 +196,31 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 在三选一状态中消耗一次刷新次数并重新抽取 3 个候选技能。
+        /// </summary>
+        /// <returns>成功刷新并返回新候选时返回 true，否则返回 false。</returns>
+        public bool TryRerollSkillChoices()
+        {
+            if (!m_isRunning ||
+                m_stateMachine == null ||
+                !m_stateMachine.IsCurrentState<BattleRewardChoiceState>() ||
+                m_context.SkillRerollRemaining <= 0)
+            {
+                return false;
+            }
+
+            int rolled = m_context.RollSkillCandidates(3);
+            if (rolled <= 0)
+            {
+                return false;
+            }
+
+            m_context.SkillRerollRemaining--;
+            NotifySkillChoiceOpened(m_context.CurrentSkillCandidates);
+            return true;
+        }
+
+        /// <summary>
         /// 由 BattleRewardChoiceState 内部调用，通知已订阅的三选一 UI 展示候选技能。
         /// </summary>
         /// <param name="candidates">候选技能只读列表。</param>

@@ -232,9 +232,14 @@ namespace Game.Battle
         public int PendingSelectedSkillID { get; internal set; }
 
         /// <summary>
-        /// 获取或设置当前是否有三选一 UI 监听器（为 false 时波间三选一自动跳过，不卡住流程）。
+        /// 获取或设置当前是否有三选一 UI 监听器（为 false 且无 UIManager 时波间三选一自动跳过，不卡住流程）。
         /// </summary>
         public bool HasSkillChoiceUIListener { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置当前波间三选一剩余的可刷新次数。
+        /// </summary>
+        public int SkillRerollRemaining { get; internal set; }
 
         /// <summary>
         /// 为新一局关卡重置上下文状态。
@@ -435,6 +440,7 @@ namespace Game.Battle
         {
             m_skillCandidates.Clear();
             PendingSelectedSkillID = 0;
+            SkillRerollRemaining = 0;
         }
 
         /// <summary>

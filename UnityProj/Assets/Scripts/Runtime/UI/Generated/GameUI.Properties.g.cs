@@ -44,6 +44,12 @@ namespace Game.UI
             (UIDefinition<HomeUIView, HomeUIController>)m_definitions["HomeUI"];
 
         /// <summary>
+        /// SkillChoiceUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<SkillChoiceUIView, SkillChoiceUIController> SkillChoiceUI =>
+            (UIDefinition<SkillChoiceUIView, SkillChoiceUIController>)m_definitions["SkillChoiceUI"];
+
+        /// <summary>
         /// VictoryUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<VictoryUIView, VictoryUIController> VictoryUI =>

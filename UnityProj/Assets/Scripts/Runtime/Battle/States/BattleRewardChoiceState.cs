@@ -1,24 +1,34 @@
+using System;
+using System.Threading;
 using AlloyFramework;
+using AlloyFramework.UI;
+using Cysharp.Threading.Tasks;
+using Game.UI;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 波间三选一状态：从 SkillSelector 抽取 3 个候选，有 UI 监听时等待玩家确认挂载技能，否则自动跳过。
+    /// 波间三选一状态：从 SkillSelector 抽取 3 个候选，打开 SkillChoiceUI 等待玩家确认挂载技能或刷新重抽。
     /// </summary>
     public sealed class BattleRewardChoiceState : BattleStateBase
     {
         private const int CANDIDATECOUNT = 3; // 三选一默认抽取数量。
+        private const int DEFAULTREROLLCOUNT = 1; // 每波三选一默认允许看视频刷新的次数。
 
-        private bool m_shouldSkip; // 无三选一 UI 监听或候选池为空时自动跳过。
+        private bool m_shouldSkip; // 无三选一界面/监听器或候选池为空时自动跳过。
 
         /// <inheritdoc/>
         protected override void OnBattleEnter()
         {
             m_shouldSkip = false;
+            Context.SkillRerollRemaining = DEFAULTREROLLCOUNT;
             int rolled = Context.RollSkillCandidates(CANDIDATECOUNT);
 
-            // 未挂载三选一 UI 监听器、无可选候选或缺少玩家单位时直接自动跳过，确保状态机不卡死。
-            if (!Context.HasSkillChoiceUIListener || rolled == 0 || Context.PlayerUnit == null)
+            // 仅在无 UIManager 且无外部三选一监听器（如纯逻辑单测）或候选池为空时自动跳过。
+            bool hasUIManager = UIManager.Instance != null;
+            if ((!hasUIManager && !Context.HasSkillChoiceUIListener) ||
+                rolled == 0 ||
+                Context.PlayerUnit == null)
             {
                 m_shouldSkip = true;
                 AlloyDebug.Log("[BattleFSM] 三选一界面未接入或候选为空，自动跳过并进入下一波。");
@@ -26,12 +36,18 @@ namespace Game.Battle
             }
 
             BattleFlowManager.Instance.NotifySkillChoiceOpened(Context.CurrentSkillCandidates);
+            if (hasUIManager)
+            {
+                OpenSkillChoiceUIAsync(StateCancellationToken).Forget();
+            }
+
             AlloyDebug.Log($"[BattleFSM] 波间三选一开启，已抽取 {rolled} 个候选技能，等待玩家确认。");
         }
 
         /// <inheritdoc/>
         protected override void OnBattleLeave()
         {
+            CloseSkillChoiceUIAsync().Forget();
             Context.ClearSkillCandidates();
         }
 
@@ -60,6 +76,47 @@ namespace Game.Battle
             Context.SkillSelector?.ApplySkill(Context.PlayerUnit, selectedSkillID);
             Context.AdvanceToNextWave();
             ChangeState<BattleWaveCountdownState>();
+        }
+
+        private static async UniTaskVoid OpenSkillChoiceUIAsync(CancellationToken cancellationToken)
+        {
+            if (UIManager.Instance == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.SkillChoiceUI, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // 状态提前切换取消打开时静默忽略。
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[BattleFSM] 打开三选一界面失败：{exception}");
+            }
+        }
+
+        private static async UniTaskVoid CloseSkillChoiceUIAsync()
+        {
+            if (UIManager.Instance == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (UIManager.Instance.IsOpen(GameUI.SkillChoiceUI))
+                {
+                    await UIManager.Instance.CloseAsync(GameUI.SkillChoiceUI);
+                }
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[BattleFSM] 关闭三选一界面失败：{exception}");
+            }
         }
     }
 }
