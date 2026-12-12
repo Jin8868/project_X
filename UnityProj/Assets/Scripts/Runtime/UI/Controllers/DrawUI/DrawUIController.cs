@@ -1,28 +1,55 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using AlloyFramework;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
+using Game.Config;
+using Game.Data;
+using UnityEngine;
+using UnityEngine.UI;
 
 namespace Game.UI
 {
     /// <summary>
-    /// 抽卡盲盒界面控制器，负责抽卡交互与底部主导航页签跳转。
+    /// 抽卡盲盒界面控制器，负责盲盒券/钻石抽卡、广告免费抽、保底展示、框架动画演出与主导航切换。
     /// </summary>
     public sealed class DrawUIController : UIController<DrawUIView>
     {
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中。
+        private bool m_isProcessingDraw; // 是否正处于广告等待、图标准备或开盒演出锁定状态。
+        private bool m_isSubscribed; // 是否已订阅背包与卡池状态变更事件。
+        private bool m_isOpeningSupply; // 是否正在打开货币补给弹窗，防止连点重入。
+        private int m_singleIconLoadVersion; // 单抽消耗图标异步加载版本号，防止旧回调覆盖。
+        private int m_tenIconLoadVersion; // 十连消耗图标异步加载版本号，防止旧回调覆盖。
+        private int m_singleDisplayedIconItemID; // 单抽按钮当前已展示的消耗道具 ID。
+        private int m_tenDisplayedIconItemID; // 十连按钮当前已展示的消耗道具 ID。
+        private CancellationTokenSource m_asyncCts; // 本次界面打开周期内的异步取消令牌源。
+        private CurrencyHeaderWidget m_currencyHeader; // 抽卡界面顶部通用货币栏组件引用。
 
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
+            m_currencyHeader = View.GoCurrencyHeader != null
+                ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
+                : null;
+
+            // 注册框架动效帧事件音效、十连关闭回调、四类抽卡按钮与底部导航页签。
+            View.BtnDismissDrawResults?.onClick.AddListener(View.HideTenResults);
+            View.TenResultsDismissed += HandleTenResultsDismissed;
+            View.AnimationEventReceived += View.PlayRevealSound;
+            View.BtnDraw1?.onClick.AddListener(HandleDraw1Clicked);
+            View.BtnDraw10?.onClick.AddListener(HandleDraw10Clicked);
+            View.BtnFreeDraw1?.onClick.AddListener(HandleFreeDraw1Clicked);
+            View.BtnFreeDraw10?.onClick.AddListener(HandleFreeDraw10Clicked);
             View.BtnTabHome?.onClick.AddListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
         }
 
         // 每次打开前调用，可以异步准备数据和资源。
         protected override UniTask OnPrepareAsync(
-            UIEmptyData data, CancellationToken cancellationToken)
+            UIEmptyData data,
+            CancellationToken cancellationToken)
         {
             return UniTask.CompletedTask;
         }
@@ -31,12 +58,23 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_isProcessingDraw = false;
+            m_isOpeningSupply = false;
+            m_singleDisplayedIconItemID = 0;
+            m_tenDisplayedIconItemID = 0;
+            ResetAsyncToken();
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Draw);
+            SubscribeModels();
+            RefreshBannerView(true);
         }
 
         // 已打开的界面以刷新模式再次打开时调用。
         protected override void OnRefresh(UIEmptyData data)
         {
             m_isSwitchingTab = false;
+            m_currencyHeader?.Show(GameDefine.CurrencyPresets.Draw);
+            SubscribeModels();
+            RefreshBannerView(false);
         }
 
         // 开始播放打开动画前调用。
@@ -45,8 +83,7 @@ namespace Game.UI
         }
 
         // 返回打开动画任务；没有动画时直接返回已完成任务。
-        protected override UniTask OnOpenAnimationAsync(
-            CancellationToken cancellationToken)
+        protected override UniTask OnOpenAnimationAsync(CancellationToken cancellationToken)
         {
             return UniTask.CompletedTask;
         }
@@ -66,14 +103,20 @@ namespace Game.UI
         {
         }
 
-        // 界面从暂停状态恢复时调用。
+        // 界面从暂停状态恢复时调用（如从钻石补给弹窗返回后立即刷新消耗状态）。
         protected override void OnResume()
         {
+            RefreshBannerView(false);
         }
 
         // 界面开始关闭时调用。
         protected override void OnClose()
         {
+            CancelAsyncOperations();
+            UnsubscribeModels();
+            m_isProcessingDraw = false;
+            m_isOpeningSupply = false;
+            View.CancelDrawResult();
         }
 
         // 开始播放关闭动画前调用。
@@ -82,8 +125,7 @@ namespace Game.UI
         }
 
         // 返回关闭动画任务；没有动画时直接返回已完成任务。
-        protected override UniTask OnCloseAnimationAsync(
-            CancellationToken cancellationToken)
+        protected override UniTask OnCloseAnimationAsync(CancellationToken cancellationToken)
         {
             return UniTask.CompletedTask;
         }
@@ -96,8 +138,460 @@ namespace Game.UI
         // Controller 被彻底释放时调用。
         protected override void OnDispose()
         {
+            CancelAsyncOperations();
+            UnsubscribeModels();
+            View.BtnDismissDrawResults?.onClick.RemoveListener(View.HideTenResults);
+            View.TenResultsDismissed -= HandleTenResultsDismissed;
+            View.AnimationEventReceived -= View.PlayRevealSound;
+            View.BtnDraw1?.onClick.RemoveListener(HandleDraw1Clicked);
+            View.BtnDraw10?.onClick.RemoveListener(HandleDraw10Clicked);
+            View.BtnFreeDraw1?.onClick.RemoveListener(HandleFreeDraw1Clicked);
+            View.BtnFreeDraw10?.onClick.RemoveListener(HandleFreeDraw10Clicked);
             View.BtnTabHome?.onClick.RemoveListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
+        }
+
+        private void SubscribeModels()
+        {
+            if (m_isSubscribed || ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
+            ModelManager.Instance.Get<GachaModel>().BannerStateChanged += HandleBannerStateChanged;
+            m_isSubscribed = true;
+        }
+
+        private void UnsubscribeModels()
+        {
+            if (!m_isSubscribed || ModelManager.Instance == null)
+            {
+                m_isSubscribed = false;
+                return;
+            }
+
+            ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
+            ModelManager.Instance.Get<GachaModel>().BannerStateChanged -= HandleBannerStateChanged;
+            m_isSubscribed = false;
+        }
+
+        private void ResetAsyncToken()
+        {
+            CancelAsyncOperations();
+            m_asyncCts = new CancellationTokenSource();
+        }
+
+        private void CancelAsyncOperations()
+        {
+            m_singleIconLoadVersion++;
+            m_tenIconLoadVersion++;
+            if (m_asyncCts != null)
+            {
+                m_asyncCts.Cancel();
+                m_asyncCts.Dispose();
+                m_asyncCts = null;
+            }
+        }
+
+        private void RefreshBannerView(bool forceReloadCostIcons)
+        {
+            if (ModelManager.Instance == null || View == null)
+            {
+                return;
+            }
+
+            GachaModel gachaModel = ModelManager.Instance.Get<GachaModel>();
+            GachaBannerSnapshot snapshot = gachaModel.GetBannerSnapshot(GameDefine.GachaBannerID.DEFAULT);
+            if (!snapshot.IsValid)
+            {
+                SetAllDrawButtonsInteractable(false, false);
+                return;
+            }
+
+            // 刷新 50 抽大保底进度条与剩余抽数文案。
+            if (View.ImgGuaranteeFill != null)
+            {
+                View.ImgGuaranteeFill.fillAmount = snapshot.PityProgress;
+            }
+
+            if (View.TmpGuaranteeRemaining != null)
+            {
+                View.TmpGuaranteeRemaining.text = $"再抽 {snapshot.PityRemaining} 次必得史诗装备";
+            }
+
+            // 刷新单抽与十连的价格文案及优先消耗图标（盲盒券充足时切券，不足时切钻石）。
+            if (View.TmpDraw1Cost != null)
+            {
+                View.TmpDraw1Cost.text = CurrencyNumberFormatter.FormatAmount(snapshot.SingleDisplayCost);
+            }
+
+            if (View.TmpDraw10Cost != null)
+            {
+                View.TmpDraw10Cost.text = CurrencyNumberFormatter.FormatAmount(snapshot.TenDisplayCost);
+            }
+
+            RefreshCostButtonIcons(snapshot, forceReloadCostIcons);
+
+            // 刷新免费广告单抽剩余次数与免费广告十连累计进度。
+            if (View.TmpFreeDraw1Label != null)
+            {
+                View.TmpFreeDraw1Label.text = snapshot.DailyAdSingleRemaining > 0
+                    ? $"免费抽 1 次 ({snapshot.DailyAdSingleRemaining}/{snapshot.DailyAdSingleLimit})"
+                    : "今日已用完";
+            }
+
+            if (View.TmpFreeDraw10Label != null)
+            {
+                View.TmpFreeDraw10Label.text =
+                    $"免费抽 10 次 ({snapshot.AdTenProgress}/{snapshot.AdTenProgressTarget})";
+            }
+
+            // 刷新底部抽卡页签红点（有盲盒券或今日免费单抽剩余时亮起）。
+            if (View.ImgTabDrawNotice != null)
+            {
+                View.ImgTabDrawNotice.gameObject.SetActive(
+                    gachaModel.HasDrawNotice(GameDefine.GachaBannerID.DEFAULT));
+            }
+
+            bool isBusy = m_isProcessingDraw || snapshot.IsWatchingAd || View.IsPlayingReveal;
+            SetAllDrawButtonsInteractable(!isBusy, !isBusy && snapshot.DailyAdSingleRemaining > 0);
+        }
+
+        private void RefreshCostButtonIcons(GachaBannerSnapshot snapshot, bool forceReload)
+        {
+            if (m_asyncCts == null)
+            {
+                return;
+            }
+
+            CancellationToken token = m_asyncCts.Token;
+
+            if (View.ImgDraw1CostIcon != null &&
+                (forceReload || m_singleDisplayedIconItemID != snapshot.SingleDisplayItemID))
+            {
+                m_singleDisplayedIconItemID = snapshot.SingleDisplayItemID;
+                m_singleIconLoadVersion++;
+                LoadCostIconAsync(
+                    View.ImgDraw1CostIcon,
+                    snapshot.SingleDisplayItemID,
+                    true,
+                    m_singleIconLoadVersion,
+                    token).Forget();
+            }
+
+            if (View.ImgDraw10CostIcon != null &&
+                (forceReload || m_tenDisplayedIconItemID != snapshot.TenDisplayItemID))
+            {
+                m_tenDisplayedIconItemID = snapshot.TenDisplayItemID;
+                m_tenIconLoadVersion++;
+                LoadCostIconAsync(
+                    View.ImgDraw10CostIcon,
+                    snapshot.TenDisplayItemID,
+                    false,
+                    m_tenIconLoadVersion,
+                    token).Forget();
+            }
+        }
+
+        private async UniTaskVoid LoadCostIconAsync(
+            Image targetImage,
+            int itemID,
+            bool isSingleButton,
+            int version,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                CurrencyIconLoadResult result = await CurrencyIconCache.LoadItemIconAsync(itemID, cancellationToken);
+                int currentVersion = isSingleButton ? m_singleIconLoadVersion : m_tenIconLoadVersion;
+                if (cancellationToken.IsCancellationRequested ||
+                    version != currentVersion ||
+                    targetImage == null ||
+                    result.Sprite == null)
+                {
+                    return;
+                }
+
+                targetImage.sprite = result.Sprite;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        private void SetAllDrawButtonsInteractable(bool interactable, bool freeSingleInteractable)
+        {
+            if (View.BtnDraw1 != null)
+            {
+                View.BtnDraw1.interactable = interactable;
+            }
+
+            if (View.BtnDraw10 != null)
+            {
+                View.BtnDraw10.interactable = interactable;
+            }
+
+            if (View.BtnFreeDraw1 != null)
+            {
+                View.BtnFreeDraw1.interactable = freeSingleInteractable;
+            }
+
+            if (View.BtnFreeDraw10 != null)
+            {
+                View.BtnFreeDraw10.interactable = interactable;
+            }
+        }
+
+        private bool IsDrawBusy()
+        {
+            if (m_isProcessingDraw || View == null || View.IsPlayingReveal || ModelManager.Instance == null)
+            {
+                return true;
+            }
+
+            return ModelManager.Instance.Get<GachaModel>().IsWatchingAd;
+        }
+
+        private void HandleDraw1Clicked()
+        {
+            if (IsDrawBusy())
+            {
+                return;
+            }
+
+            GachaModel gachaModel = ModelManager.Instance.Get<GachaModel>();
+            GachaDrawExecuteResult result = gachaModel.TryPaidDrawSingle(GameDefine.GachaBannerID.DEFAULT);
+            HandlePaidDrawResult(result);
+        }
+
+        private void HandleDraw10Clicked()
+        {
+            if (IsDrawBusy())
+            {
+                return;
+            }
+
+            GachaModel gachaModel = ModelManager.Instance.Get<GachaModel>();
+            GachaDrawExecuteResult result = gachaModel.TryPaidDrawTen(GameDefine.GachaBannerID.DEFAULT);
+            HandlePaidDrawResult(result);
+        }
+
+        private void HandlePaidDrawResult(GachaDrawExecuteResult result)
+        {
+            if (!result.Succeeded)
+            {
+                if (result.NeedsCostSupply && result.RequiredSupplyCurrencyID > 0)
+                {
+                    OpenCurrencySupplyAsync(result.RequiredSupplyCurrencyID).Forget();
+                }
+                else if (!string.IsNullOrEmpty(result.Message))
+                {
+                    AlloyDebug.Warning($"[DrawUI] 抽卡失败：{result.Message}");
+                }
+
+                RefreshBannerView(false);
+                return;
+            }
+
+            PlayDrawRewardsAsync(result.Rewards).Forget();
+        }
+
+        private void HandleFreeDraw1Clicked()
+        {
+            if (IsDrawBusy())
+            {
+                return;
+            }
+
+            // 先加锁并禁用按钮，再调起激励视频（兼容同步模拟广告与异步真机广告回调）。
+            m_isProcessingDraw = true;
+            RefreshBannerView(false);
+            ModelManager.Instance.Get<GachaModel>().TryStartFreeAdSingle(
+                GameDefine.GachaBannerID.DEFAULT,
+                HandleAdDrawCompleted);
+        }
+
+        private void HandleFreeDraw10Clicked()
+        {
+            if (IsDrawBusy())
+            {
+                return;
+            }
+
+            m_isProcessingDraw = true;
+            RefreshBannerView(false);
+            ModelManager.Instance.Get<GachaModel>().TryStartFreeAdTen(
+                GameDefine.GachaBannerID.DEFAULT,
+                HandleAdDrawCompleted);
+        }
+
+        private void HandleAdDrawCompleted(GachaDrawExecuteResult result)
+        {
+            if (!result.Succeeded || result.AdProgressOnly || result.Rewards == null || result.Rewards.Count == 0)
+            {
+                m_isProcessingDraw = false;
+                if (!result.Succeeded && !string.IsNullOrEmpty(result.Message))
+                {
+                    AlloyDebug.Log($"[DrawUI] 广告抽卡未触发奖励：{result.Message}");
+                }
+
+                RefreshBannerView(false);
+                return;
+            }
+
+            PlayDrawRewardsAsync(result.Rewards).Forget();
+        }
+
+        private async UniTaskVoid PlayDrawRewardsAsync(IReadOnlyList<GachaRewardEntry> rewards)
+        {
+            if (rewards == null || rewards.Count == 0 || m_asyncCts == null)
+            {
+                m_isProcessingDraw = false;
+                RefreshBannerView(false);
+                return;
+            }
+
+            m_isProcessingDraw = true;
+            RefreshBannerView(false);
+            CancellationToken token = m_asyncCts.Token;
+
+            try
+            {
+                // 按本次结算顺序预加载所有奖励精灵，再交给框架 UIAnimationPlayer 驱动开盒演出。
+                DrawRevealItem[] revealItems = new DrawRevealItem[rewards.Count];
+                for (int index = 0; index < rewards.Count; index++)
+                {
+                    GachaRewardEntry entry = rewards[index];
+                    Sprite icon = await LoadRewardSpriteAsync(entry, token);
+                    if (token.IsCancellationRequested || View == null)
+                    {
+                        return;
+                    }
+
+                    EDrawRevealResult revealType = ResolveRevealType(entry);
+                    bool usePurpleFrame = entry.RewardType == EGachaRewardType.Item &&
+                        entry.Quality == EEquipmentQuality.Purple;
+                    revealItems[index] = new DrawRevealItem(revealType, icon, entry.Count, usePurpleFrame);
+                }
+
+                if (revealItems.Length == 1)
+                {
+                    DrawRevealItem single = revealItems[0];
+                    bool started = View.TryPlayDrawResult(
+                        single.Result,
+                        single.Icon,
+                        HandleSingleRevealCompleted,
+                        token,
+                        single.Count);
+                    if (!started)
+                    {
+                        m_isProcessingDraw = false;
+                        RefreshBannerView(false);
+                    }
+
+                    return;
+                }
+
+                bool tenStarted = View.TryPlayTenDrawResults(revealItems);
+                if (!tenStarted)
+                {
+                    m_isProcessingDraw = false;
+                    RefreshBannerView(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                m_isProcessingDraw = false;
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[DrawUI] 播放抽卡演出失败：{exception}");
+                m_isProcessingDraw = false;
+                RefreshBannerView(false);
+            }
+        }
+
+        private static async UniTask<Sprite> LoadRewardSpriteAsync(
+            GachaRewardEntry reward,
+            CancellationToken cancellationToken)
+        {
+            CurrencyIconLoadResult result = reward.RewardType == EGachaRewardType.Equipment
+                ? await CurrencyIconCache.LoadEquipmentIconAsync(reward.TargetID, cancellationToken)
+                : await CurrencyIconCache.LoadItemIconAsync(reward.TargetID, cancellationToken);
+            return result.Sprite;
+        }
+
+        private static EDrawRevealResult ResolveRevealType(GachaRewardEntry reward)
+        {
+            if (reward.RewardType == EGachaRewardType.Item)
+            {
+                return EDrawRevealResult.Item;
+            }
+
+            switch (reward.Quality)
+            {
+                case EEquipmentQuality.Purple:
+                    return EDrawRevealResult.Purple;
+                case EEquipmentQuality.Blue:
+                    return EDrawRevealResult.Blue;
+                default:
+                    return EDrawRevealResult.Green;
+            }
+        }
+
+        private void HandleSingleRevealCompleted(Exception error)
+        {
+            if (error != null && !(error is OperationCanceledException))
+            {
+                AlloyDebug.Warning($"[DrawUI] 单抽开盒演出异常结束：{error.Message}");
+            }
+
+            m_isProcessingDraw = false;
+            RefreshBannerView(false);
+        }
+
+        private void HandleTenResultsDismissed()
+        {
+            m_isProcessingDraw = false;
+            RefreshBannerView(false);
+        }
+
+        private void HandleItemChanged(int itemID, long oldCount, long newCount)
+        {
+            RefreshBannerView(false);
+        }
+
+        private void HandleBannerStateChanged(int bannerID)
+        {
+            if (bannerID == GameDefine.GachaBannerID.DEFAULT)
+            {
+                RefreshBannerView(false);
+            }
+        }
+
+        private async UniTaskVoid OpenCurrencySupplyAsync(int currencyID)
+        {
+            if (m_isOpeningSupply || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isOpeningSupply = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(
+                    GameUI.CurrencySupplyUI,
+                    new CurrencySupplyUIData(currencyID));
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[DrawUI] 打开货币补给弹窗失败（currencyID={currencyID}）：{exception}");
+            }
+            finally
+            {
+                m_isOpeningSupply = false;
+            }
         }
 
         private void HandleTabHomeClicked()
@@ -113,6 +607,11 @@ namespace Game.UI
         private async UniTaskVoid SwitchToHomeAsync()
         {
             if (m_isSwitchingTab || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            if (ModelManager.Instance != null && ModelManager.Instance.Get<GachaModel>().IsWatchingAd)
             {
                 return;
             }
@@ -136,6 +635,11 @@ namespace Game.UI
         private async UniTaskVoid SwitchToEquipmentAsync()
         {
             if (m_isSwitchingTab || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            if (ModelManager.Instance != null && ModelManager.Instance.Get<GachaModel>().IsWatchingAd)
             {
                 return;
             }

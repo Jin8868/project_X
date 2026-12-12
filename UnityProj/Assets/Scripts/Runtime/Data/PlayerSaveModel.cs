@@ -116,6 +116,7 @@ namespace Game.Data
 
             m_data.DailyResetDateKey = todayKey;
             m_data.DailySupplyUsages.Clear();
+            ResetDailyGachaCounters();
             return true;
         }
 
@@ -268,6 +269,104 @@ namespace Game.Data
             RequestSave();
         }
 
+        /// <summary>
+        /// 获取指定抽卡卡池的持久化状态条目；若不存在则自动创建并加入存档。
+        /// </summary>
+        /// <param name="bannerID">卡池配置 ID。</param>
+        /// <returns>该卡池对应的持久化状态条目。</returns>
+        public GachaBannerSaveEntry GetOrCreateGachaBannerEntry(int bannerID)
+        {
+            EnsureDailyReset();
+            List<GachaBannerSaveEntry> banners = m_data.GachaBanners;
+            for (int index = 0; index < banners.Count; index++)
+            {
+                GachaBannerSaveEntry entry = banners[index];
+                if (entry != null && entry.BannerID == bannerID)
+                {
+                    if (entry.PityCount < 0)
+                    {
+                        entry.PityCount = 0;
+                    }
+
+                    if (entry.DailyAdSingleUsed < 0)
+                    {
+                        entry.DailyAdSingleUsed = 0;
+                    }
+
+                    if (entry.AdTenProgress < 0)
+                    {
+                        entry.AdTenProgress = 0;
+                    }
+
+                    return entry;
+                }
+            }
+
+            GachaBannerSaveEntry created = new GachaBannerSaveEntry
+            {
+                BannerID = bannerID,
+                PityCount = 0,
+                DailyAdSingleUsed = 0,
+                AdTenProgress = 0,
+            };
+            banners.Add(created);
+            return created;
+        }
+
+        /// <summary>
+        /// 将抽卡获得的装备记入临时计数清单并触发异步存盘。
+        /// </summary>
+        /// <param name="equipmentID">装备配置 ID。</param>
+        /// <param name="deltaCount">本次获得的件数。</param>
+        public void AddPendingEquipment(int equipmentID, int deltaCount)
+        {
+            if (equipmentID <= 0 || deltaCount <= 0)
+            {
+                return;
+            }
+
+            EnsureInitializedInMemory();
+            List<GachaEquipmentRecordEntry> records = m_data.PendingEquipments;
+            for (int index = 0; index < records.Count; index++)
+            {
+                GachaEquipmentRecordEntry entry = records[index];
+                if (entry != null && entry.EquipmentID == equipmentID)
+                {
+                    entry.Count = Math.Max(0, entry.Count) + deltaCount;
+                    RequestSave();
+                    return;
+                }
+            }
+
+            records.Add(new GachaEquipmentRecordEntry
+            {
+                EquipmentID = equipmentID,
+                Count = deltaCount,
+            });
+            RequestSave();
+        }
+
+        /// <summary>
+        /// 获取临时装备清单中指定装备的累计数量。
+        /// </summary>
+        /// <param name="equipmentID">装备配置 ID。</param>
+        /// <returns>累计抽到的件数。</returns>
+        public int GetPendingEquipmentCount(int equipmentID)
+        {
+            EnsureInitializedInMemory();
+            List<GachaEquipmentRecordEntry> records = m_data.PendingEquipments;
+            for (int index = 0; index < records.Count; index++)
+            {
+                GachaEquipmentRecordEntry entry = records[index];
+                if (entry != null && entry.EquipmentID == equipmentID)
+                {
+                    return entry.Count < 0 ? 0 : entry.Count;
+                }
+            }
+
+            return 0;
+        }
+
         protected override void OnInitialize()
         {
             m_storage = new LocalStorage("projectx_");
@@ -292,6 +391,20 @@ namespace Game.Data
             if (m_data == null)
             {
                 m_data = CreateDefaultSaveData();
+            }
+        }
+
+        private void ResetDailyGachaCounters()
+        {
+            List<GachaBannerSaveEntry> banners = m_data.GachaBanners;
+            for (int index = 0; index < banners.Count; index++)
+            {
+                GachaBannerSaveEntry entry = banners[index];
+                if (entry != null)
+                {
+                    // 仅重置每日广告单抽次数；50 抽保底与广告十连进度按规则跨日保留。
+                    entry.DailyAdSingleUsed = 0;
+                }
             }
         }
 
@@ -330,6 +443,16 @@ namespace Game.Data
             if (data.DailySupplyUsages == null)
             {
                 data.DailySupplyUsages = new List<DailySupplyUsageEntry>();
+            }
+
+            if (data.GachaBanners == null)
+            {
+                data.GachaBanners = new List<GachaBannerSaveEntry>();
+            }
+
+            if (data.PendingEquipments == null)
+            {
+                data.PendingEquipments = new List<GachaEquipmentRecordEntry>();
             }
 
             if (data.SchemaVersion <= 0)

@@ -12,6 +12,9 @@ namespace Game.UI
     {
         private const float PULSEDURATION = 0.16f; // 数值变化时轻缩放脉冲总时长（秒）。
         private const float PULSESCALE = 1.12f; // 数值变化时文本峰值缩放比例。
+        private const float ICONCLEARANCELEFT = 58f; // 文本区左侧避让货币图标的边距（像素）。
+        private const float TEXTRIGHTNOADD = 18f; // 无加号按钮时文本区右侧留白，保证数字居中（像素）。
+        private const float TEXTRIGHTWITHADD = 62f; // 有加号按钮时文本区右侧避让加号边距（像素）。
 
         [SerializeField]
         private Image m_iconImage; // 货币图标图片组件。
@@ -32,6 +35,7 @@ namespace Game.UI
         private LayoutElement m_layoutElement; // 用于按当前展示货币数量动态调整槽位宽度。
 
         private int m_currencyID; // 当前槽位绑定的货币配置 ID。
+        private bool m_showAddButton; // 当前槽位是否显示右侧补给加号按钮。
         private float m_pulseElapsed = PULSEDURATION; // 当前脉冲动画已经过时间。
 
         /// <summary>
@@ -50,14 +54,15 @@ namespace Game.UI
         public int CurrencyID => m_currencyID;
 
         /// <summary>
-        /// 绑定槽位目标货币、加号显隐与布局宽度。
+        /// 绑定槽位目标货币、加号显隐与统一紧凑布局宽度。
         /// </summary>
         /// <param name="currencyID">货币配置 ID。</param>
         /// <param name="showAddButton">是否显示右侧加号按钮。</param>
-        /// <param name="preferredWidth">期望布局宽度（像素）。</param>
+        /// <param name="preferredWidth">同排货币槽位统一的紧凑宽度（像素）。</param>
         public void Bind(int currencyID, bool showAddButton, float preferredWidth)
         {
             m_currencyID = currencyID;
+            m_showAddButton = showAddButton;
             if (m_addButton != null)
             {
                 m_addButton.gameObject.SetActive(showAddButton);
@@ -65,9 +70,11 @@ namespace Game.UI
 
             if (m_layoutElement != null && preferredWidth > 0f)
             {
+                m_layoutElement.minWidth = preferredWidth;
                 m_layoutElement.preferredWidth = preferredWidth;
             }
 
+            ApplyAmountTextInsets();
             SetCountdown(string.Empty, false);
             ResetPulse();
         }
@@ -189,6 +196,20 @@ namespace Game.UI
         private void HandleSlotButtonClicked()
         {
             SlotClicked?.Invoke(m_currencyID);
+        }
+
+        private void ApplyAmountTextInsets()
+        {
+            if (m_amountText == null)
+            {
+                return;
+            }
+
+            // 固定像素避让左侧图标与右侧加号；无加号时左右对称居中，保持统一等宽且不空荡。
+            RectTransform textRect = m_amountText.rectTransform;
+            float rightInset = m_showAddButton ? TEXTRIGHTWITHADD : TEXTRIGHTNOADD;
+            textRect.offsetMin = new Vector2(ICONCLEARANCELEFT, textRect.offsetMin.y);
+            textRect.offsetMax = new Vector2(-rightInset, textRect.offsetMax.y);
         }
 
         private void ResetPulse()

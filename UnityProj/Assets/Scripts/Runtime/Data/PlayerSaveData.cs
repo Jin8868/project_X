@@ -29,6 +29,12 @@ namespace Game.Data
 
         /// <summary>当日各货币补给档位的已使用次数记录。</summary>
         public List<DailySupplyUsageEntry> DailySupplyUsages = new List<DailySupplyUsageEntry>();
+
+        /// <summary>各抽卡卡池的保底抽数、每日免费单抽次数与广告十连进度记录。</summary>
+        public List<GachaBannerSaveEntry> GachaBanners = new List<GachaBannerSaveEntry>();
+
+        /// <summary>抽卡获得的装备临时计数清单（待装备系统正式建档时迁移）。</summary>
+        public List<GachaEquipmentRecordEntry> PendingEquipments = new List<GachaEquipmentRecordEntry>();
     }
 
     /// <summary>
@@ -55,5 +61,37 @@ namespace Game.Data
 
         /// <summary>当日已领取或兑换次数。</summary>
         public int UsedCount;
+    }
+
+    /// <summary>
+    /// 单个抽卡卡池的持久化状态条目。
+    /// </summary>
+    [Serializable]
+    public sealed class GachaBannerSaveEntry
+    {
+        /// <summary>卡池配置 ID。</summary>
+        public int BannerID;
+
+        /// <summary>当前距离史诗大保底已累计的抽数。</summary>
+        public int PityCount;
+
+        /// <summary>当日已消耗的激励视频免费单抽次数（跨日清零）。</summary>
+        public int DailyAdSingleUsed;
+
+        /// <summary>免费广告十连当前累计观看进度（跨日保留，达标触发十连后清零）。</summary>
+        public int AdTenProgress;
+    }
+
+    /// <summary>
+    /// 抽卡获得装备的临时计数条目（装备背包正式建档前使用）。
+    /// </summary>
+    [Serializable]
+    public sealed class GachaEquipmentRecordEntry
+    {
+        /// <summary>装备配置 ID。</summary>
+        public int EquipmentID;
+
+        /// <summary>已抽到的累计数量。</summary>
+        public int Count;
     }
 }

@@ -1,0 +1,134 @@
+using System;
+using System.Globalization;
+using AlloyFramework;
+using AlloyFramework.GM;
+using Game.Config;
+using UnityEngine.Scripting;
+
+namespace Game.Data
+{
+    /// <summary>
+    /// 道具与货币调试 GM 命令集合，支持按道具 ID 指定数量发放以及抽卡快捷补给。
+    /// </summary>
+    [Preserve]
+    public sealed class InventoryGMCommands
+    {
+        private const long QUICKGACHATICKETCOUNT = 10; // 快捷发放盲盒券的默认张数。
+        private const long QUICKGEMCOUNT = 1000; // 快捷发放钻石的默认数量。
+
+        private static readonly char[] m_argumentSeparators =
+            { ' ', ',', '，', ':', '：', ';', '；', '*', 'x', 'X' }; // 命令行参数分隔符集合。
+
+        /// <summary>
+        /// 按“道具ID 数量”格式发放指定道具或货币（支持空格、逗号或冒号分隔，如 1004 10 或 1002,900）。
+        /// </summary>
+        /// <param name="argsText">包含道具 ID 与数量的参数文本。</param>
+        [Preserve]
+        [GMCommand("道具/按ID添加(ID 数量)")]
+        public void AddItemByIDAndCount(string argsText)
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法发放道具。");
+                return;
+            }
+
+            if (!TryParseItemArguments(argsText, out int itemID, out long count))
+            {
+                AlloyDebug.Warning(
+                    $"[InventoryGM] 参数格式无效：{argsText}。请输入“道具ID 数量”，" +
+                    "例如 1004 10（盲盒券）或 1002 900（钻石）。");
+                return;
+            }
+
+            if (count <= 0)
+            {
+                AlloyDebug.Warning($"[InventoryGM] 添加数量必须大于 0，当前输入：{count}。");
+                return;
+            }
+
+            // 若启动配置已就绪，则校验道具 ID 是否存在于 ItemConfigTable。
+            if (GameConfig.IsStartupLoaded && GameConfig.StartupTables != null)
+            {
+                ItemConfig config = GameConfig.StartupTables.ItemConfigTable.GetOrDefault(itemID);
+                if (config == null)
+                {
+                    AlloyDebug.Warning(
+                        $"[InventoryGM] 未找到道具配置 ID={itemID}。" +
+                        "常用ID：1001金币 1002钻石 1003强化零件 1004盲盒券 1005体力电池 1006紫装碎片 1007体力。");
+                    return;
+                }
+            }
+
+            AddAndLog(itemID, count);
+        }
+
+        /// <summary>
+        /// 快捷添加 10 张盲盒抽卡券，便于直接测试券十连抽流程。
+        /// </summary>
+        [Preserve]
+        [GMCommand("道具/快捷+10盲盒券")]
+        public void AddQuickGachaTickets()
+        {
+            AddAndLog(GameDefine.ItemID.GACHATICKET, QUICKGACHATICKETCOUNT);
+        }
+
+        /// <summary>
+        /// 快捷添加 1000 钻石，便于直接测试钻石十连抽流程。
+        /// </summary>
+        [Preserve]
+        [GMCommand("道具/快捷+1000钻石")]
+        public void AddQuickGems()
+        {
+            AddAndLog(GameDefine.ItemID.GEM, QUICKGEMCOUNT);
+        }
+
+        private static void AddAndLog(int itemID, long count)
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法发放道具。");
+                return;
+            }
+
+            InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            if (!inventoryModel.AddItem(itemID, count))
+            {
+                AlloyDebug.Warning($"[InventoryGM] 发放道具失败：ID={itemID}，Count={count}。");
+                return;
+            }
+
+            string displayName = inventoryModel.GetDisplayName(itemID);
+            long currentCount = inventoryModel.GetCount(itemID);
+            AlloyDebug.Log($"[InventoryGM] 已添加 {displayName}({itemID}) +{count}，当前持有：{currentCount}。");
+        }
+
+        private static bool TryParseItemArguments(string argsText, out int itemID, out long count)
+        {
+            itemID = 0;
+            count = 0;
+            if (string.IsNullOrWhiteSpace(argsText))
+            {
+                return false;
+            }
+
+            string[] parts = argsText.Split(m_argumentSeparators, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2)
+            {
+                return false;
+            }
+
+            bool parsedID = int.TryParse(
+                parts[0].Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out itemID);
+            bool parsedCount = long.TryParse(
+                parts[1].Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out count);
+            return parsedID && parsedCount && itemID > 0;
+        }
+    }
+}

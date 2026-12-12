@@ -86,6 +86,15 @@ namespace Game
         }
 
         /// <summary>
+        /// 抽卡卡池配置 ID（对应 GachaBannerConfigTable）。
+        /// </summary>
+        public static class GachaBannerID
+        {
+            /// <summary>默认玩具盲盒常规卡池 ID。</summary>
+            public const int DEFAULT = 1;
+        }
+
+        /// <summary>
         /// 激励视频广告位标识。
         /// </summary>
         public static class AdPlacement
@@ -98,6 +107,12 @@ namespace Game
 
             /// <summary>顶部钻石补给激励视频广告位。</summary>
             public const string GEMSUPPLY = "reward_gem_supply";
+
+            /// <summary>盲盒免费广告单抽激励视频广告位。</summary>
+            public const string GACHAFREESINGLE = "reward_gacha_free_single";
+
+            /// <summary>盲盒免费广告十连进度激励视频广告位。</summary>
+            public const string GACHAFREETEN = "reward_gacha_free_ten";
         }
 
         /// <summary>

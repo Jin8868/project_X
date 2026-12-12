@@ -11,11 +11,12 @@ namespace Game
         /// </summary>
         public static void RegisterModels()
         {
-            // 注册玩家本地存档、货币背包、体力恢复与货币补给业务模型。
+            // 注册玩家本地存档、货币背包、体力恢复、货币补给与抽卡业务模型。
             ModelManager.Instance.Register<PlayerSaveModel>();
             ModelManager.Instance.Register<StaminaModel>();
             ModelManager.Instance.Register<InventoryModel>();
             ModelManager.Instance.Register<CurrencySupplyModel>();
+            ModelManager.Instance.Register<GachaModel>();
         }
     }
 }

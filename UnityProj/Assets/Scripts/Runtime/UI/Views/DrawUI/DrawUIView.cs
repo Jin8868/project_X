@@ -7,21 +7,6 @@ namespace Game.UI
         // <alloy-generated-bindings>
         // 此区块由 AlloyFramework UI 生成器维护，请勿手动修改。
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnCurrencyAdd;
-
-        public UnityEngine.UI.Button BtnCurrencyAdd => m_btnCurrencyAdd;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpCurrencyAmount;
-
-        public TMPro.TMP_Text TmpCurrencyAmount => m_tmpCurrencyAmount;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnSettings;
-
-        public UnityEngine.UI.Button BtnSettings => m_btnSettings;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Image m_imgGuaranteeFill;
 
         public UnityEngine.UI.Image ImgGuaranteeFill => m_imgGuaranteeFill;
@@ -57,6 +42,21 @@ namespace Game.UI
         public UnityEngine.UI.Image ImgMysteryBox => m_imgMysteryBox;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgRevealEquipment;
+
+        public UnityEngine.UI.Image ImgRevealEquipment => m_imgRevealEquipment;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgRevealItem;
+
+        public UnityEngine.UI.Image ImgRevealItem => m_imgRevealItem;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpRevealCount;
+
+        public TMPro.TMP_Text TmpRevealCount => m_tmpRevealCount;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnDraw1;
 
         public UnityEngine.UI.Button BtnDraw1 => m_btnDraw1;
@@ -87,15 +87,54 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnFreeDraw10 => m_btnFreeDraw10;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.GameObject m_goCurrencyHeader;
+
+        public UnityEngine.GameObject GoCurrencyHeader => m_goCurrencyHeader;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.RectTransform m_rtBannerSlot;
 
         public UnityEngine.RectTransform RtBannerSlot => m_rtBannerSlot;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.RectTransform m_rtDrawResults;
+
+        public UnityEngine.RectTransform RtDrawResults => m_rtDrawResults;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnDismissDrawResults;
+
+        public UnityEngine.UI.Button BtnDismissDrawResults => m_btnDismissDrawResults;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>
         // 此区块由 AlloyFramework UI 生成器维护，请勿手动修改。
         public static class AnimationKeys
         {
+            /// <summary>
+            /// Animation1 自定义动效 Key。
+            /// </summary>
+            public const string ANIMATION1 = "Animation1";
+
+            /// <summary>
+            /// Animation2 自定义动效 Key。
+            /// </summary>
+            public const string ANIMATION2 = "Animation2";
+
+            /// <summary>
+            /// Animation3 自定义动效 Key。
+            /// </summary>
+            public const string ANIMATION3 = "Animation3";
+
+            /// <summary>
+            /// Animation4 自定义动效 Key。
+            /// </summary>
+            public const string ANIMATION4 = "Animation4";
+
+            /// <summary>
+            /// Animation5 自定义动效 Key。
+            /// </summary>
+            public const string ANIMATION5 = "Animation5";
         }
         // </alloy-generated-animation-keys>
     }
