@@ -246,7 +246,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 推进一帧纯逻辑战斗模拟（先驱动全部战斗单位，再驱动子弹对象池，均走帧末 mark &amp; sweep）。
+        /// 推进一帧纯逻辑战斗模拟：先推进已飞出的子弹再驱动单位开火与移动，确保新发射子弹首帧停留在枪口可见。
         /// </summary>
         /// <param name="deltaTime">本步战斗逻辑增量时间（秒）。</param>
         public void Step(float deltaTime)
@@ -256,12 +256,12 @@ namespace Game.Battle
                 return;
             }
 
-            // 1. 驱动全部活跃单位及帧末清扫。
-            m_unitManager.Step(deltaTime);
-
-            // 2. 驱动子弹池及帧末归还（命中可能造成单位死亡，清扫后再补一次单位清扫）。
+            // 1. 先推进已有活跃子弹并清扫被击杀的单位，避免新发射的子弹在同帧立刻飞离枪口。
             m_bulletManager.Step(deltaTime);
             m_unitManager.SweepMarkedUnits();
+
+            // 2. 再驱动全部活跃单位行为（移动、开火）及帧末清扫，新发射的子弹首帧恰好位于枪口处。
+            m_unitManager.Step(deltaTime);
 
             // 3. 波次结束钩子：检测敌方存活数由正数清零时广播 AllEnemiesCleared。
             int aliveEnemies = m_unitManager.CountAlive(Game.Config.EBattleFaction.Enemy);

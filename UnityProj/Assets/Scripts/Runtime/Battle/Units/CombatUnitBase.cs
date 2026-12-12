@@ -28,6 +28,8 @@ namespace Game.Battle
         private Vector2 m_moveIntent; // 本帧普通移动意图向量（每帧结束清零）。
         private Vector2 m_knockbackIntent; // 外部击退位移意图（由子弹击退效果写入，统一在位移阶段结算并清零）。
         private bool m_isMovementStopped; // 本帧是否被 stop 动作显式禁止普通移动。
+        private Vector2 m_launchOrigin; // 可选外部同步的发射口世界坐标（如英雄枪口骨骼位置）。
+        private bool m_hasLaunchOrigin; // 是否已写入自定义发射口坐标。
 
         /// <summary>
         /// 构造指定阵营的战斗单位。
@@ -81,6 +83,9 @@ namespace Game.Battle
         /// <summary>获取或设置单位逻辑世界坐标（2D 平面）。</summary>
         public Vector2 Position { get; set; }
 
+        /// <summary>获取单位发射子弹的起点世界坐标（未设置外部枪口挂点时默认回退到单位坐标）。</summary>
+        public Vector2 LaunchOrigin => m_hasLaunchOrigin ? m_launchOrigin : Position;
+
         /// <summary>获取或设置单位前进默认朝向。</summary>
         public Vector2 ForwardDirection { get; set; }
 
@@ -119,6 +124,25 @@ namespace Game.Battle
 
         /// <summary>获取按配置先后顺序排列的全部行为只读列表。</summary>
         public IReadOnlyList<BehaviorEntry> AllBehaviors => m_allBehaviors;
+
+        /// <summary>
+        /// 同步外部表现层的武器发射口世界坐标（例如 Spine 枪口骨骼位置），让子弹准确从枪口飞出。
+        /// </summary>
+        /// <param name="worldOrigin">发射口 2D 世界坐标。</param>
+        public void SetLaunchOrigin(Vector2 worldOrigin)
+        {
+            m_launchOrigin = worldOrigin;
+            m_hasLaunchOrigin = true;
+        }
+
+        /// <summary>
+        /// 清除外部发射口覆盖，恢复默认从单位自身坐标发射。
+        /// </summary>
+        public void ClearLaunchOrigin()
+        {
+            m_hasLaunchOrigin = false;
+            m_launchOrigin = Vector2.zero;
+        }
 
         /// <summary>
         /// 绑定外部伤害修正器（预留 Buff 系统挂点）。

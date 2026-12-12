@@ -29,13 +29,14 @@ namespace Game.Battle
         private float m_cameraImpulseStrength; // 当前镜头震动幅度。
         private float m_cameraImpulseAge; // 当前震动已持续秒数。
         private Bone m_aimPivotBone; // 士兵瞄准旋转的肩部参考骨骼。
+        private Bone m_muzzleBone; // 士兵发射武器子弹的枪口骨骼。
         private TrackEntry m_aimPoseTrack; // 士兵上身朝向混合轨道。
         private bool m_isBound; // 是否已完成单局战斗上下文绑定。
 
         /// <summary>获取怪物入口出生世界坐标。</summary>
         public Vector2 SpawnPosition => m_spawnAnchor != null
             ? new Vector2(m_spawnAnchor.position.x, m_spawnAnchor.position.y)
-            : new Vector2(-0.48f, 6.34f);
+            : new Vector2(0f, 6.45f);
 
         /// <summary>获取城墙前沿与怪物接触的世界坐标。</summary>
         public Vector2 WallContactPosition => m_brickWall != null
@@ -88,6 +89,7 @@ namespace Game.Battle
 
             InitializeSoldierAnimation();
             BindPlayerUnit(context.PlayerUnit);
+            SyncSoldierMuzzleOrigin();
 
             m_damageTextPlayer = new BattleDamageTextPlayer(BulletRoot);
             if (m_unitViewBinder != null)
@@ -134,6 +136,7 @@ namespace Game.Battle
             m_isBound = false;
             if (m_boundPlayer != null)
             {
+                m_boundPlayer.ClearLaunchOrigin();
                 m_boundPlayer.OnHurt -= HandlePlayerHurt;
                 m_boundPlayer.OnHealed -= HandlePlayerHealed;
                 m_boundPlayer = null;
@@ -163,6 +166,7 @@ namespace Game.Battle
             m_bulletViewBinder = null;
             m_aimPoseTrack = null;
             m_aimPivotBone = null;
+            m_muzzleBone = null;
             m_cameraImpulseStrength = 0f;
             if (m_battleCamera != null)
             {
@@ -195,8 +199,9 @@ namespace Game.Battle
             m_bulletViewBinder?.SyncTransforms();
             m_damageTextPlayer?.Tick(scaledDeltaTime);
 
-            // 士兵上身朝向自动追踪最近存活敌人，并随战斗倍速平滑转向。
+            // 士兵上身朝向自动追踪最近存活敌人，并同步最新枪口世界坐标供下一发子弹从枪口出膛。
             UpdateSoldierAim(scaledDeltaTime);
+            SyncSoldierMuzzleOrigin();
             UpdateCameraShake(Time.deltaTime);
         }
 
@@ -233,6 +238,7 @@ namespace Game.Battle
             if (m_soldierSpine.Skeleton != null)
             {
                 m_aimPivotBone = m_soldierSpine.Skeleton.FindBone("shoulder");
+                m_muzzleBone = m_soldierSpine.Skeleton.FindBone("muzzle");
             }
 
             if (m_soldierSpine.AnimationState != null)
@@ -300,6 +306,27 @@ namespace Game.Battle
                 m_aimPoseTrack.TrackTime,
                 targetTime,
                 2.5f * duration * deltaTime);
+        }
+
+        private void SyncSoldierMuzzleOrigin()
+        {
+            if (m_boundPlayer == null || m_soldierSpine == null)
+            {
+                return;
+            }
+
+            if (m_muzzleBone != null)
+            {
+                Vector3 muzzleWorld = m_soldierSpine.transform.TransformPoint(
+                    m_muzzleBone.AppliedPose.WorldX,
+                    m_muzzleBone.AppliedPose.WorldY,
+                    0f);
+                m_boundPlayer.SetLaunchOrigin(new Vector2(muzzleWorld.x, muzzleWorld.y));
+                return;
+            }
+
+            Vector3 fallbackPos = m_soldierSpine.transform.position;
+            m_boundPlayer.SetLaunchOrigin(new Vector2(fallbackPos.x, fallbackPos.y + 1.55f));
         }
 
         private void UpdateCameraShake(float deltaTime)

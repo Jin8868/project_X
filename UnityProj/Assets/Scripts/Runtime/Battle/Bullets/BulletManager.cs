@@ -147,7 +147,7 @@ namespace Game.Battle
                 return null;
             }
 
-            Vector2 origin = owner.Position;
+            Vector2 origin = owner.LaunchOrigin;
             Vector2 targetPoint;
             if (overrideTargetPoint.HasValue)
             {
@@ -249,8 +249,9 @@ namespace Game.Battle
                 return 0;
             }
 
-            Vector2 baseDirection = (aimPoint - owner.Position).sqrMagnitude > 0.0001f
-                ? (aimPoint - owner.Position).normalized
+            Vector2 launchOrigin = owner.LaunchOrigin;
+            Vector2 baseDirection = (aimPoint - launchOrigin).sqrMagnitude > 0.0001f
+                ? (aimPoint - launchOrigin).normalized
                 : owner.ForwardDirection;
 
             int extraBullets = Mathf.Max(0, Mathf.RoundToInt(owner.Buffs.GetAdditiveBonus(EBuffAttr.ExtraBulletCount)));
@@ -292,7 +293,7 @@ namespace Game.Battle
             {
                 float angleDeg = startAngle + angleStep * index;
                 Vector2 dir = RotateVector(baseDirection, angleDeg);
-                Vector2 targetPoint = owner.Position + dir * Vector2.Distance(owner.Position, aimPoint);
+                Vector2 targetPoint = launchOrigin + dir * Vector2.Distance(launchOrigin, aimPoint);
                 Fire(
                     weapon.BulletId,
                     owner,
