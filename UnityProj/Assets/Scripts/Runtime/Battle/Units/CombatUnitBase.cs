@@ -28,6 +28,7 @@ namespace Game.Battle
         private Vector2 m_moveIntent; // 本帧普通移动意图向量（每帧结束清零）。
         private Vector2 m_knockbackIntent; // 外部击退位移意图（由子弹击退效果写入，统一在位移阶段结算并清零）。
         private bool m_isMovementStopped; // 本帧是否被 stop 动作显式禁止普通移动。
+        private bool m_isAdvancing; // 本帧是否实际处于推进移动中（供表现层切换移动/待机动画）。
         private Vector2 m_launchOrigin; // 可选外部同步的发射口世界坐标（如英雄枪口骨骼位置）。
         private bool m_hasLaunchOrigin; // 是否已写入自定义发射口坐标。
 
@@ -386,13 +387,26 @@ namespace Game.Battle
             }
         }
 
+        /// <summary>获取当前是否正处于移动推进状态（进入攻击距离停步、施法或撞墙阻挡时为 false）。</summary>
+        public bool IsAdvancing => m_isAdvancing;
+
         /// <summary>
         /// 声明本帧停止普通移动（如进入攻击距离后由 stop 动作调用）。
         /// </summary>
         public void StopMovement()
         {
             m_isMovementStopped = true;
+            m_isAdvancing = false;
             m_moveIntent = Vector2.zero;
+        }
+
+        /// <summary>
+        /// 标记本帧被城墙等边界阻挡，无法继续向前推进（供表现层停止播放走路动画）。
+        /// </summary>
+        public void MarkMovementBlocked()
+        {
+            m_isMovementStopped = true;
+            m_isAdvancing = false;
         }
 
         /// <summary>
@@ -467,6 +481,7 @@ namespace Game.Battle
             m_moveIntent = Vector2.zero;
             m_knockbackIntent = Vector2.zero;
             m_isMovementStopped = false;
+            m_isAdvancing = false;
             m_buffs.Clear();
             m_attr.Reset();
 
@@ -512,6 +527,7 @@ namespace Game.Battle
             // 3. 眩晕控制期间仅走技能冷却与外部击退结算，不执行自主行为与移动。
             if (IsStunned)
             {
+                m_isAdvancing = false;
                 for (int index = 0; index < m_allBehaviors.Count; index++)
                 {
                     m_allBehaviors[index].TickCooldownOnly(deltaTime);
@@ -576,6 +592,7 @@ namespace Game.Battle
             m_moveIntent = Vector2.zero;
             m_knockbackIntent = Vector2.zero;
             m_isMovementStopped = false;
+            m_isAdvancing = false;
         }
 
         /// <inheritdoc/>
@@ -600,6 +617,7 @@ namespace Game.Battle
         {
             if (m_isDashing)
             {
+                m_isAdvancing = true;
                 float step = Mathf.Min(deltaTime, m_dashRemainingTime);
                 Position += m_dashDirection * (m_dashSpeed * step);
                 m_dashRemainingTime -= deltaTime;
@@ -615,7 +633,12 @@ namespace Game.Battle
 
             if (!m_isMovementStopped && m_activeCastBehavior == null && m_moveIntent.sqrMagnitude > 0f)
             {
+                m_isAdvancing = true;
                 Position += m_moveIntent * deltaTime;
+            }
+            else
+            {
+                m_isAdvancing = false;
             }
 
             ApplyKnockbackIntent();

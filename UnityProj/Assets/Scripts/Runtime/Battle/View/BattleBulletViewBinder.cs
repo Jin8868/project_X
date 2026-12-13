@@ -18,10 +18,18 @@ namespace Game.Battle
         private const string DEFAULTDARTSPRITESPEC = "Atlas/Battle/ToyRoom:Dart"; // 默认玩具弹精灵规格。
         private const string DEFAULTMUZZLESPRITESPEC = "Atlas/Battle/ToyRoom:MuzzleFlash"; // 默认枪口闪光精灵规格。
         private const string DEFAULTIMPACTSPRITESPEC = "Atlas/Battle/ToyRoom:Impact"; // 默认命中星芒精灵规格。
+        private const string EXPLOSIONFXSPRITESPEC = "Textures/Battle/Fx/Fx_Explosion"; // 范围爆炸主特效贴图地址。
+        private const string KNOCKBACKFXSPRITESPEC = "Textures/Battle/Fx/Fx_Knockback"; // 击退冲击环主特效贴图地址。
+        private const string PARABOLAWARNINGSPRITESPEC = "Textures/Battle/Fx/Fx_Status_Vuln"; // 抛物线落点预警环贴图地址。
+        private const int PARABOLAWARNINGSORTINGORDER = 3; // 抛物线落点预警环渲染层级（贴合地面低于怪物）。
         private const int BULLETSORTINGORDER = 12; // 子弹精灵渲染层级。
         private const int TRAILSORTINGORDER = 11; // 子弹拖尾渲染层级。
         private const int MUZZLEFXSORTINGORDER = 14; // 枪口闪光渲染层级（盖在枪口与弹尾之上）。
         private const int IMPACTFXSORTINGORDER = 16; // 命中星芒渲染层级（盖在怪物之上）。
+        private const float DEFAULTBODYCENTEROFFSETY = 0.72f; // 普通怪受击躯干中心相对脚底原点的纵向高度偏移。
+        private const float ELITEBODYCENTEROFFSETY = 0.92f; // 精英怪受击躯干中心高度偏移。
+        private const float BOSSBODYCENTEROFFSETY = 1.28f; // 首领受击躯干中心高度偏移。
+        private const float IMPACTUNITMATCHRADIUS = 1.35f; // 命中特效匹配附近受击怪物躯干高度的检索半径。
         private const int EXPLOSIONFXARTID = 3002; // 爆炸特效美术 ID。
         private const int KNOCKBACKFXARTID = 3003; // 击退特效美术 ID。
         private const int DEBUFFFXARTID = 3004; // 易伤减益特效美术 ID。
@@ -58,9 +66,14 @@ namespace Game.Battle
             new HashSet<string>(StringComparer.Ordinal); // 正在异步加载中的精灵规格去重表。
         private readonly List<IDisposable> m_assetHandles =
             new List<IDisposable>(); // 已持有的资源句柄列表（Dispose 时统一释放）。
+        private readonly Dictionary<Bullet, SpriteRenderer> m_activeLandingWarnings =
+            new Dictionary<Bullet, SpriteRenderer>(); // 活跃抛物线弹体对应的地面预警红圈。
+        private readonly Stack<SpriteRenderer> m_idleWarningPool =
+            new Stack<SpriteRenderer>(8); // 可复用的抛物线地面预警红圈池。
         private readonly CancellationTokenSource m_disposeCancellation =
             new CancellationTokenSource(); // 异步资源加载取消源。
 
+        private ChainLightningVfxRenderer m_chainLightningVfx; // 连锁闪电电弧 LineRenderer 渲染器。
         private int m_viewPoolCreatedCount; // 表现层累计新建视图节点总数（用于验证视图池复用）。
         private int m_fxSequence; // 特效生成序号（用于轻微随机化旋转与缩放）。
         private bool m_isDisposed; // 是否已彻底拔除释放。
@@ -86,6 +99,12 @@ namespace Game.Battle
             m_simulation.BulletManager.BulletSpawned += HandleBulletSpawned;
             m_simulation.BulletManager.BulletRecycled += HandleBulletRecycled;
             m_simulation.BulletManager.EffectTriggered += HandleEffectTriggered;
+            m_simulation.BulletManager.ChainLightningArcTriggered += HandleChainLightningArcTriggered;
+
+            if (m_viewRoot != null)
+            {
+                m_chainLightningVfx = new ChainLightningVfxRenderer(m_viewRoot, m_timeSource);
+            }
 
             if (m_viewRoot != null && ResourceManager.Instance.IsReady)
             {
@@ -110,10 +129,12 @@ namespace Game.Battle
         /// </summary>
         public void SyncTransforms()
         {
-            if (m_isDisposed || m_activeViews.Count == 0)
+            if (m_isDisposed)
             {
                 return;
             }
+
+            m_chainLightningVfx?.Tick(Time.deltaTime);
 
             foreach (KeyValuePair<Bullet, BulletViewItem> pair in m_activeViews)
             {
@@ -126,6 +147,19 @@ namespace Game.Battle
 
                 SyncSingleTransform(bullet, view.Transform);
             }
+
+            if (m_activeLandingWarnings.Count > 0)
+            {
+                float pulse = 0.88f + 0.14f * Mathf.Sin(Time.time * 10f);
+                foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
+                {
+                    SpriteRenderer ring = pair.Value;
+                    if (ring != null)
+                    {
+                        ring.transform.localScale = new Vector3(1.15f * pulse, 0.62f * pulse, 1f);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -133,10 +167,23 @@ namespace Game.Battle
         /// </summary>
         public void ClearActiveFx()
         {
-            if (m_isDisposed || m_activeFxPlayers.Count == 0)
+            if (m_isDisposed)
             {
                 return;
             }
+
+            m_chainLightningVfx?.ClearActiveBolts();
+
+            foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
+            {
+                if (pair.Value != null)
+                {
+                    pair.Value.gameObject.SetActive(false);
+                    m_idleWarningPool.Push(pair.Value);
+                }
+            }
+
+            m_activeLandingWarnings.Clear();
 
             for (int index = m_activeFxPlayers.Count - 1; index >= 0; index--)
             {
@@ -170,6 +217,29 @@ namespace Game.Battle
             m_simulation.BulletManager.BulletSpawned -= HandleBulletSpawned;
             m_simulation.BulletManager.BulletRecycled -= HandleBulletRecycled;
             m_simulation.BulletManager.EffectTriggered -= HandleEffectTriggered;
+            m_simulation.BulletManager.ChainLightningArcTriggered -= HandleChainLightningArcTriggered;
+
+            m_chainLightningVfx?.Dispose();
+            m_chainLightningVfx = null;
+
+            foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
+            {
+                if (pair.Value != null)
+                {
+                    UnityEngine.Object.Destroy(pair.Value.gameObject);
+                }
+            }
+
+            m_activeLandingWarnings.Clear();
+
+            while (m_idleWarningPool.Count > 0)
+            {
+                SpriteRenderer ring = m_idleWarningPool.Pop();
+                if (ring != null)
+                {
+                    UnityEngine.Object.Destroy(ring.gameObject);
+                }
+            }
 
             if (!m_disposeCancellation.IsCancellationRequested)
             {
@@ -259,6 +329,14 @@ namespace Game.Battle
 
             string spriteSpec = ResolveBulletSpriteSpec(artConfig);
             ApplyOrLoadSprite(view, spriteSpec);
+            float visualScale = ResolveBulletVisualScale(bullet.ArtID, spriteSpec);
+            view.Transform.localScale = new Vector3(visualScale, visualScale, 1f);
+
+            // 4. 抛物线炸弹/榴弹在锁定落点铺设地面预警红圈。
+            if (bullet.IsParabola)
+            {
+                SpawnParabolaLandingWarning(bullet);
+            }
         }
 
         private void HandleBulletRecycled(Bullet bullet)
@@ -267,6 +345,8 @@ namespace Game.Battle
             {
                 return;
             }
+
+            RecycleParabolaLandingWarning(bullet);
 
             // 逻辑回收立刻归还表现视图到独立视图池，绝不阻塞或等待命中/爆炸特效播完。
             BulletViewItem view;
@@ -338,13 +418,7 @@ namespace Game.Battle
             if (artConfig != null && !string.IsNullOrWhiteSpace(artConfig.TrailFx))
             {
                 trailRenderer = root.AddComponent<TrailRenderer>();
-                trailRenderer.time = 0.09f;
-                trailRenderer.startWidth = 0.12f;
-                trailRenderer.endWidth = 0.02f;
-                trailRenderer.sortingOrder = TRAILSORTINGORDER;
-                trailRenderer.sharedMaterial = spriteRenderer.sharedMaterial;
-                trailRenderer.startColor = new Color(1f, 0.88f, 0.42f, 0.80f);
-                trailRenderer.endColor = new Color(1f, 0.88f, 0.42f, 0f);
+                ConfigureTrailStyle(trailRenderer, artConfig.TrailFx, spriteRenderer.sharedMaterial);
                 trailRenderer.emitting = false;
             }
 
@@ -438,31 +512,173 @@ namespace Game.Battle
                 return;
             }
 
-            Sprite sprite = GetCachedOrRequestSprite(spriteSpec);
-            BattleFxPlayer fxPlayer = AcquireFxPlayer();
-            Transform fxTransform = fxPlayer.transform;
-            fxTransform.position = new Vector3(worldPos.x, worldPos.y, -0.04f);
+            // 将命中与爆炸特效抬升至受击怪物的躯干中心高度（避免贴在脚底地面显得假与廉价）。
+            float bodyOffsetY = ResolveImpactBodyOffsetY(worldPos);
+            Vector2 fxCenter = new Vector2(worldPos.x, worldPos.y + bodyOffsetY);
 
+            bool isExplosion = effectArtID == EXPLOSIONFXARTID;
+            bool isKnockback = effectArtID == KNOCKBACKFXARTID;
+            string effectiveSpec = isExplosion
+                ? EXPLOSIONFXSPRITESPEC
+                : (isKnockback ? KNOCKBACKFXSPRITESPEC : DEFAULTIMPACTSPRITESPEC);
+            Sprite sprite = GetCachedOrRequestSprite(effectiveSpec) ??
+                GetCachedOrRequestSprite(DEFAULTIMPACTSPRITESPEC);
+            Sprite coreSprite = GetCachedOrRequestSprite(DEFAULTIMPACTSPRITESPEC) ?? sprite;
             int seq = m_fxSequence++;
+            float jitterX = ((seq % 5) - 2) * 0.045f;
+            float jitterY = (((seq / 5) % 3) - 1) * 0.04f;
+            Vector3 centerPos = new Vector3(fxCenter.x + jitterX, fxCenter.y + jitterY, -0.04f);
+
+            // 专属手绘爆炸与击退贴图自带高饱和完整色彩，使用纯白原色保留质感；其余命中星芒按元素着色。
+            Color tint = (isExplosion || isKnockback) ? Color.white : ResolveImpactColor(effectArtID);
+            float scaleMultiplier = isExplosion ? 0.96f : (isKnockback ? 0.78f : 0.68f);
+            float duration = isExplosion ? 0.32f : (isKnockback ? 0.24f : 0.17f);
+
+            // 外层主爆发火云/气浪/星芒（随机旋转 + 快速扩张淡出）。
+            BattleFxPlayer outerFx = AcquireFxPlayer();
+            Transform outerTransform = outerFx.transform;
+            outerTransform.position = centerPos;
             float randomAngle = (seq * 47) % 360;
-            fxTransform.rotation = Quaternion.Euler(0f, 0f, randomAngle);
-
-            Color tint = ResolveImpactColor(effectArtID);
-            float scaleMultiplier = effectArtID == EXPLOSIONFXARTID ? 1.55f : 0.78f;
-            float duration = effectArtID == EXPLOSIONFXARTID ? 0.26f : 0.18f;
-
-            fxPlayer.PlaySprite(
+            outerTransform.rotation = Quaternion.Euler(0f, 0f, randomAngle);
+            outerFx.PlaySprite(
                 sprite: sprite,
                 duration: duration,
                 timeSource: m_timeSource,
                 color: tint,
-                startScale: Vector3.one * (0.35f * scaleMultiplier),
-                peakScale: Vector3.one * (1.05f * scaleMultiplier),
-                endScale: Vector3.one * (0.82f * scaleMultiplier),
+                startScale: Vector3.one * (0.34f * scaleMultiplier),
+                peakScale: Vector3.one * (1.12f * scaleMultiplier),
+                endScale: Vector3.one * (isKnockback ? 1.32f * scaleMultiplier : 0.92f * scaleMultiplier),
                 sortingOrder: IMPACTFXSORTINGORDER,
                 onCompleted: HandleFxCompleted,
-                peakNormalizedTime: 0.26f,
+                peakNormalizedTime: 0.24f,
                 fadeStartNormalizedTime: 0.42f);
+
+            // 内层高光闪芯（错开旋转角度与更短爆发时长，增强层次打击感）。
+            if (!isKnockback)
+            {
+                BattleFxPlayer coreFx = AcquireFxPlayer();
+                Transform coreTransform = coreFx.transform;
+                coreTransform.position = new Vector3(centerPos.x, centerPos.y, centerPos.z - 0.01f);
+                coreTransform.rotation = Quaternion.Euler(0f, 0f, randomAngle + 32f);
+                coreFx.PlaySprite(
+                    sprite: coreSprite,
+                    duration: duration * 0.60f,
+                    timeSource: m_timeSource,
+                    color: new Color(1f, 0.99f, 0.90f, 0.95f),
+                    startScale: Vector3.one * (0.18f * scaleMultiplier),
+                    peakScale: Vector3.one * (0.62f * scaleMultiplier),
+                    endScale: Vector3.one * (0.26f * scaleMultiplier),
+                    sortingOrder: IMPACTFXSORTINGORDER + 1,
+                    onCompleted: HandleFxCompleted,
+                    peakNormalizedTime: 0.22f,
+                    fadeStartNormalizedTime: 0.36f);
+            }
+        }
+
+        private void HandleChainLightningArcTriggered(Vector2 fromPoint, Vector2 toPoint)
+        {
+            if (m_isDisposed)
+            {
+                return;
+            }
+
+            m_chainLightningVfx?.SpawnArc(fromPoint, toPoint);
+        }
+
+        private void SpawnParabolaLandingWarning(Bullet bullet)
+        {
+            if (m_viewRoot == null || bullet == null)
+            {
+                return;
+            }
+
+            SpriteRenderer ring = null;
+            while (m_idleWarningPool.Count > 0 && ring == null)
+            {
+                ring = m_idleWarningPool.Pop();
+            }
+
+            if (ring == null)
+            {
+                GameObject go = new GameObject("ParabolaLandingWarning");
+                go.transform.SetParent(m_viewRoot, false);
+                ring = go.AddComponent<SpriteRenderer>();
+                ring.sortingOrder = PARABOLAWARNINGSORTINGORDER;
+            }
+
+            ring.sprite = GetCachedOrRequestSprite(PARABOLAWARNINGSPRITESPEC);
+            ring.color = new Color(1f, 0.35f, 0.18f, 0.72f);
+            ring.transform.position = new Vector3(bullet.TargetPoint.x, bullet.TargetPoint.y, 0.02f);
+            ring.transform.localScale = new Vector3(1.15f, 0.62f, 1f);
+            ring.gameObject.SetActive(true);
+            m_activeLandingWarnings[bullet] = ring;
+        }
+
+        private void RecycleParabolaLandingWarning(Bullet bullet)
+        {
+            SpriteRenderer ring;
+            if (!m_activeLandingWarnings.TryGetValue(bullet, out ring))
+            {
+                return;
+            }
+
+            m_activeLandingWarnings.Remove(bullet);
+            if (ring != null)
+            {
+                ring.gameObject.SetActive(false);
+                m_idleWarningPool.Push(ring);
+            }
+        }
+
+        private float ResolveImpactBodyOffsetY(Vector2 logicalPoint)
+        {
+            if (m_simulation == null)
+            {
+                return DEFAULTBODYCENTEROFFSETY;
+            }
+
+            IReadOnlyList<CombatUnitBase> enemies =
+                m_simulation.UnitManager.GetFactionBucket(EBattleFaction.Enemy);
+            if (enemies == null || enemies.Count == 0)
+            {
+                return DEFAULTBODYCENTEROFFSETY;
+            }
+
+            float maxDistSq = IMPACTUNITMATCHRADIUS * IMPACTUNITMATCHRADIUS;
+            float bestDistSq = maxDistSq;
+            CombatUnitBase closest = null;
+            for (int index = 0; index < enemies.Count; index++)
+            {
+                CombatUnitBase candidate = enemies[index];
+                if (candidate == null)
+                {
+                    continue;
+                }
+
+                float distSq = (candidate.Position - logicalPoint).sqrMagnitude;
+                if (distSq <= bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    closest = candidate;
+                }
+            }
+
+            if (closest == null)
+            {
+                return DEFAULTBODYCENTEROFFSETY;
+            }
+
+            if (closest.HasTag(EUnitTag.Boss))
+            {
+                return BOSSBODYCENTEROFFSETY;
+            }
+
+            if (closest.HasTag(EUnitTag.Elite))
+            {
+                return ELITEBODYCENTEROFFSETY;
+            }
+
+            return DEFAULTBODYCENTEROFFSETY;
         }
 
         private Sprite GetCachedOrRequestSprite(string spriteSpec)
@@ -530,6 +746,20 @@ namespace Game.Battle
                 CacheAtlasSprite(atlas, DEFAULTDARTSPRITESPEC, "Dart");
                 CacheAtlasSprite(atlas, DEFAULTMUZZLESPRITESPEC, "MuzzleFlash");
                 CacheAtlasSprite(atlas, DEFAULTIMPACTSPRITESPEC, "Impact");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Water", "Bullet_Water");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Slingshot", "Bullet_Slingshot");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Bubble", "Bullet_Bubble");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Sniper", "Bullet_Sniper");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_FrostArrow", "Bullet_FrostArrow");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_EM", "Bullet_EM");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Flame", "Bullet_Flame");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Frost", "Bullet_Frost");
+                CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Gatling", "Bullet_Gatling");
+
+                // 同步预加载独立爆炸、击退与抛物线预警特效贴图，避免首发射击缺图。
+                LoadSpriteSpecAsync(EXPLOSIONFXSPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(KNOCKBACKFXSPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(PARABOLAWARNINGSPRITESPEC, targetView: null).Forget();
 
                 // 若在图集就绪前已有活跃子弹生成，立即补齐精灵显示。
                 Sprite dartSprite;
@@ -635,12 +865,91 @@ namespace Game.Battle
 
         private static string ResolveFxSpriteSpec(string configuredSpec, string fallbackSpec)
         {
-            if (!string.IsNullOrWhiteSpace(configuredSpec) && configuredSpec.IndexOf(':') > 0)
+            if (!string.IsNullOrWhiteSpace(configuredSpec))
             {
                 return configuredSpec;
             }
 
             return fallbackSpec;
+        }
+
+        private static float ResolveBulletVisualScale(int artID, string spriteSpec)
+        {
+            // 早期像素飞镖 Dart.png 本身尺寸较小保持 1.0；新版 256x256 手绘子弹按武器气质统一归一化缩放。
+            if (string.Equals(spriteSpec, DEFAULTDARTSPRITESPEC, StringComparison.Ordinal))
+            {
+                return 1f;
+            }
+
+            switch (artID)
+            {
+                case 2003: // 狙击穿甲弹
+                case 2010: // 冰晶弩箭
+                    return 0.62f;
+                case 2004: // 抛物线炸弹
+                case 2007: // 烈焰榴弹
+                    return 0.68f;
+                case 2006: // 电磁脉冲球
+                    return 0.60f;
+                case 2002: // 泡泡弹
+                case 2008: // 寒霜水晶弹
+                case 2009: // 玩具水枪水弹
+                    return 0.56f;
+                default:
+                    return 0.52f;
+            }
+        }
+
+        private static void ConfigureTrailStyle(
+            TrailRenderer trail,
+            string trailFxKey,
+            Material sharedMaterial)
+        {
+            trail.time = 0.10f;
+            trail.startWidth = 0.13f;
+            trail.endWidth = 0.02f;
+            trail.sortingOrder = TRAILSORTINGORDER;
+            trail.sharedMaterial = sharedMaterial;
+
+            Color startColor = new Color(1f, 0.88f, 0.42f, 0.78f);
+            switch (trailFxKey)
+            {
+                case "fx_trail_water":
+                    startColor = new Color(0.24f, 0.84f, 1f, 0.80f);
+                    trail.startWidth = 0.15f;
+                    break;
+                case "fx_trail_bubble":
+                    startColor = new Color(0.76f, 0.92f, 1f, 0.55f);
+                    trail.time = 0.08f;
+                    break;
+                case "fx_trail_green":
+                    startColor = new Color(0.55f, 0.94f, 0.34f, 0.75f);
+                    break;
+                case "fx_trail_pierce":
+                    startColor = new Color(1f, 0.95f, 0.56f, 0.90f);
+                    trail.time = 0.14f;
+                    trail.startWidth = 0.09f;
+                    break;
+                case "fx_trail_lightning":
+                    startColor = new Color(0.45f, 0.86f, 1f, 0.92f);
+                    trail.time = 0.13f;
+                    trail.startWidth = 0.16f;
+                    break;
+                case "fx_trail_flame":
+                case "fx_trail_smoke":
+                    startColor = new Color(1f, 0.48f, 0.16f, 0.88f);
+                    trail.time = 0.16f;
+                    trail.startWidth = 0.20f;
+                    break;
+                case "fx_trail_frost":
+                    startColor = new Color(0.48f, 0.92f, 1f, 0.86f);
+                    trail.time = 0.12f;
+                    trail.startWidth = 0.14f;
+                    break;
+            }
+
+            trail.startColor = startColor;
+            trail.endColor = new Color(startColor.r, startColor.g, startColor.b, 0f);
         }
 
         private static Color ResolveImpactColor(int effectArtID)

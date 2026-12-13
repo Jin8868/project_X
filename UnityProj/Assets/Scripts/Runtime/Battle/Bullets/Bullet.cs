@@ -238,6 +238,9 @@ namespace Game.Battle
             return true;
         }
 
+        /// <summary>获取子弹当前是否采用抛物线轨迹（供表现层在落点显示预警红圈）。</summary>
+        public bool IsParabola => m_mover is ParabolaBulletMover;
+
         /// <summary>
         /// 通知管理器某个效果触发了视觉特效（命中/爆炸特效跟效果走，逻辑回收绝不等待表现）。
         /// </summary>
@@ -249,6 +252,16 @@ namespace Game.Battle
             {
                 m_manager.RaiseEffectTriggered(this, effectArtID, impactPoint);
             }
+        }
+
+        /// <summary>
+        /// 通知表现层绘制两目标间的连锁闪电电弧。
+        /// </summary>
+        /// <param name="fromPoint">电弧起点逻辑坐标。</param>
+        /// <param name="toPoint">电弧终点逻辑坐标。</param>
+        public void NotifyChainLightningArc(Vector2 fromPoint, Vector2 toPoint)
+        {
+            m_manager?.RaiseChainLightningArc(fromPoint, toPoint);
         }
 
         /// <summary>
@@ -573,6 +586,7 @@ namespace Game.Battle
 
                 m_chainVisitedBuffer.Add(nearest);
                 nearest.TakeDamage(m_owner, currentDamage);
+                NotifyChainLightningArc(currentOrigin, nearest.Position);
                 NotifyEffectTriggered(LIGHTNINGFXARTID, nearest.Position);
                 currentOrigin = nearest.Position;
                 currentDamage *= decay;

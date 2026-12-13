@@ -373,6 +373,7 @@ namespace Game.Battle
 
                 m_visitedBuffer.Add(nextTarget);
                 nextTarget.TakeDamage(bullet.Owner, currentDamage);
+                bullet.NotifyChainLightningArc(currentOrigin, nextTarget.Position);
                 bullet.NotifyEffectTriggered(m_artID, nextTarget.Position);
                 currentOrigin = nextTarget.Position;
                 currentDamage *= m_damageDecay;

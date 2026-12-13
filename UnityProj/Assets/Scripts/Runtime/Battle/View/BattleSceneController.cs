@@ -1,3 +1,7 @@
+using System;
+using System.Threading;
+using AlloyFramework;
+using Cysharp.Threading.Tasks;
 using Spine;
 using Spine.Unity;
 using UnityEngine;
@@ -5,18 +9,25 @@ using UnityEngine;
 namespace Game.Battle
 {
     /// <summary>
-    /// 玩具房战斗场景控制器：维护相机竖屏适配、城墙血条同步、士兵瞄准与开火表现及表现层绑定器刷新。
+    /// 玩具房战斗场景控制器：负责运行时动态加载关卡背景、防线城墙与主角预制体，并维护相机竖屏适配、城墙血条同步、士兵瞄准与开火表现。
     /// </summary>
     public sealed class BattleSceneController : MonoBehaviour
     {
         private const float DEFAULTORTHOGRAPHICSIZE = 9.6f; // 默认竖屏正交相机半高。
         private const float DEFAULTASPECTHALFWIDTH = 5.4f; // 保证最小水平可见半宽的参考值。
+        private const int BACKGROUNDSORTINGORDER = -20; // 战场背景默认渲染层级。
+        private const string DEFAULTBACKGROUNDSPRITELOCATION = "Textures/Battle/ToyRoom/ToyBedroom"; // 兜底战场背景贴图地址。
+        private const string DEFAULTWALLPREFABLOCATION = "Prefabs/Battle/ToyBrickWall"; // 默认防线城墙预制体地址。
+        private const string DEFAULTHEROPREFABLOCATION = "Prefabs/Battle/Heroes/Hero_DartTrooper"; // 默认守墙主角预制体地址。
 
         [SerializeField] private Camera m_battleCamera; // 战斗场景主相机。
-        [SerializeField] private SpriteRenderer m_backgroundRenderer; // 玩具房背景精灵渲染器。
+        [SerializeField] private Transform m_backgroundAnchor; // 关卡背景动态挂载锚点。
         [SerializeField] private Transform m_spawnAnchor; // 怪物出场的衣柜入口锚点。
-        [SerializeField] private ToyBrickWall m_brickWall; // 底部防御城墙视图。
-        [SerializeField] private SkeletonAnimation m_soldierSpine; // 守墙玩具士兵骨架动画。
+        [SerializeField] private Transform m_wallAnchor; // 防线城墙动态挂载锚点。
+        [SerializeField] private Transform m_heroAnchor; // 守墙主角动态挂载锚点。
+        [SerializeField] private SpriteRenderer m_backgroundRenderer; // 可选静态兜底或运行时创建的背景渲染器。
+        [SerializeField] private ToyBrickWall m_brickWall; // 当前激活的防御城墙视图（默认运行时动态加载）。
+        [SerializeField] private SkeletonAnimation m_soldierSpine; // 当前激活的守墙主角骨架（默认运行时动态加载）。
         [SerializeField] private Transform m_unitRoot; // 运行时怪物视图挂载根节点。
         [SerializeField] private Transform m_bulletRoot; // 运行时子弹与特效视图挂载根节点。
 
@@ -25,6 +36,11 @@ namespace Game.Battle
         private BattleBulletViewBinder m_bulletViewBinder; // 子弹与特效表现层绑定器。
         private BattleDamageTextPlayer m_damageTextPlayer; // 玩具画风伤害飘字对象池播放器。
         private PlayerUnit m_boundPlayer; // 当前绑定的己方主控单位。
+        private IInstanceHandle m_backgroundInstanceHandle; // 动态加载的关卡场景预制体句柄（预留多场景预制体）。
+        private IAssetHandle<Sprite> m_fallbackBackgroundHandle; // 兜底动态加载的背景贴图句柄。
+        private GameObject m_runtimeBackgroundObject; // 动态创建的纯贴图背景节点（退出时销毁）。
+        private IInstanceHandle m_wallInstanceHandle; // 动态加载的防线城墙预制体句柄。
+        private IInstanceHandle m_heroInstanceHandle; // 动态加载的主角人物预制体句柄。
         private Vector3 m_cameraRestPosition; // 相机未震动时的静止局部坐标。
         private float m_cameraImpulseStrength; // 当前镜头震动幅度。
         private float m_cameraImpulseAge; // 当前震动已持续秒数。
@@ -39,20 +55,118 @@ namespace Game.Battle
             : new Vector2(0f, 6.45f);
 
         /// <summary>获取城墙前沿与怪物接触的世界坐标。</summary>
-        public Vector2 WallContactPosition => m_brickWall != null
-            ? new Vector2(m_brickWall.ContactPosition.x, m_brickWall.ContactPosition.y)
-            : new Vector2(0f, -5.95f);
+        public Vector2 WallContactPosition
+        {
+            get
+            {
+                if (m_brickWall != null)
+                {
+                    return new Vector2(m_brickWall.ContactPosition.x, m_brickWall.ContactPosition.y);
+                }
+
+                if (m_wallAnchor != null)
+                {
+                    return new Vector2(m_wallAnchor.position.x, m_wallAnchor.position.y + 0.54f);
+                }
+
+                return new Vector2(0f, -5.95f);
+            }
+        }
 
         /// <summary>获取士兵站立位置的世界坐标。</summary>
-        public Vector2 SoldierPosition => m_soldierSpine != null
-            ? new Vector2(m_soldierSpine.transform.position.x, m_soldierSpine.transform.position.y)
-            : new Vector2(0f, -8.77f);
+        public Vector2 SoldierPosition
+        {
+            get
+            {
+                if (m_soldierSpine != null)
+                {
+                    return new Vector2(m_soldierSpine.transform.position.x, m_soldierSpine.transform.position.y);
+                }
+
+                if (m_heroAnchor != null)
+                {
+                    return new Vector2(m_heroAnchor.position.x, m_heroAnchor.position.y);
+                }
+
+                return new Vector2(0f, -8.77f);
+            }
+        }
 
         /// <summary>获取运行时怪物视图父节点。</summary>
         public Transform UnitRoot => m_unitRoot != null ? m_unitRoot : transform;
 
         /// <summary>获取运行时子弹与特效父节点。</summary>
         public Transform BulletRoot => m_bulletRoot != null ? m_bulletRoot : transform;
+
+        /// <summary>
+        /// 按关卡配置与外观路径运行时动态加载战场背景、防线城墙与主角人物（彻底解耦场景写死资源，支持多场景、防线升级与角色/武器换装）。
+        /// </summary>
+        /// <param name="context">单局战斗上下文。</param>
+        /// <param name="cancellationToken">取消令牌。</param>
+        /// <param name="wallPrefabLocation">可选防线城墙预制体逻辑地址（为空时使用默认防线）。</param>
+        /// <param name="heroPrefabLocation">可选守墙主角预制体逻辑地址（为空时使用默认主角）。</param>
+        /// <returns>三类动态场景实体全部加载挂载完成的异步任务。</returns>
+        public async UniTask LoadStageEntitiesAsync(
+            BattleContext context,
+            CancellationToken cancellationToken,
+            string wallPrefabLocation = null,
+            string heroPrefabLocation = null)
+        {
+            ReleaseDynamicStageEntities();
+
+            if (!ResourceManager.Instance.IsReady)
+            {
+                return;
+            }
+
+            // 1. 动态加载关卡背景（支持未来多场景预制体路径 Prefabs/... 以及 Sprite 贴图路径两种配置）。
+            await LoadDynamicBackgroundAsync(context, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // 2. 动态加载防线城墙（按防线配置/升级外观实例化到 WallAnchor）。
+            if (m_brickWall == null)
+            {
+                string wallLocation = !string.IsNullOrWhiteSpace(wallPrefabLocation)
+                    ? wallPrefabLocation
+                    : DEFAULTWALLPREFABLOCATION;
+                Transform wallParent = m_wallAnchor != null ? m_wallAnchor : transform;
+                m_wallInstanceHandle = await ResourceManager.Instance.InstantiateAsync(
+                    wallLocation,
+                    wallParent,
+                    cancellationToken: cancellationToken);
+                if (m_wallInstanceHandle != null && m_wallInstanceHandle.Instance != null)
+                {
+                    Transform wallTf = m_wallInstanceHandle.Instance.transform;
+                    wallTf.localPosition = Vector3.zero;
+                    wallTf.localRotation = Quaternion.identity;
+                    m_brickWall = m_wallInstanceHandle.Instance.GetComponentInChildren<ToyBrickWall>(true);
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // 3. 动态加载守墙主角人物（按角色皮肤/武器配置实例化到 HeroAnchor）。
+            if (m_soldierSpine == null)
+            {
+                string heroLocation = !string.IsNullOrWhiteSpace(heroPrefabLocation)
+                    ? heroPrefabLocation
+                    : DEFAULTHEROPREFABLOCATION;
+                Transform heroParent = m_heroAnchor != null ? m_heroAnchor : transform;
+                m_heroInstanceHandle = await ResourceManager.Instance.InstantiateAsync(
+                    heroLocation,
+                    heroParent,
+                    cancellationToken: cancellationToken);
+                if (m_heroInstanceHandle != null && m_heroInstanceHandle.Instance != null)
+                {
+                    Transform heroTf = m_heroInstanceHandle.Instance.transform;
+                    heroTf.localPosition = Vector3.zero;
+                    heroTf.localRotation = Quaternion.identity;
+                    m_soldierSpine = m_heroInstanceHandle.Instance.GetComponentInChildren<SkeletonAnimation>(true);
+                }
+            }
+
+            FitCameraAndWall();
+        }
 
         /// <summary>
         /// 将当前战斗场景与单局战斗上下文、模拟世界及表现绑定器关联。
@@ -65,7 +179,7 @@ namespace Game.Battle
             BattleUnitViewBinder unitViewBinder,
             BattleBulletViewBinder bulletViewBinder)
         {
-            UnbindSession();
+            UnbindSession(releaseStageEntities: false);
             if (context == null)
             {
                 return;
@@ -126,10 +240,16 @@ namespace Game.Battle
         /// <summary>
         /// 解除场景与当前战斗会话的全部事件订阅。
         /// </summary>
-        public void UnbindSession()
+        /// <param name="releaseStageEntities">是否同步释放动态加载的背景、防线与主角实例。</param>
+        public void UnbindSession(bool releaseStageEntities = true)
         {
             if (!m_isBound)
             {
+                if (releaseStageEntities)
+                {
+                    ReleaseDynamicStageEntities();
+                }
+
                 return;
             }
 
@@ -171,6 +291,11 @@ namespace Game.Battle
             if (m_battleCamera != null)
             {
                 m_battleCamera.transform.localPosition = m_cameraRestPosition;
+            }
+
+            if (releaseStageEntities)
+            {
+                ReleaseDynamicStageEntities();
             }
         }
 
@@ -216,7 +341,106 @@ namespace Game.Battle
 
         private void OnDestroy()
         {
-            UnbindSession();
+            UnbindSession(releaseStageEntities: true);
+        }
+
+        private async UniTask LoadDynamicBackgroundAsync(
+            BattleContext context,
+            CancellationToken cancellationToken)
+        {
+            Transform bgParent = m_backgroundAnchor != null ? m_backgroundAnchor : transform;
+            string bgPath = context != null && context.LevelConfig != null
+                ? context.LevelConfig.BackgroundPath
+                : string.Empty;
+
+            // 支持配置表直接填 Prefabs/... 指向多图层动态场景预制体。
+            if (!string.IsNullOrWhiteSpace(bgPath) &&
+                bgPath.StartsWith("Prefabs/", StringComparison.OrdinalIgnoreCase))
+            {
+                m_backgroundInstanceHandle = await ResourceManager.Instance.InstantiateAsync(
+                    bgPath,
+                    bgParent,
+                    cancellationToken: cancellationToken);
+                if (m_backgroundInstanceHandle != null && m_backgroundInstanceHandle.Instance != null)
+                {
+                    Transform bgTf = m_backgroundInstanceHandle.Instance.transform;
+                    bgTf.localPosition = Vector3.zero;
+                    bgTf.localRotation = Quaternion.identity;
+                    m_backgroundRenderer =
+                        m_backgroundInstanceHandle.Instance.GetComponentInChildren<SpriteRenderer>(true);
+                }
+
+                return;
+            }
+
+            // 否则按关卡预加载的背景 Sprite（或默认卧室贴图）在锚点下动态创建背景渲染节点。
+            Sprite bgSprite = context != null && context.ResourceCache != null
+                ? context.ResourceCache.BackgroundSprite
+                : null;
+            if (bgSprite == null)
+            {
+                string spritePath = !string.IsNullOrWhiteSpace(bgPath)
+                    ? bgPath
+                    : DEFAULTBACKGROUNDSPRITELOCATION;
+                m_fallbackBackgroundHandle = await ResourceManager.Instance.LoadAssetAsync<Sprite>(
+                    spritePath,
+                    cancellationToken: cancellationToken);
+                bgSprite = m_fallbackBackgroundHandle != null ? m_fallbackBackgroundHandle.Asset : null;
+            }
+
+            if (m_backgroundRenderer == null)
+            {
+                m_runtimeBackgroundObject = new GameObject("StageBackground");
+                Transform bgTf = m_runtimeBackgroundObject.transform;
+                bgTf.SetParent(bgParent, false);
+                bgTf.localPosition = Vector3.zero;
+                bgTf.localRotation = Quaternion.identity;
+                bgTf.localScale = Vector3.one;
+                m_backgroundRenderer = m_runtimeBackgroundObject.AddComponent<SpriteRenderer>();
+                m_backgroundRenderer.sortingOrder = BACKGROUNDSORTINGORDER;
+            }
+
+            if (m_backgroundRenderer != null && bgSprite != null)
+            {
+                m_backgroundRenderer.sprite = bgSprite;
+            }
+        }
+
+        private void ReleaseDynamicStageEntities()
+        {
+            if (m_heroInstanceHandle != null)
+            {
+                m_heroInstanceHandle.Dispose();
+                m_heroInstanceHandle = null;
+                m_soldierSpine = null;
+            }
+
+            if (m_wallInstanceHandle != null)
+            {
+                m_wallInstanceHandle.Dispose();
+                m_wallInstanceHandle = null;
+                m_brickWall = null;
+            }
+
+            if (m_backgroundInstanceHandle != null)
+            {
+                m_backgroundInstanceHandle.Dispose();
+                m_backgroundInstanceHandle = null;
+                m_backgroundRenderer = null;
+            }
+
+            if (m_runtimeBackgroundObject != null)
+            {
+                Destroy(m_runtimeBackgroundObject);
+                m_runtimeBackgroundObject = null;
+                m_backgroundRenderer = null;
+            }
+
+            if (m_fallbackBackgroundHandle != null)
+            {
+                m_fallbackBackgroundHandle.Dispose();
+                m_fallbackBackgroundHandle = null;
+            }
         }
 
         private void BindPlayerUnit(PlayerUnit playerUnit)

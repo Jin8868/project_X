@@ -14,6 +14,15 @@ namespace Game.Battle
     /// </summary>
     public sealed class BattleUnitViewBinder : IDisposable
     {
+        private enum EUnitLocomotionAnim
+        {
+            None = 0,
+            Move = 1,
+            Idle = 2,
+            Attack = 3,
+            Death = 4,
+        }
+
         private sealed class UnitViewBinding
         {
             public CombatUnitBase Unit; // 绑定的逻辑单位。
@@ -23,12 +32,29 @@ namespace Game.Battle
             public SkeletonAnimation Spine; // 骨架动画组件（可为空）。
             public ToyMonsterView MonsterView; // 可选怪物血条视图组件。
             public CancellationTokenSource LoadCancellation; // 异步加载取消源。
+            public Spine.TrackEntry AttackTrack; // 当前播放中的攻击轨道（用于判完切回待机）。
+            public EUnitLocomotionAnim AnimState; // 当前 Spine 动画状态，避免每帧重复重启轨道。
+            public SpriteRenderer FreezeRenderer; // 怪物冰冻冰块笼渲染器。
+            public SpriteRenderer BurnRenderer; // 怪物灼烧环绕火焰渲染器。
+            public SpriteRenderer ArmorBreakRenderer; // 怪物破甲酸液碎盾渲染器。
+            public SpriteRenderer VulnRenderer; // 怪物弱点易伤靶环渲染器。
+            public SpriteRenderer SlowRenderer; // 怪物脚底减速粘液圈渲染器。
+            public bool IsFrozenVisual; // 当前是否处于冰冻定身视觉态。
             public bool IsReleased; // 是否已释放，防止异步回调晚到回写。
         }
 
+        private const float MONSTERDEPTHBASEZ = 0.20f; // 怪物基础正深度偏移，保证所有怪物严格渲染在城墙（Z=0）后方。
         private const float DEPTHSORTYSCALE = 0.01f; // 按 Y 轴换算正交深度排序的系数（越靠下 Z 越小越靠前）。
         private const float DEPTHSORTTIEBREAKERSTEP = 0.00001f; // 同坐标单位按 InstanceID 破平局的微量 Z 步长。
         private const int DEPTHSORTTIEBREAKERMOD = 1000; // InstanceID 取模周期，保证 Z 偏移留在极小安全范围内。
+        private const string FALLBACKIDLEANIMNAME = "preview"; // 无独立 idle 轨时的兜底待机呼吸动画名。
+        private const string FREEZEFXLOCATION = "Textures/Battle/Fx/Fx_Status_Freeze"; // 冰冻冰块笼贴图地址。
+        private const string BURNFXLOCATION = "Textures/Battle/Fx/Fx_Status_Burn"; // 灼烧火焰贴图地址。
+        private const string ARMORBREAKFXLOCATION = "Textures/Battle/Fx/Fx_Status_ArmorBreak"; // 破甲碎盾贴图地址。
+        private const string VULNFXLOCATION = "Textures/Battle/Fx/Fx_Status_Vuln"; // 弱点易伤靶环贴图地址。
+        private const string SLOWFXLOCATION = "Textures/Battle/Fx/Fx_Status_Slow"; // 脚底减速粘液圈贴图地址。
+
+        private static readonly Color m_freezeTintColor = new Color(0.62f, 0.90f, 1f, 1f); // 冰冻时怪物骨架偏冰蓝着色。
 
         private readonly BattleSimulation m_simulation; // 监听的纯 C# 战斗世界。
         private readonly BattleConfigRepository m_repository; // 美术配置与 animMap 查询仓库。
@@ -38,6 +64,16 @@ namespace Game.Battle
         private readonly bool m_skipPlayerUnitView; // 是否跳过己方主控单位预制体实例化（由场景内士兵与城墙承接）。
         private readonly Dictionary<CombatUnitBase, UnitViewBinding> m_bindings =
             new Dictionary<CombatUnitBase, UnitViewBinding>(); // 逻辑单位到视图绑定的映射。
+        private readonly List<IAssetHandle<Sprite>> m_statusSpriteHandles =
+            new List<IAssetHandle<Sprite>>(5); // 5 种怪物状态贴图的资源句柄。
+        private readonly CancellationTokenSource m_statusLoadCancellation =
+            new CancellationTokenSource(); // 状态贴图异步加载取消源。
+        private Sprite m_freezeSprite; // 冰冻冰块笼精灵。
+        private Sprite m_burnSprite; // 灼烧火焰精灵。
+        private Sprite m_armorBreakSprite; // 破甲碎盾精灵。
+        private Sprite m_vulnSprite; // 弱点易伤靶环精灵。
+        private Sprite m_slowSprite; // 脚底减速粘液圈精灵。
+        private float m_statusAnimClock; // 状态挂件呼吸/旋转动效累计时钟。
         private IUnitHitFeedback m_hitFeedback; // 可替换的单位受击视觉反馈策略（默认闪红）。
         private bool m_isDisposed; // 是否已彻底解绑释放。
 
@@ -74,6 +110,11 @@ namespace Game.Battle
             if (m_timeSource != null)
             {
                 m_timeSource.EffectiveTimeScaleChanged += HandleEffectiveTimeScaleChanged;
+            }
+
+            if (m_viewRoot != null && ResourceManager.Instance.IsReady)
+            {
+                PreloadStatusFxSpritesAsync().Forget();
             }
         }
 
@@ -121,6 +162,7 @@ namespace Game.Battle
                 }
 
                 binding.ViewTransform.position = ComputeRenderPosition(binding.Unit);
+                SyncLocomotionAnimation(binding);
             }
         }
 
@@ -136,6 +178,12 @@ namespace Game.Battle
             }
 
             m_hitFeedback?.Tick(scaledDeltaTime);
+
+            if (scaledDeltaTime > 0f)
+            {
+                m_statusAnimClock += scaledDeltaTime;
+                TickStatusVisualAnimations(scaledDeltaTime);
+            }
         }
 
         /// <summary>
@@ -149,6 +197,8 @@ namespace Game.Battle
             }
 
             m_isDisposed = true;
+            m_statusLoadCancellation.Cancel();
+            m_statusLoadCancellation.Dispose();
             m_simulation.UnitManager.UnitRegistered -= HandleUnitRegistered;
             m_simulation.UnitManager.UnitUnregistered -= HandleUnitUnregistered;
             m_simulation.DisplayBus.DisplayEventRaised -= HandleGlobalDisplayEvent;
@@ -161,6 +211,18 @@ namespace Game.Battle
             {
                 ReleaseBinding(pair.Value);
             }
+
+            for (int index = 0; index < m_statusSpriteHandles.Count; index++)
+            {
+                m_statusSpriteHandles[index]?.Dispose();
+            }
+
+            m_statusSpriteHandles.Clear();
+            m_freezeSprite = null;
+            m_burnSprite = null;
+            m_armorBreakSprite = null;
+            m_vulnSprite = null;
+            m_slowSprite = null;
 
             m_hitFeedback?.Clear();
             m_bindings.Clear();
@@ -191,6 +253,8 @@ namespace Game.Battle
             unit.OnHealed += HandleUnitHealed;
             unit.OnDeath += HandleUnitDeath;
             unit.OnCastStart += HandleUnitCastStart;
+            unit.Buffs.OnBuffAdded += HandleUnitBuffChanged;
+            unit.Buffs.OnBuffRemoved += HandleUnitBuffChanged;
 
             if (m_skipPlayerUnitView && unit is PlayerUnit)
             {
@@ -248,8 +312,11 @@ namespace Game.Battle
                 {
                     ApplySkeletonDataIfPreloaded(binding);
                     ApplyTimeScaleToSpine(binding.Spine);
-                    PlaySpineAnimation(binding.Spine, binding.ArtConfig.AnimMove, loop: true);
+                    binding.AnimState = EUnitLocomotionAnim.None;
+                    SyncLocomotionAnimation(binding);
                 }
+
+                RefreshUnitStatusVisuals(binding);
 
                 if (binding.MonsterView != null)
                 {
@@ -331,6 +398,9 @@ namespace Game.Battle
                 return;
             }
 
+            binding.AnimState = EUnitLocomotionAnim.Death;
+            binding.AttackTrack = null;
+            ClearUnitStatusVisuals(binding);
             if (binding.Spine != null && binding.ArtConfig != null &&
                 !string.IsNullOrWhiteSpace(binding.ArtConfig.AnimDeath))
             {
@@ -355,7 +425,8 @@ namespace Game.Battle
             string spineAnimName = m_repository.ResolveSpineAnimationName(unit.ArtID, semanticAnimKey);
             if (binding.Spine != null && !string.IsNullOrWhiteSpace(spineAnimName))
             {
-                PlaySpineAnimation(binding.Spine, spineAnimName, loop: false);
+                binding.AnimState = EUnitLocomotionAnim.Attack;
+                binding.AttackTrack = PlaySpineAnimation(binding.Spine, spineAnimName, loop: false);
             }
         }
 
@@ -368,10 +439,10 @@ namespace Game.Battle
         {
             foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
             {
-                SkeletonAnimation spine = pair.Value.Spine;
-                if (spine != null)
+                UnitViewBinding binding = pair.Value;
+                if (binding.Spine != null)
                 {
-                    spine.timeScale = effectiveTimeScale;
+                    binding.Spine.timeScale = binding.IsFrozenVisual ? 0f : effectiveTimeScale;
                 }
             }
         }
@@ -381,6 +452,247 @@ namespace Game.Battle
             if (spine != null && m_timeSource != null)
             {
                 spine.timeScale = m_timeSource.EffectiveTimeScale;
+            }
+        }
+
+        private void HandleUnitBuffChanged(CombatUnitBase unit, BuffInstance instance)
+        {
+            UnitViewBinding binding;
+            if (m_isDisposed || unit == null || !m_bindings.TryGetValue(unit, out binding))
+            {
+                return;
+            }
+
+            RefreshUnitStatusVisuals(binding);
+        }
+
+        private async UniTaskVoid PreloadStatusFxSpritesAsync()
+        {
+            CancellationToken token = m_statusLoadCancellation.Token;
+            m_freezeSprite = await LoadStatusSpriteAsync(FREEZEFXLOCATION, token);
+            m_burnSprite = await LoadStatusSpriteAsync(BURNFXLOCATION, token);
+            m_armorBreakSprite = await LoadStatusSpriteAsync(ARMORBREAKFXLOCATION, token);
+            m_vulnSprite = await LoadStatusSpriteAsync(VULNFXLOCATION, token);
+            m_slowSprite = await LoadStatusSpriteAsync(SLOWFXLOCATION, token);
+
+            if (m_isDisposed || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
+            {
+                RefreshUnitStatusVisuals(pair.Value);
+            }
+        }
+
+        private async UniTask<Sprite> LoadStatusSpriteAsync(string location, CancellationToken token)
+        {
+            try
+            {
+                IAssetHandle<Sprite> handle = await ResourceManager.Instance.LoadAssetAsync<Sprite>(
+                    location,
+                    cancellationToken: token);
+                if (m_isDisposed || token.IsCancellationRequested)
+                {
+                    handle.Dispose();
+                    return null;
+                }
+
+                m_statusSpriteHandles.Add(handle);
+                return handle.Asset;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Warning($"[BattleUnitView] 加载怪物状态贴图失败 '{location}'：{exception.Message}");
+                return null;
+            }
+        }
+
+        private void RefreshUnitStatusVisuals(UnitViewBinding binding)
+        {
+            if (binding == null || binding.ViewTransform == null || binding.Unit == null || !binding.Unit.IsAlive)
+            {
+                return;
+            }
+
+            BuffContainer buffs = binding.Unit.Buffs;
+            bool isFrozen = buffs.HasStatusTag("freeze");
+            bool isBurning = buffs.HasStatusTag("burn");
+            bool isArmorBroken = buffs.HasStatusTag("armor_break");
+            bool isVulnerable = buffs.HasStatusTag("vuln") || buffs.HasStatusTag("weaken");
+            bool isSlowed = buffs.HasStatusTag("slow");
+
+            // 1. 冰冻：半透明冰块笼 + 冻结 Spine 动画 + 骨架偏冰蓝染色。
+            ToggleStatusRenderer(
+                ref binding.FreezeRenderer,
+                binding.ViewTransform,
+                "StatusFx_Freeze",
+                m_freezeSprite,
+                isFrozen,
+                new Vector3(0f, 0.70f, -0.020f),
+                new Vector3(1.06f, 1.06f, 1f),
+                10);
+            if (binding.IsFrozenVisual != isFrozen)
+            {
+                binding.IsFrozenVisual = isFrozen;
+                if (binding.Spine != null)
+                {
+                    float baseScale = m_timeSource != null ? m_timeSource.EffectiveTimeScale : 1f;
+                    binding.Spine.timeScale = isFrozen ? 0f : baseScale;
+                    ApplySkeletonTint(binding.Spine, isFrozen ? m_freezeTintColor : Color.white);
+                }
+            }
+
+            // 2. 灼烧：环抱式跳动火焰。
+            ToggleStatusRenderer(
+                ref binding.BurnRenderer,
+                binding.ViewTransform,
+                "StatusFx_Burn",
+                m_burnSprite,
+                isBurning,
+                new Vector3(0f, 0.64f, -0.015f),
+                new Vector3(0.95f, 0.95f, 1f),
+                9);
+
+            // 3. 破甲：怪物右上角悬浮酸液碎盾。
+            ToggleStatusRenderer(
+                ref binding.ArmorBreakRenderer,
+                binding.ViewTransform,
+                "StatusFx_ArmorBreak",
+                m_armorBreakSprite,
+                isArmorBroken,
+                new Vector3(0.46f, 1.36f, -0.025f),
+                new Vector3(0.56f, 0.56f, 1f),
+                11);
+
+            // 4. 弱点易伤：怪物躯干缓慢旋转亮红靶环。
+            ToggleStatusRenderer(
+                ref binding.VulnRenderer,
+                binding.ViewTransform,
+                "StatusFx_Vuln",
+                m_vulnSprite,
+                isVulnerable,
+                new Vector3(0f, 0.72f, -0.018f),
+                new Vector3(0.78f, 0.78f, 1f),
+                9);
+
+            // 5. 粘液减速：怪物脚底铺设冒泡粘液水洼（渲染在怪物下方）。
+            ToggleStatusRenderer(
+                ref binding.SlowRenderer,
+                binding.ViewTransform,
+                "StatusFx_Slow",
+                m_slowSprite,
+                isSlowed,
+                new Vector3(0f, 0.04f, 0.02f),
+                new Vector3(1.05f, 1.05f, 1f),
+                2);
+        }
+
+        private void ClearUnitStatusVisuals(UnitViewBinding binding)
+        {
+            if (binding == null)
+            {
+                return;
+            }
+
+            if (binding.IsFrozenVisual)
+            {
+                binding.IsFrozenVisual = false;
+                if (binding.Spine != null)
+                {
+                    ApplyTimeScaleToSpine(binding.Spine);
+                    ApplySkeletonTint(binding.Spine, Color.white);
+                }
+            }
+
+            SetRendererActive(binding.FreezeRenderer, false);
+            SetRendererActive(binding.BurnRenderer, false);
+            SetRendererActive(binding.ArmorBreakRenderer, false);
+            SetRendererActive(binding.VulnRenderer, false);
+            SetRendererActive(binding.SlowRenderer, false);
+        }
+
+        private void TickStatusVisualAnimations(float scaledDeltaTime)
+        {
+            float burnPulse = 0.94f + 0.09f * Mathf.Sin(m_statusAnimClock * 12f);
+            float armorBob = 0.05f * Mathf.Sin(m_statusAnimClock * 4.5f);
+            float vulnRotDelta = 48f * scaledDeltaTime;
+
+            foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
+            {
+                UnitViewBinding binding = pair.Value;
+                if (binding.BurnRenderer != null && binding.BurnRenderer.gameObject.activeSelf)
+                {
+                    binding.BurnRenderer.transform.localScale = new Vector3(0.95f * burnPulse, 0.95f * burnPulse, 1f);
+                }
+
+                if (binding.ArmorBreakRenderer != null && binding.ArmorBreakRenderer.gameObject.activeSelf)
+                {
+                    binding.ArmorBreakRenderer.transform.localPosition = new Vector3(0.46f, 1.36f + armorBob, -0.025f);
+                }
+
+                if (binding.VulnRenderer != null && binding.VulnRenderer.gameObject.activeSelf)
+                {
+                    binding.VulnRenderer.transform.Rotate(0f, 0f, -vulnRotDelta);
+                }
+            }
+        }
+
+        private static void ApplySkeletonTint(SkeletonAnimation spine, Color color)
+        {
+            if (spine != null && spine.Skeleton != null)
+            {
+                spine.Skeleton.SetColor(color.r, color.g, color.b, color.a);
+            }
+        }
+
+        private static void ToggleStatusRenderer(
+            ref SpriteRenderer renderer,
+            Transform parent,
+            string nodeName,
+            Sprite sprite,
+            bool isActive,
+            Vector3 localPosition,
+            Vector3 localScale,
+            int sortingOrder)
+        {
+            if (!isActive)
+            {
+                SetRendererActive(renderer, false);
+                return;
+            }
+
+            if (renderer == null)
+            {
+                GameObject go = new GameObject(nodeName);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPosition;
+                go.transform.localScale = localScale;
+                renderer = go.AddComponent<SpriteRenderer>();
+                renderer.sortingOrder = sortingOrder;
+            }
+
+            if (sprite != null && renderer.sprite != sprite)
+            {
+                renderer.sprite = sprite;
+            }
+
+            if (!renderer.gameObject.activeSelf)
+            {
+                renderer.gameObject.SetActive(true);
+            }
+        }
+
+        private static void SetRendererActive(SpriteRenderer renderer, bool isActive)
+        {
+            if (renderer != null && renderer.gameObject.activeSelf != isActive)
+            {
+                renderer.gameObject.SetActive(isActive);
             }
         }
 
@@ -410,10 +722,11 @@ namespace Game.Battle
         private static Vector3 ComputeRenderPosition(CombatUnitBase unit)
         {
             Vector2 logicalPosition = unit.Position;
-            // 正交相机位于 -Z 看向 +Z：Y 越靠下（靠近城墙）Z 越小越靠前；
-            // 叠加基于唯一 InstanceID 的微量偏移，彻底打破同坐标重合时的半透明排序平局。
+            // 正交相机位于 -Z 看向 +Z：通过正基础深度 MONSTERDEPTHBASEZ 确保所有怪物严格处于城墙（Z=0）后方，
+            // 同时 Y 越靠下 Z 越小越靠前，叠加 InstanceID 微量偏移消除同坐标半透明排序闪烁。
             int tieIndex = unit.InstanceID % DEPTHSORTTIEBREAKERMOD;
-            float sortZ = logicalPosition.y * DEPTHSORTYSCALE - tieIndex * DEPTHSORTTIEBREAKERSTEP;
+            float sortZ = MONSTERDEPTHBASEZ + logicalPosition.y * DEPTHSORTYSCALE -
+                tieIndex * DEPTHSORTTIEBREAKERSTEP;
             return new Vector3(logicalPosition.x, logicalPosition.y, sortZ);
         }
 
@@ -437,19 +750,95 @@ namespace Game.Battle
             return 1.05f;
         }
 
-        private static void PlaySpineAnimation(SkeletonAnimation spine, string animationName, bool loop)
+        private static void SyncLocomotionAnimation(UnitViewBinding binding)
+        {
+            if (binding == null || binding.Spine == null || binding.Unit == null || !binding.Unit.IsAlive)
+            {
+                return;
+            }
+
+            if (binding.AnimState == EUnitLocomotionAnim.Death)
+            {
+                return;
+            }
+
+            // 攻击动作播放期间保持完整出招，直到施法结束且动画轨道播完再切回待机或移动。
+            if (binding.AnimState == EUnitLocomotionAnim.Attack)
+            {
+                bool attackFinished = !binding.Unit.IsCasting &&
+                    (binding.AttackTrack == null || binding.AttackTrack.IsComplete);
+                if (!attackFinished)
+                {
+                    return;
+                }
+
+                binding.AttackTrack = null;
+            }
+
+            if (binding.Unit.IsAdvancing)
+            {
+                if (binding.AnimState != EUnitLocomotionAnim.Move)
+                {
+                    string moveAnim = binding.ArtConfig != null ? binding.ArtConfig.AnimMove : "move";
+                    if (PlaySpineAnimation(binding.Spine, moveAnim, loop: true) != null)
+                    {
+                        binding.AnimState = EUnitLocomotionAnim.Move;
+                    }
+                }
+
+                return;
+            }
+
+            // 抵达攻击范围或被城墙阻挡停步后切换待机态（优先 idle，其次 preview，兜底平滑回静止战备姿态）。
+            if (binding.AnimState != EUnitLocomotionAnim.Idle)
+            {
+                PlayIdleOrReadyPose(binding.Spine, binding.ArtConfig);
+                binding.AnimState = EUnitLocomotionAnim.Idle;
+            }
+        }
+
+        private static void PlayIdleOrReadyPose(SkeletonAnimation spine, ArtConfig artConfig)
+        {
+            if (spine == null || spine.AnimationState == null || spine.Skeleton == null)
+            {
+                return;
+            }
+
+            if (artConfig != null &&
+                !string.IsNullOrWhiteSpace(artConfig.AnimIdle) &&
+                spine.Skeleton.Data.FindAnimation(artConfig.AnimIdle) != null)
+            {
+                spine.AnimationState.SetAnimation(0, artConfig.AnimIdle, true);
+                return;
+            }
+
+            if (spine.Skeleton.Data.FindAnimation(FALLBACKIDLEANIMNAME) != null)
+            {
+                spine.AnimationState.SetAnimation(0, FALLBACKIDLEANIMNAME, true);
+                return;
+            }
+
+            // 若骨骼仅含 move/attack（如 ButtonBear），使用空轨道平滑过渡回静止待战姿势，避免原地踩空步。
+            spine.AnimationState.SetEmptyAnimation(0, 0.15f);
+        }
+
+        private static Spine.TrackEntry PlaySpineAnimation(
+            SkeletonAnimation spine,
+            string animationName,
+            bool loop)
         {
             if (spine == null || spine.AnimationState == null || string.IsNullOrWhiteSpace(animationName))
             {
-                return;
+                return null;
             }
 
-            if (spine.SkeletonDataAsset == null)
+            if (spine.SkeletonDataAsset == null || spine.Skeleton == null ||
+                spine.Skeleton.Data.FindAnimation(animationName) == null)
             {
-                return;
+                return null;
             }
 
-            spine.AnimationState.SetAnimation(0, animationName, loop);
+            return spine.AnimationState.SetAnimation(0, animationName, loop);
         }
 
         private void ReleaseBinding(UnitViewBinding binding)
@@ -466,7 +855,11 @@ namespace Game.Battle
                 binding.Unit.OnHealed -= HandleUnitHealed;
                 binding.Unit.OnDeath -= HandleUnitDeath;
                 binding.Unit.OnCastStart -= HandleUnitCastStart;
+                binding.Unit.Buffs.OnBuffAdded -= HandleUnitBuffChanged;
+                binding.Unit.Buffs.OnBuffRemoved -= HandleUnitBuffChanged;
             }
+
+            ClearUnitStatusVisuals(binding);
 
             if (binding.LoadCancellation != null)
             {

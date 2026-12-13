@@ -59,6 +59,9 @@ namespace Game.Battle
         /// <summary>当子弹效果结算携带特效美术 ID 时触发（命中/爆炸特效跟效果走，独立生命周期）。</summary>
         public event Action<Bullet, int, Vector2> EffectTriggered;
 
+        /// <summary>当连锁闪电在两个目标之间弹射时触发（起点与终点逻辑坐标，供闪电链 LineRenderer 绘制电弧）。</summary>
+        public event Action<Vector2, Vector2> ChainLightningArcTriggered;
+
         /// <summary>获取当前活跃子弹总数（含本帧待并入的子弹）。</summary>
         public int ActiveCount => m_activeBullets.Count + m_pendingAdds.Count;
 
@@ -516,6 +519,11 @@ namespace Game.Battle
             EffectTriggered?.Invoke(bullet, effectArtID, impactPoint);
         }
 
+        internal void RaiseChainLightningArc(Vector2 fromPoint, Vector2 toPoint)
+        {
+            ChainLightningArcTriggered?.Invoke(fromPoint, toPoint);
+        }
+
         /// <summary>
         /// 立即回收全部在途活跃子弹归还对象池并通知表现层隐藏视图（保留对象池与事件订阅，供波次清空使用）。
         /// </summary>
@@ -575,6 +583,7 @@ namespace Game.Battle
             BulletSpawned = null;
             BulletRecycled = null;
             EffectTriggered = null;
+            ChainLightningArcTriggered = null;
         }
 
         private Bullet AcquireBullet(int bulletID)
