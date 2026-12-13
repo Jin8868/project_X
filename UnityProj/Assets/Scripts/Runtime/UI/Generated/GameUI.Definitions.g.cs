@@ -27,9 +27,7 @@ namespace Game.UI
             // 注册 BattleBossWarningUI 的静态界面定义。
             definitions.Add(
                 "BattleBossWarningUI",
-                new UIDefinitionBuilder<
-                    BattleBossWarningUIView,
-                    BattleBossWarningUIController>("BattleBossWarningUI")
+                new UIDefinitionBuilder<BattleBossWarningUIView, BattleBossWarningUIController>("BattleBossWarningUI")
                     .Location("Prefabs/UI/BattleBossWarningUI/BattleBossWarningUI")
                     .Layer(UILayer.TOAST)
                     .Layout(UILayoutMode.Overlay)
@@ -74,10 +72,7 @@ namespace Game.UI
             // 注册 CurrencySupplyUI 的静态界面定义。
             definitions.Add(
                 "CurrencySupplyUI",
-                new UIDefinitionBuilder<
-                    CurrencySupplyUIView,
-                    CurrencySupplyUIController,
-                    CurrencySupplyUIData>("CurrencySupplyUI")
+                new UIDefinitionBuilder<CurrencySupplyUIView, CurrencySupplyUIController, Game.UI.CurrencySupplyUIData>("CurrencySupplyUI")
                     .Location("Prefabs/UI/CurrencySupplyUI/CurrencySupplyUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
@@ -122,9 +117,7 @@ namespace Game.UI
             // 注册 EquipmentDismantlePopupUI 的静态界面定义。
             definitions.Add(
                 "EquipmentDismantlePopupUI",
-                new UIDefinitionBuilder<
-                    EquipmentDismantlePopupUIView,
-                    EquipmentDismantlePopupUIController>("EquipmentDismantlePopupUI")
+                new UIDefinitionBuilder<EquipmentDismantlePopupUIView, EquipmentDismantlePopupUIController>("EquipmentDismantlePopupUI")
                     .Location("Prefabs/UI/EquipmentDismantlePopupUI/EquipmentDismantlePopupUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
@@ -154,10 +147,7 @@ namespace Game.UI
             // 注册 EquipmentUpgradeUI 的静态界面定义。
             definitions.Add(
                 "EquipmentUpgradeUI",
-                new UIDefinitionBuilder<
-                    EquipmentUpgradeUIView,
-                    EquipmentUpgradeUIController,
-                    EquipmentUpgradeUIData>("EquipmentUpgradeUI")
+                new UIDefinitionBuilder<EquipmentUpgradeUIView, EquipmentUpgradeUIController, Game.UI.EquipmentUpgradeUIData>("EquipmentUpgradeUI")
                     .Location("Prefabs/UI/EquipmentUpgradeUI/EquipmentUpgradeUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
@@ -187,10 +177,7 @@ namespace Game.UI
             // 注册 ItemDetailPopupUI 的静态界面定义。
             definitions.Add(
                 "ItemDetailPopupUI",
-                new UIDefinitionBuilder<
-                    ItemDetailPopupUIView,
-                    ItemDetailPopupUIController,
-                    ItemDetailPopupUIData>("ItemDetailPopupUI")
+                new UIDefinitionBuilder<ItemDetailPopupUIView, ItemDetailPopupUIController, Game.UI.ItemDetailPopupUIData>("ItemDetailPopupUI")
                     .Location("Prefabs/UI/ItemDetailPopupUI/ItemDetailPopupUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
@@ -205,10 +192,7 @@ namespace Game.UI
             // 注册 RewardPopupUI 的静态界面定义。
             definitions.Add(
                 "RewardPopupUI",
-                new UIDefinitionBuilder<
-                    RewardPopupUIView,
-                    RewardPopupUIController,
-                    RewardPopupUIData>("RewardPopupUI")
+                new UIDefinitionBuilder<RewardPopupUIView, RewardPopupUIController, Game.UI.RewardPopupUIData>("RewardPopupUI")
                     .Location("Prefabs/UI/RewardPopupUI/RewardPopupUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
