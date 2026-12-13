@@ -20,6 +20,7 @@ namespace Game.UI
         private const string SLOTBLUELOCATION = "Atlas/UI/EquipmentUI/SlotBlue"; // 蓝装底框地址。
         private const string SLOTPURPLELOCATION = "Atlas/UI/EquipmentUI/SlotPurple"; // 紫装底框地址。
         private const string PURPLEGLOWLOCATION = "Atlas/UI/Common/PurpleGlowFrame"; // 紫装呼吸流光地址。
+        private const string CURRENCYHEADERLOCATION = "Prefabs/UIWidgets/Common/CurrencyHeader"; // 顶部通用货币栏预制地址。
         private const string ENOUGHCOLORHEX = "#6BFF72"; // 材料足够时“当前拥有”数字亮绿色。
         private const string SHORTAGECOLORHEX = "#FF5C5C"; // 材料不足时“当前拥有”数字亮红色。
 
@@ -31,6 +32,8 @@ namespace Game.UI
         private static readonly Color m_lockedTraitColor = new Color(0.71f, 0.682f, 0.647f, 1f); // 未解锁词条浅暖灰配色。
         private static readonly Color m_awakeningUnlockedColor = new Color(0.96f, 0.78f, 1f, 1f); // 紫装3阶觉醒已解锁高亮紫。
 
+        private IAssetHandle<GameObject> m_currencyHeaderHandle; // 动态加载顶部通用货币栏的资产句柄。
+        private GameObject m_currencyHeaderInstance; // 动态实例化的顶部通用货币栏对象。
         private CurrencyHeaderWidget m_currencyHeader; // 顶部通用货币栏组件引用。
         private int m_equipmentUid; // 当前强化的装备实例 Uid。
         private int m_loadedConfigID; // 已加载图标对应的装备配置 ID。
@@ -49,9 +52,6 @@ namespace Game.UI
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
-            m_currencyHeader = View.GoCurrencyHeader != null
-                ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
-                : null;
             View.BtnClose?.onClick.AddListener(HandleCloseClicked);
             View.BtnBackdrop?.onClick.AddListener(HandleCloseClicked);
             View.BtnUpgrade?.onClick.AddListener(HandleUpgradeClicked);
@@ -59,11 +59,12 @@ namespace Game.UI
             View.BtnDismantle?.onClick.AddListener(HandleDismantleClicked);
         }
 
-        // 每次打开前预加载品质底框、流光与基础材料图标。
+        // 每次打开前预加载顶部货币栏预制体、品质底框、流光与基础材料图标。
         protected override async UniTask OnPrepareAsync(
             EquipmentUpgradeUIData data,
             CancellationToken cancellationToken)
         {
+            await EnsureCurrencyHeaderLoadedAsync(cancellationToken);
             await EnsureStaticSpritesLoadedAsync(cancellationToken);
         }
 
@@ -162,11 +163,74 @@ namespace Game.UI
         {
             CancelIconLoading();
             UnsubscribeModels();
+            ReleaseCurrencyHeader();
             View.BtnClose?.onClick.RemoveListener(HandleCloseClicked);
             View.BtnBackdrop?.onClick.RemoveListener(HandleCloseClicked);
             View.BtnUpgrade?.onClick.RemoveListener(HandleUpgradeClicked);
             View.BtnReset?.onClick.RemoveListener(HandleResetClicked);
             View.BtnDismantle?.onClick.RemoveListener(HandleDismantleClicked);
+        }
+
+        private async UniTask EnsureCurrencyHeaderLoadedAsync(CancellationToken cancellationToken)
+        {
+            if (m_currencyHeader != null || View == null || View.RtCurrencyHeaderSlot == null)
+            {
+                return;
+            }
+
+            if (ResourceManager.Instance == null)
+            {
+                return;
+            }
+
+            // 通过 YooAsset 异步加载通用货币栏预制体并挂入顶部槽位，避免在弹窗预制体中硬嵌套。
+            IAssetHandle<GameObject> handle = await ResourceManager.Instance.LoadAssetAsync<GameObject>(
+                CURRENCYHEADERLOCATION,
+                cancellationToken: cancellationToken);
+            if (handle == null || handle.Asset == null)
+            {
+                handle?.Dispose();
+                return;
+            }
+
+            if (View == null || View.RtCurrencyHeaderSlot == null || m_currencyHeader != null)
+            {
+                handle.Dispose();
+                return;
+            }
+
+            m_currencyHeaderHandle = handle;
+            m_currencyHeaderInstance = UnityEngine.Object.Instantiate(handle.Asset, View.RtCurrencyHeaderSlot, false);
+            m_currencyHeaderInstance.name = "CurrencyHeader";
+
+            RectTransform headerRect = m_currencyHeaderInstance.transform as RectTransform;
+            if (headerRect != null)
+            {
+                headerRect.anchorMin = Vector2.zero;
+                headerRect.anchorMax = Vector2.one;
+                headerRect.offsetMin = Vector2.zero;
+                headerRect.offsetMax = Vector2.zero;
+                headerRect.localScale = Vector3.one;
+                headerRect.localRotation = Quaternion.identity;
+            }
+
+            m_currencyHeader = m_currencyHeaderInstance.GetComponent<CurrencyHeaderWidget>();
+        }
+
+        private void ReleaseCurrencyHeader()
+        {
+            m_currencyHeader = null;
+            if (m_currencyHeaderInstance != null)
+            {
+                UnityEngine.Object.Destroy(m_currencyHeaderInstance);
+                m_currencyHeaderInstance = null;
+            }
+
+            if (m_currencyHeaderHandle != null)
+            {
+                m_currencyHeaderHandle.Dispose();
+                m_currencyHeaderHandle = null;
+            }
         }
 
         private async UniTask EnsureStaticSpritesLoadedAsync(CancellationToken cancellationToken)

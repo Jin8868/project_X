@@ -217,9 +217,9 @@ namespace Game.UI
         public TMPro.TMP_Text TmpTitle => m_tmpTitle;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.GameObject m_goCurrencyHeader;
+        private UnityEngine.RectTransform m_rtCurrencyHeaderSlot;
 
-        public UnityEngine.GameObject GoCurrencyHeader => m_goCurrencyHeader;
+        public UnityEngine.RectTransform RtCurrencyHeaderSlot => m_rtCurrencyHeaderSlot;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>
