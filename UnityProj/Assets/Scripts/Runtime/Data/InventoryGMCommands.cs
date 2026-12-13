@@ -114,6 +114,45 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 按当前装备配置表一键发放全部武器与防具各一件，便于快速体验全武器手感与装备界面。
+        /// </summary>
+        [Preserve]
+        [GMCommand("装备/一键获取所有装备")]
+        public void GrantAllEquipments()
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法发放全部装备。");
+                return;
+            }
+
+            if (!GameConfig.IsStartupLoaded || GameConfig.StartupTables == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] 配置表尚未加载完成，无法读取全量装备列表。");
+                return;
+            }
+
+            EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
+            IReadOnlyList<EquipmentConfig> allEquipments = GameConfig.StartupTables.EquipmentConfigTable.DataList;
+            int grantedCount = 0;
+            for (int index = 0; index < allEquipments.Count; index++)
+            {
+                EquipmentConfig config = allEquipments[index];
+                if (config == null || config.Id <= 0)
+                {
+                    continue;
+                }
+
+                if (equipmentModel.AddEquipment(config.Id, 1) > 0)
+                {
+                    grantedCount++;
+                }
+            }
+
+            AlloyDebug.Log($"[InventoryGM] 已一键发放配置表中全部装备，共 {grantedCount} 件。");
+        }
+
+        /// <summary>
         /// 快捷执行紫装碎片 20 合 1（碎片不足时自动补足至 20 片），并弹出通用恭喜获得弹窗。
         /// </summary>
         [Preserve]

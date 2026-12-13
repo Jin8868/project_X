@@ -113,6 +113,12 @@ namespace Game
 
             /// <summary>盲盒免费广告十连进度激励视频广告位。</summary>
             public const string GACHAFREETEN = "reward_gacha_free_ten";
+
+            /// <summary>局内三选一看视频刷新技能激励视频广告位。</summary>
+            public const string SKILLREROLL = "reward_skill_reroll";
+
+            /// <summary>战斗失败看视频原地复活激励视频广告位。</summary>
+            public const string BATTLEREVIVE = "reward_battle_revive";
         }
 
         /// <summary>

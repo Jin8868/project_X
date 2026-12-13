@@ -295,11 +295,12 @@ namespace Game.Data
             {
                 case 10101: return "玩具水枪";
                 case 10102: return "弹弓连发枪";
-                case 10201: return "加特林泡泡枪";
+                case 10201: return "泡泡枪";
                 case 10202: return "积木精准步枪";
+                case 10203: return "冰霜十字弓";
                 case 10301: return "电磁脉冲炮";
                 case 10302: return "烈焰榴弹炮";
-                case 10303: return "极寒加特林";
+                case 10303: return "寒霜水晶炮";
                 case 20101: return "发条手套";
                 case 20201: return "战术手套";
                 case 20301: return "雷电手套";

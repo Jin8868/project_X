@@ -49,7 +49,7 @@ namespace Game.UI
                 { "skill_pierce_core", new SkillTextEntry("贯穿弹芯", "主武器子弹额外获得 +1 次穿透能力") },
                 { "skill_trial_em", new SkillTextEntry("体验·电磁脉冲炮", "本局切换为紫色电磁脉冲炮，贯穿并释放连锁电弧") },
                 { "skill_trial_flame", new SkillTextEntry("体验·烈焰榴弹炮", "本局切换为紫色烈焰榴弹炮，大范围爆炸并灼烧") },
-                { "skill_trial_frost", new SkillTextEntry("体验·极寒加特林", "本局切换为紫色极寒加特林，三连穿透并概率冰冻") },
+                { "skill_trial_frost", new SkillTextEntry("体验·寒霜水晶炮", "本局切换为紫色寒霜水晶炮，三连穿透冰晶并概率冰冻") },
             }; // 技能多语言键到中文展示文案的静态映射。
 
         /// <summary>
