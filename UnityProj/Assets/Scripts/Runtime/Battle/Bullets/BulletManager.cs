@@ -242,6 +242,7 @@ namespace Game.Battle
 
             CombatUnitBase target;
             Vector2 aimPoint;
+            EUnitTag bulletRequiredTags = requiredTags;
             if (!TryResolveTargetAndAimPoint(
                 owner,
                 weapon.Targeting,
@@ -251,7 +252,28 @@ namespace Game.Battle
                 out target,
                 out aimPoint))
             {
-                return 0;
+                // 玩家武器配置了优先标签过滤（如狙击步枪优先 elite）但场上暂无匹配目标时，
+                // 自动回退到常规敌方索敌并放宽子弹命中标签，避免无精英怪波次完全停火。
+                if (owner.Faction != EBattleFaction.Player ||
+                    requiredTags == EUnitTag.None ||
+                    !TryResolveTargetAndAimPoint(
+                        owner,
+                        weapon.Targeting,
+                        maxRange,
+                        EUnitTag.None,
+                        excludedTags,
+                        out target,
+                        out aimPoint))
+                {
+                    return 0;
+                }
+
+                bulletRequiredTags = EUnitTag.None;
+            }
+            else if (owner.Faction == EBattleFaction.Player && requiredTags != EUnitTag.None)
+            {
+                // 锁定优先目标发射的穿透弹同样允许击中路径上的普通敌怪。
+                bulletRequiredTags = EUnitTag.None;
             }
 
             Vector2 launchOrigin = owner.LaunchOrigin;
@@ -278,7 +300,7 @@ namespace Game.Battle
                     target,
                     baseDirection,
                     aimPoint,
-                    requiredTags,
+                    bulletRequiredTags,
                     excludedTags,
                     procRate,
                     damageScale,
@@ -308,7 +330,7 @@ namespace Game.Battle
                         target,
                         baseDirection,
                         targetPoint,
-                        requiredTags,
+                        bulletRequiredTags,
                         excludedTags,
                         procRate,
                         damageScale,
@@ -348,7 +370,7 @@ namespace Game.Battle
                     target,
                     dir,
                     targetPoint,
-                    requiredTags,
+                    bulletRequiredTags,
                     excludedTags,
                     procRate,
                     damageScale,

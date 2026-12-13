@@ -328,6 +328,7 @@ namespace Game.Battle
             float flatAtk = 0f;
             float flatMaxHp = 0f;
             float flatDefense = 0f;
+            float pctAtk = 0f;
             float critRate = 0f;
             float critDamage = 0f;
             float attackSpeedBonus = 0f;
@@ -359,6 +360,9 @@ namespace Game.Battle
 
                 switch (item.Config.AscendSubAttr)
                 {
+                    case EEquipmentAscendAttr.WeaponPassive:
+                        pctAtk += subValue;
+                        break;
                     case EEquipmentAscendAttr.CritRate:
                         critRate += subValue;
                         break;
@@ -382,6 +386,7 @@ namespace Game.Battle
                 flatAtk: flatAtk,
                 flatMaxHp: flatMaxHp,
                 flatDefense: flatDefense,
+                pctAtk: pctAtk,
                 critRate: critRate,
                 critDamage: critDamage,
                 attackSpeedBonus: attackSpeedBonus,

@@ -17,36 +17,19 @@ namespace Game.Battle
         private const string DEFAULTTOYROOMATLAS = "Atlas/Battle/ToyRoom"; // 玩具房默认战斗图集地址。
         private const string DEFAULTDARTSPRITESPEC = "Atlas/Battle/ToyRoom:Dart"; // 默认玩具弹精灵规格。
         private const string DEFAULTMUZZLESPRITESPEC = "Atlas/Battle/ToyRoom:MuzzleFlash"; // 默认枪口闪光精灵规格。
-        private const string DEFAULTIMPACTSPRITESPEC = "Atlas/Battle/ToyRoom:Impact"; // 默认命中星芒精灵规格。
-        private const string EXPLOSIONFXSPRITESPEC = "Textures/Battle/Fx/Fx_Explosion"; // 范围爆炸主特效贴图地址。
-        private const string KNOCKBACKFXSPRITESPEC = "Textures/Battle/Fx/Fx_Knockback"; // 击退冲击环主特效贴图地址。
+        private const string DEFAULTIMPACTSPRITESPEC = "Atlas/Battle/ToyRoom:Impact"; // 默认命中事件配置回退规格。
         private const string PARABOLAWARNINGSPRITESPEC = "Textures/Battle/Fx/Fx_Status_Vuln"; // 抛物线落点预警环贴图地址。
         private const int PARABOLAWARNINGSORTINGORDER = 3; // 抛物线落点预警环渲染层级（贴合地面低于怪物）。
         private const int BULLETSORTINGORDER = 12; // 子弹精灵渲染层级。
         private const int TRAILSORTINGORDER = 11; // 子弹拖尾渲染层级。
         private const int MUZZLEFXSORTINGORDER = 14; // 枪口闪光渲染层级（盖在枪口与弹尾之上）。
-        private const int IMPACTFXSORTINGORDER = 16; // 命中星芒渲染层级（盖在怪物之上）。
         private const float DEFAULTBODYCENTEROFFSETY = 0.72f; // 普通怪受击躯干中心相对脚底原点的纵向高度偏移。
         private const float ELITEBODYCENTEROFFSETY = 0.92f; // 精英怪受击躯干中心高度偏移。
         private const float BOSSBODYCENTEROFFSETY = 1.28f; // 首领受击躯干中心高度偏移。
         private const float IMPACTUNITMATCHRADIUS = 1.35f; // 命中特效匹配附近受击怪物躯干高度的检索半径。
         private const int EXPLOSIONFXARTID = 3002; // 爆炸特效美术 ID。
-        private const int KNOCKBACKFXARTID = 3003; // 击退特效美术 ID。
-        private const int DEBUFFFXARTID = 3004; // 易伤减益特效美术 ID。
-        private const int LIGHTNINGFXARTID = 3005; // 连锁闪电特效美术 ID。
-        private const int FREEZEFXARTID = 3006; // 冰冻特效美术 ID。
-        private const int BURNFXARTID = 3007; // 灼烧特效美术 ID。
-        private const int ARMORBREAKFXARTID = 3008; // 破甲酸液特效美术 ID。
-        private const int SLOWFXARTID = 3009; // 减速粘液特效美术 ID。
 
         private static readonly Color m_muzzleColor = new Color(1f, 0.98f, 0.90f, 1f); // 枪口闪光亮暖色。
-        private static readonly Color m_normalImpactColor = new Color(1f, 0.96f, 0.82f, 1f); // 常规命中星芒色。
-        private static readonly Color m_explosionImpactColor = new Color(1f, 0.62f, 0.22f, 1f); // 爆炸特效暖橙色。
-        private static readonly Color m_freezeImpactColor = new Color(0.55f, 0.92f, 1f, 1f); // 冰冻特效冰蓝色。
-        private static readonly Color m_lightningImpactColor = new Color(0.65f, 0.86f, 1f, 1f); // 闪电特效电光蓝。
-        private static readonly Color m_burnImpactColor = new Color(1f, 0.48f, 0.18f, 1f); // 灼烧特效烈焰橙。
-        private static readonly Color m_acidImpactColor = new Color(0.62f, 1f, 0.30f, 1f); // 破甲/粘液酸绿色。
-        private static readonly Color m_debuffImpactColor = new Color(0.95f, 0.56f, 1f, 1f); // 易伤特效紫粉色。
 
         private readonly BattleSimulation m_simulation; // 监听的纯 C# 战斗世界。
         private readonly BattleConfigRepository m_repository; // 美术配置仓库。
@@ -74,6 +57,7 @@ namespace Game.Battle
             new CancellationTokenSource(); // 异步资源加载取消源。
 
         private ChainLightningVfxRenderer m_chainLightningVfx; // 连锁闪电电弧 LineRenderer 渲染器。
+        private BattleExplosionVfxRenderer m_explosionVfx; // 多层程序化范围爆炸特效渲染器。
         private int m_viewPoolCreatedCount; // 表现层累计新建视图节点总数（用于验证视图池复用）。
         private int m_fxSequence; // 特效生成序号（用于轻微随机化旋转与缩放）。
         private bool m_isDisposed; // 是否已彻底拔除释放。
@@ -104,6 +88,7 @@ namespace Game.Battle
             if (m_viewRoot != null)
             {
                 m_chainLightningVfx = new ChainLightningVfxRenderer(m_viewRoot, m_timeSource);
+                m_explosionVfx = new BattleExplosionVfxRenderer(m_viewRoot, m_timeSource);
             }
 
             if (m_viewRoot != null && ResourceManager.Instance.IsReady)
@@ -135,6 +120,7 @@ namespace Game.Battle
             }
 
             m_chainLightningVfx?.Tick(Time.deltaTime);
+            m_explosionVfx?.Tick(Time.deltaTime);
 
             foreach (KeyValuePair<Bullet, BulletViewItem> pair in m_activeViews)
             {
@@ -173,6 +159,7 @@ namespace Game.Battle
             }
 
             m_chainLightningVfx?.ClearActiveBolts();
+            m_explosionVfx?.ClearActive();
 
             foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
             {
@@ -221,6 +208,8 @@ namespace Game.Battle
 
             m_chainLightningVfx?.Dispose();
             m_chainLightningVfx = null;
+            m_explosionVfx?.Dispose();
+            m_explosionVfx = null;
 
             foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
             {
@@ -512,67 +501,15 @@ namespace Game.Battle
                 return;
             }
 
-            // 将命中与爆炸特效抬升至受击怪物的躯干中心高度（避免贴在脚底地面显得假与廉价）。
-            float bodyOffsetY = ResolveImpactBodyOffsetY(worldPos);
-            Vector2 fxCenter = new Vector2(worldPos.x, worldPos.y + bodyOffsetY);
-
-            bool isExplosion = effectArtID == EXPLOSIONFXARTID;
-            bool isKnockback = effectArtID == KNOCKBACKFXARTID;
-            string effectiveSpec = isExplosion
-                ? EXPLOSIONFXSPRITESPEC
-                : (isKnockback ? KNOCKBACKFXSPRITESPEC : DEFAULTIMPACTSPRITESPEC);
-            Sprite sprite = GetCachedOrRequestSprite(effectiveSpec) ??
-                GetCachedOrRequestSprite(DEFAULTIMPACTSPRITESPEC);
-            Sprite coreSprite = GetCachedOrRequestSprite(DEFAULTIMPACTSPRITESPEC) ?? sprite;
-            int seq = m_fxSequence++;
-            float jitterX = ((seq % 5) - 2) * 0.045f;
-            float jitterY = (((seq / 5) % 3) - 1) * 0.04f;
-            Vector3 centerPos = new Vector3(fxCenter.x + jitterX, fxCenter.y + jitterY, -0.04f);
-
-            // 专属手绘爆炸与击退贴图自带高饱和完整色彩，使用纯白原色保留质感；其余命中星芒按元素着色。
-            Color tint = (isExplosion || isKnockback) ? Color.white : ResolveImpactColor(effectArtID);
-            float scaleMultiplier = isExplosion ? 0.96f : (isKnockback ? 0.78f : 0.68f);
-            float duration = isExplosion ? 0.32f : (isKnockback ? 0.24f : 0.17f);
-
-            // 外层主爆发火云/气浪/星芒（随机旋转 + 快速扩张淡出）。
-            BattleFxPlayer outerFx = AcquireFxPlayer();
-            Transform outerTransform = outerFx.transform;
-            outerTransform.position = centerPos;
-            float randomAngle = (seq * 47) % 360;
-            outerTransform.rotation = Quaternion.Euler(0f, 0f, randomAngle);
-            outerFx.PlaySprite(
-                sprite: sprite,
-                duration: duration,
-                timeSource: m_timeSource,
-                color: tint,
-                startScale: Vector3.one * (0.34f * scaleMultiplier),
-                peakScale: Vector3.one * (1.12f * scaleMultiplier),
-                endScale: Vector3.one * (isKnockback ? 1.32f * scaleMultiplier : 0.92f * scaleMultiplier),
-                sortingOrder: IMPACTFXSORTINGORDER,
-                onCompleted: HandleFxCompleted,
-                peakNormalizedTime: 0.24f,
-                fadeStartNormalizedTime: 0.42f);
-
-            // 内层高光闪芯（错开旋转角度与更短爆发时长，增强层次打击感）。
-            if (!isKnockback)
+            // 常规子弹命中改由怪物 Spine 受击闪白反馈承担，不再在怪物身上叠加静态星芒/爆炸贴图；
+            // 仅范围爆炸（如紫·烈焰榴弹炮、高爆炸弹/弹头）播放多层程序化动态爆炸特效。
+            if (effectArtID != EXPLOSIONFXARTID)
             {
-                BattleFxPlayer coreFx = AcquireFxPlayer();
-                Transform coreTransform = coreFx.transform;
-                coreTransform.position = new Vector3(centerPos.x, centerPos.y, centerPos.z - 0.01f);
-                coreTransform.rotation = Quaternion.Euler(0f, 0f, randomAngle + 32f);
-                coreFx.PlaySprite(
-                    sprite: coreSprite,
-                    duration: duration * 0.60f,
-                    timeSource: m_timeSource,
-                    color: new Color(1f, 0.99f, 0.90f, 0.95f),
-                    startScale: Vector3.one * (0.18f * scaleMultiplier),
-                    peakScale: Vector3.one * (0.62f * scaleMultiplier),
-                    endScale: Vector3.one * (0.26f * scaleMultiplier),
-                    sortingOrder: IMPACTFXSORTINGORDER + 1,
-                    onCompleted: HandleFxCompleted,
-                    peakNormalizedTime: 0.22f,
-                    fadeStartNormalizedTime: 0.36f);
+                return;
             }
+
+            float bodyOffsetY = ResolveImpactBodyOffsetY(worldPos);
+            m_explosionVfx?.SpawnExplosion(worldPos, bodyOffsetY, scale: 1.08f);
         }
 
         private void HandleChainLightningArcTriggered(Vector2 fromPoint, Vector2 toPoint)
@@ -756,9 +693,7 @@ namespace Game.Battle
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Frost", "Bullet_Frost");
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Gatling", "Bullet_Gatling");
 
-                // 同步预加载独立爆炸、击退与抛物线预警特效贴图，避免首发射击缺图。
-                LoadSpriteSpecAsync(EXPLOSIONFXSPRITESPEC, targetView: null).Forget();
-                LoadSpriteSpecAsync(KNOCKBACKFXSPRITESPEC, targetView: null).Forget();
+                // 同步预加载抛物线落点预警特效贴图，避免首发射击缺图。
                 LoadSpriteSpecAsync(PARABOLAWARNINGSPRITESPEC, targetView: null).Forget();
 
                 // 若在图集就绪前已有活跃子弹生成，立即补齐精灵显示。
@@ -950,29 +885,6 @@ namespace Game.Battle
 
             trail.startColor = startColor;
             trail.endColor = new Color(startColor.r, startColor.g, startColor.b, 0f);
-        }
-
-        private static Color ResolveImpactColor(int effectArtID)
-        {
-            switch (effectArtID)
-            {
-                case EXPLOSIONFXARTID:
-                    return m_explosionImpactColor;
-                case FREEZEFXARTID:
-                    return m_freezeImpactColor;
-                case LIGHTNINGFXARTID:
-                    return m_lightningImpactColor;
-                case BURNFXARTID:
-                    return m_burnImpactColor;
-                case ARMORBREAKFXARTID:
-                case SLOWFXARTID:
-                    return m_acidImpactColor;
-                case DEBUFFFXARTID:
-                case KNOCKBACKFXARTID:
-                    return m_debuffImpactColor;
-                default:
-                    return m_normalImpactColor;
-            }
         }
 
         private static void SyncSingleTransform(Bullet bullet, Transform targetTransform)

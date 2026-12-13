@@ -10,10 +10,10 @@ namespace Game.Battle
     /// </summary>
     public sealed class SpineHitFlashFeedback : IUnitHitFeedback
     {
-        private const float NORMALFLASHDURATION = 0.11f; // 普通受击高光闪白持续秒数。
-        private const float CRITFLASHDURATION = 0.15f; // 暴击受击暖金高光持续秒数。
-        private const float NORMALFLASHPEAK = 0.80f; // 普通受击最高闪白权重。
-        private const float CRITFLASHPEAK = 0.94f; // 暴击受击最高暖金权重。
+        private const float NORMALFLASHDURATION = 0.18f; // 普通受击高光闪白持续秒数。
+        private const float CRITFLASHDURATION = 0.23f; // 暴击受击暖金高光持续秒数。
+        private const float NORMALFLASHPEAK = 0.86f; // 普通受击最高闪白权重。
+        private const float CRITFLASHPEAK = 0.96f; // 暴击受击最高暖金权重。
         private const float NORMALSQUASHDURATION = 0.17f; // 普通受击 Q 弹挤压回弹总时长。
         private const float CRITSQUASHDURATION = 0.22f; // 暴击受击 Q 弹挤压回弹总时长。
         private const float NORMALSQUASHX = 0.13f; // 普通受击横向鼓胀幅度。
@@ -167,7 +167,7 @@ namespace Game.Battle
             if (elapsed < entry.FlashDuration && entry.FlashDuration > 0f)
             {
                 float progress = elapsed / entry.FlashDuration;
-                float envelope = progress < 0.35f ? 1f : 1f - (progress - 0.35f) / 0.65f;
+                float envelope = progress < 0.45f ? 1f : 1f - (progress - 0.45f) / 0.55f;
                 flashPhase = entry.FlashPeak * Mathf.Clamp01(envelope);
             }
 

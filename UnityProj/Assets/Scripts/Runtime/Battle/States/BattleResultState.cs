@@ -46,8 +46,11 @@ namespace Game.Battle
         /// <inheritdoc/>
         protected override void OnBattleLeave()
         {
-            // 离开结算状态（无论复活续战还是确认退出）时关闭已打开的结算界面。
-            CloseResultUIAsync().Forget();
+            // 原地复活续战时立刻关闭失败弹窗；正常退出关卡时交由 BattleCleanupState 在打开 HomeUI 之后再关闭，避免出现蓝屏空帧。
+            if (Context.IsRevivingInPlace)
+            {
+                CloseResultUIAsync().Forget();
+            }
         }
 
         /// <inheritdoc/>

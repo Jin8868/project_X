@@ -40,14 +40,21 @@ namespace Game.Battle
         {
             try
             {
-                // 确保结算界面已关闭后再卸载战斗场景与返回首页。
+                // 1. 先打开全屏首页 HomeUI（位于 WINDOW 层，静默铺底于结算弹窗之下），
+                //    彻底避免卸载战斗场景与关闭结算弹窗期间出现无 UI 蓝屏空帧。
+                if (UIManager.Instance != null && !UIManager.Instance.IsOpen(GameUI.HomeUI))
+                {
+                    await UIManager.Instance.OpenAsync(GameUI.HomeUI, cancellationToken);
+                }
+
+                // 2. 首页已就绪遮盖画面后，再关闭全部战斗与结算界面。
                 await CloseResultUIAsync();
 
-                // 先解绑场景与表现层绑定器，再清理纯 C# 战斗世界实体。
+                // 3. 解绑场景与表现层绑定器并清理纯 C# 战斗世界实体。
                 Context.DisposeViewBinders();
                 Context.Simulation?.Clear();
 
-                // 卸载 Additive 加载的战斗场景。
+                // 4. 在首页全屏遮挡下卸载 Additive 战斗场景并释放资源句柄。
                 ISceneHandle sceneHandle = Context.BattleSceneHandle;
                 Context.BattleSceneHandle = null;
                 if (sceneHandle != null && !sceneHandle.IsUnloaded)
@@ -55,7 +62,6 @@ namespace Game.Battle
                     await sceneHandle.UnloadAsync();
                 }
 
-                // 释放全部预加载资源句柄，并触发 YooAsset 闲置资源卸载。
                 Context.ResourceCache.ReleaseAll();
                 if (ResourceManager.Instance.IsReady)
                 {
@@ -63,12 +69,6 @@ namespace Game.Battle
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-
-                // 关卡清理完成后重新打开首页界面。
-                if (UIManager.Instance != null && !UIManager.Instance.IsOpen(GameUI.HomeUI))
-                {
-                    await UIManager.Instance.OpenAsync(GameUI.HomeUI, cancellationToken);
-                }
 
                 AlloyDebug.Log($"[BattleFSM] 关卡 {Context.LevelID} 资源卸载与回收完成。");
             }
