@@ -88,7 +88,7 @@ namespace Game.Battle
                     return new Vector2(m_heroAnchor.position.x, m_heroAnchor.position.y);
                 }
 
-                return new Vector2(0f, -8.77f);
+                return new Vector2(0f, -7.45f);
             }
         }
 

@@ -32,11 +32,6 @@ namespace Game.UI
         public TMPro.TMP_Text TmpSpeedLabel => m_tmpSpeedLabel;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Image m_imgWaveProgressFill;
-
-        public UnityEngine.UI.Image ImgWaveProgressFill => m_imgWaveProgressFill;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private TMPro.TMP_Text m_tmpRemainingCount;
 
         public TMPro.TMP_Text TmpRemainingCount => m_tmpRemainingCount;

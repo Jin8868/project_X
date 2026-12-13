@@ -49,7 +49,7 @@ namespace Game.UI
                     .Layer(UILayer.HUD)
                     .Layout(UILayoutMode.Overlay)
                     .Background(UIBackgroundMode.None)
-                    .Input(UIInputMode.PassThrough)
+                    .Input(UIInputMode.Block)
                     .Cache(UICacheMode.DestroyOnClose)
                     .OpenMode(UIOpenMode.SingleRefresh)
                     .Navigation(UINavigationMode.None)

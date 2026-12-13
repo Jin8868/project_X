@@ -131,6 +131,7 @@ namespace Game.Battle
         /// <param name="damageScale">本发子弹伤害缩放系数（默认 1）。</param>
         /// <param name="extraPierceCount">本发子弹额外穿透目标数（默认 0）。</param>
         /// <param name="allowPlayerAugments">是否启用玩家局内三选一附加特效。</param>
+        /// <param name="overrideOrigin">可选覆盖发射起点坐标（供平行多发齐射错开横向出膛位）。</param>
         /// <returns>成功发射的活跃子弹；发射者为空时返回 null。</returns>
         public Bullet Fire(
             int bulletID,
@@ -143,14 +144,15 @@ namespace Game.Battle
             float procRate = 1f,
             float damageScale = 1f,
             int extraPierceCount = 0,
-            bool allowPlayerAugments = false)
+            bool allowPlayerAugments = false,
+            Vector2? overrideOrigin = null)
         {
             if (owner == null)
             {
                 return null;
             }
 
-            Vector2 origin = owner.LaunchOrigin;
+            Vector2 origin = overrideOrigin ?? owner.LaunchOrigin;
             Vector2 targetPoint;
             if (overrideTargetPoint.HasValue)
             {
@@ -266,10 +268,6 @@ namespace Game.Battle
             float procRate = weapon.ProcRate > 0f ? weapon.ProcRate : 1f;
             int count = Mathf.Max(1, weapon.BulletCount + extraBullets);
             float spread = Mathf.Max(0f, weapon.Spread);
-            if (count > 1 && spread <= 0f)
-            {
-                spread = Mathf.Min(24f, (count - 1) * 8f);
-            }
 
             bool allowAugments = owner.Faction == EBattleFaction.Player;
             if (count == 1)
@@ -289,14 +287,61 @@ namespace Game.Battle
                 return 1;
             }
 
-            // 扇形多发：在 [-spread/2, +spread/2] 之间均匀展开各发方向。
+            float aimDistance = Mathf.Max(1f, Vector2.Distance(launchOrigin, aimPoint));
+
+            // 直线武器获得多重连射，或任意双发齐射（count == 2）：采用紧凑平行弹道沿主瞄准线齐发，
+            // 彻底避免偶数扇形在正前方出现 V 字空隙导致怪物从两颗子弹中间穿过。
+            if (spread <= 0.01f || count == 2)
+            {
+                Vector2 lateralAxis = new Vector2(-baseDirection.y, baseDirection.x);
+                float totalWidth = Mathf.Min(1.05f, (count - 1) * 0.34f);
+                float startOffset = -totalWidth * 0.5f;
+                float offsetStep = totalWidth / (count - 1);
+                for (int index = 0; index < count; index++)
+                {
+                    float offset = startOffset + offsetStep * index;
+                    Vector2 shotOrigin = launchOrigin + lateralAxis * offset;
+                    Vector2 targetPoint = shotOrigin + baseDirection * aimDistance;
+                    Fire(
+                        weapon.BulletId,
+                        owner,
+                        target,
+                        baseDirection,
+                        targetPoint,
+                        requiredTags,
+                        excludedTags,
+                        procRate,
+                        damageScale,
+                        extraPierce,
+                        allowAugments,
+                        shotOrigin);
+                }
+
+                return count;
+            }
+
+            // 扇形多发武器（count >= 3 且 weapon.Spread > 0）：奇数保持均匀扇形，偶数收紧内侧双发夹角防中路漏怪。
             float startAngle = -spread * 0.5f;
             float angleStep = spread / (count - 1);
+            int midLeft = (count / 2) - 1;
+            int midRight = count / 2;
             for (int index = 0; index < count; index++)
             {
                 float angleDeg = startAngle + angleStep * index;
+                if (count % 2 == 0)
+                {
+                    if (index == midLeft)
+                    {
+                        angleDeg = Mathf.Max(angleDeg, -1.8f);
+                    }
+                    else if (index == midRight)
+                    {
+                        angleDeg = Mathf.Min(angleDeg, 1.8f);
+                    }
+                }
+
                 Vector2 dir = RotateVector(baseDirection, angleDeg);
-                Vector2 targetPoint = launchOrigin + dir * Vector2.Distance(launchOrigin, aimPoint);
+                Vector2 targetPoint = launchOrigin + dir * aimDistance;
                 Fire(
                     weapon.BulletId,
                     owner,

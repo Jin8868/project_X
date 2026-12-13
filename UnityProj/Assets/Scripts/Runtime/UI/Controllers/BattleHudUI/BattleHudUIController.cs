@@ -169,11 +169,12 @@ namespace Game.UI
                 m_cachedTotalWaves = totalWaves;
                 if (View.TmpWaveTitle != null)
                 {
-                    View.TmpWaveTitle.text = $"第 {levelNum} 关  波次 {currentWave} / {totalWaves}";
+                    int chapterIndex = ((levelNum - 1) / GameDefine.LevelID.STAGESPERBATCH) + 1;
+                    int stageInChapter = ((levelNum - 1) % GameDefine.LevelID.STAGESPERBATCH) + 1;
+                    View.TmpWaveTitle.text = $"{chapterIndex}-{stageInChapter}  第 {currentWave}/{totalWaves} 波";
                 }
             }
 
-            int totalEnemies = context.CurrentWaveTotalEnemyCount;
             int remainingEnemies = context.CurrentWaveRemainingEnemyCount;
             if (m_cachedRemainingEnemies != remainingEnemies)
             {
@@ -182,18 +183,6 @@ namespace Game.UI
                 {
                     View.TmpRemainingCount.text = $"剩余 {remainingEnemies}";
                 }
-            }
-
-            if (View.ImgWaveProgressFill != null)
-            {
-                float ratio = 0f;
-                if (totalEnemies > 0)
-                {
-                    int defeated = Mathf.Clamp(totalEnemies - remainingEnemies, 0, totalEnemies);
-                    ratio = (float)defeated / totalEnemies;
-                }
-
-                View.ImgWaveProgressFill.fillAmount = Mathf.Clamp01(ratio);
             }
         }
 
@@ -224,7 +213,7 @@ namespace Game.UI
                 if (View.TmpCountdown != null)
                 {
                     int waveNumber = Math.Max(1, context.CurrentWaveIndex + 1);
-                    View.TmpCountdown.text = $"第 {waveNumber} 波即将来袭  {displaySecond}";
+                    View.TmpCountdown.text = $"第 {waveNumber} 波即将来袭  <color=#FFE047>{displaySecond}</color>";
                 }
             }
         }

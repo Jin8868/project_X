@@ -203,7 +203,7 @@ MonoBehaviour:
     m_layer: 0
     m_layout: 2
     m_background: 0
-    m_input: 0
+    m_input: 1
     m_cache: 0
     m_openMode: 0
     m_navigation: 0
