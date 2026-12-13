@@ -2400,8 +2400,8 @@ GameObject:
   - component: {fileID: 10761}
   - component: {fileID: 10762}
   - component: {fileID: 10763}
-  - component: {fileID: 10764}  - component: {fileID: 10765}
-
+  - component: {fileID: 10764}
+  - component: {fileID: 10765}
   m_Layer: 5
   m_Name: Label
   m_TagString: Untagged

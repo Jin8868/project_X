@@ -1168,8 +1168,8 @@ GameObject:
   - component: {fileID: 8239}
   - component: {fileID: 8240}
   - component: {fileID: 8243}
-  - component: {fileID: 3826929106125599384}  - component: {fileID: 92005}
-
+  - component: {fileID: 3826929106125599384}
+  - component: {fileID: 92005}
   m_Layer: 5
   m_Name: tmp_StartLabel
   m_TagString: Untagged
