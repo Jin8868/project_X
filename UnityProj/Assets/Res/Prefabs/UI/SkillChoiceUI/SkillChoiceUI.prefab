@@ -165,9 +165,9 @@ MonoBehaviour:
   m_tmpCardName2: {fileID: 4043}
   m_tmpCardDesc2: {fileID: 4053}
   m_btnRefresh: {fileID: 710300}
-  m_tmpRefreshLabel: {fileID: 0}
+  m_tmpRefreshLabel: {fileID: 710302}
   m_btnClaimAll: {fileID: 710301}
-  m_tmpClaimAllLabel: {fileID: 0}
+  m_tmpClaimAllLabel: {fileID: 710303}
 --- !u!1 &1100
 GameObject:
   m_ObjectHideFlags: 0
@@ -3846,5 +3846,27 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &710302 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1033, guid: fb0b822f3bfc7774d9ef875447e4abf5, type: 3}
+  m_PrefabInstance: {fileID: 710000}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &710303 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1033, guid: fb0b822f3bfc7774d9ef875447e4abf5, type: 3}
+  m_PrefabInstance: {fileID: 710001}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
