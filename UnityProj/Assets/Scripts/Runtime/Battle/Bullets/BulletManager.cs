@@ -517,6 +517,27 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 立即回收全部在途活跃子弹归还对象池并通知表现层隐藏视图（保留对象池与事件订阅，供波次清空使用）。
+        /// </summary>
+        public void RecycleAllActiveBullets()
+        {
+            // 先回收遍历期间延迟入列的子弹，确保没有任何漏网在途弹体。
+            for (int index = 0; index < m_pendingAdds.Count; index++)
+            {
+                RecycleBulletToPool(m_pendingAdds[index]);
+            }
+
+            m_pendingAdds.Clear();
+
+            for (int index = m_activeBullets.Count - 1; index >= 0; index--)
+            {
+                Bullet bullet = m_activeBullets[index];
+                m_activeBullets.RemoveAt(index);
+                RecycleBulletToPool(bullet);
+            }
+        }
+
+        /// <summary>
         /// 彻底清空全部活跃子弹、闲置对象池与事件订阅。
         /// </summary>
         public void ClearAll()

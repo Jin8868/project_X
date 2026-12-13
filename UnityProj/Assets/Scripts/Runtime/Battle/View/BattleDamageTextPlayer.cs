@@ -224,6 +224,24 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 立即回收全部尚未播完的活跃伤害与治疗飘字归还对象池（供波次清空清场使用）。
+        /// </summary>
+        public void ClearActivePopups()
+        {
+            if (m_isDisposed || m_activeItems.Count == 0)
+            {
+                return;
+            }
+
+            for (int index = m_activeItems.Count - 1; index >= 0; index--)
+            {
+                FloatingTextItem item = m_activeItems[index];
+                m_activeItems.RemoveAt(index);
+                RecycleItem(item);
+            }
+        }
+
+        /// <summary>
         /// 清理全部飘字对象并释放已加载的字体与描边材质句柄。
         /// </summary>
         public void Dispose()

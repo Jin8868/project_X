@@ -129,6 +129,34 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 立刻中止并回收全部正在播放的枪口/命中/爆炸特效回对象池（供波次清空清场使用，不影响对象池与订阅）。
+        /// </summary>
+        public void ClearActiveFx()
+        {
+            if (m_isDisposed || m_activeFxPlayers.Count == 0)
+            {
+                return;
+            }
+
+            for (int index = m_activeFxPlayers.Count - 1; index >= 0; index--)
+            {
+                BattleFxPlayer fxPlayer = m_activeFxPlayers[index];
+                m_activeFxPlayers.RemoveAt(index);
+                if (fxPlayer == null)
+                {
+                    continue;
+                }
+
+                fxPlayer.StopImmediately();
+                if (fxPlayer.gameObject != null)
+                {
+                    fxPlayer.gameObject.SetActive(false);
+                    m_idleFxPool.Push(fxPlayer);
+                }
+            }
+        }
+
+        /// <summary>
         /// 整体拔除子弹表现层：取消订阅、回收全部视图与特效对象并释放资源句柄（绝不影响逻辑世界运行）。
         /// </summary>
         public void Dispose()

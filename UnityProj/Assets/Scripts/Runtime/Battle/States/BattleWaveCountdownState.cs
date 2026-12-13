@@ -25,6 +25,9 @@ namespace Game.Battle
             }
 
             Context.ResetWaveRuntimeState();
+            // 兜底清场在途子弹与残留表现，保证新波倒计时开场画面干净。
+            Context.Simulation?.BulletManager.RecycleAllActiveBullets();
+            Context.SceneController?.ClearWaveVisualResidue();
             m_remainingSeconds = Context.WaveCountdownDuration;
             Context.WaveCountdownRemaining = m_remainingSeconds;
 

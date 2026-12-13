@@ -174,6 +174,15 @@ namespace Game.Battle
             }
         }
 
+        /// <summary>
+        /// 立即清场波次残留的伤害飘字与命中/枪口视觉特效（供波次清空或新一波倒计时开始时调用）。
+        /// </summary>
+        public void ClearWaveVisualResidue()
+        {
+            m_damageTextPlayer?.ClearActivePopups();
+            m_bulletViewBinder?.ClearActiveFx();
+        }
+
         private void Awake()
         {
             if (m_battleCamera != null)

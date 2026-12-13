@@ -30,6 +30,10 @@ namespace Game.Battle
                 return;
             }
 
+            // 本波清空后立即回收全部在途子弹，并清场残留的伤害飘字与受击火花，避免波间定格或跨波重现。
+            Context.Simulation?.BulletManager.RecycleAllActiveBullets();
+            Context.SceneController?.ClearWaveVisualResidue();
+
             // 本波清空且没有下一波时，判定整关胜利。
             if (!Context.HasNextWave)
             {
