@@ -296,6 +296,12 @@ namespace Game.Battle
                 {
                     errors.Add($"{source}: trial_weapon_id={skill.TrialWeaponId} 在 weapons 表中不存在。");
                 }
+
+                if (skill.MinLevelId > 0 && skill.MaxLevelId > 0 && skill.MaxLevelId < skill.MinLevelId)
+                {
+                    errors.Add(
+                        $"{source}: max_level_id={skill.MaxLevelId} 不能小于 min_level_id={skill.MinLevelId}。");
+                }
             }
         }
 

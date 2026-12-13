@@ -121,11 +121,11 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除满级、互斥组、未达解锁关卡/波次及已拥有紫武体验卡）。
+        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除满级、互斥组、未在关卡波次范围内及已拥有紫武体验卡）。
         /// </summary>
         /// <param name="count">期望抽取数量（默认 3）。</param>
         /// <param name="results">外部传入的结果接收列表（调用前自动清空）。</param>
-        /// <param name="levelID">当前关卡 ID（0 表示不校验 min_level_id）。</param>
+        /// <param name="levelID">当前关卡 ID（0 表示不校验 min_level_id / max_level_id）。</param>
         /// <param name="waveNumber">当前已通关波次编号（1 基，0 表示不校验 min_wave）。</param>
         /// <param name="ownedWeaponIDs">玩家已拥有的武器 ID 集合（用于自动排除对应紫武体验卡）。</param>
         /// <returns>实际抽到的候选项数量。</returns>
@@ -153,6 +153,11 @@ namespace Game.Battle
                 }
 
                 if (skill.MinLevelId > 0 && levelID > 0 && levelID < skill.MinLevelId)
+                {
+                    continue;
+                }
+
+                if (skill.MaxLevelId > 0 && levelID > 0 && levelID > skill.MaxLevelId)
                 {
                     continue;
                 }
