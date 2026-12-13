@@ -7,9 +7,29 @@ namespace Game.UI
         // <alloy-generated-bindings>
         // 此区块由 AlloyFramework UI 生成器维护，请勿手动修改。
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnBatchDismantle;
+
+        public UnityEngine.UI.Button BtnBatchDismantle => m_btnBatchDismantle;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnEquipBest;
+
+        public UnityEngine.UI.Button BtnEquipBest => m_btnEquipBest;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.RectTransform m_rtInventory;
 
         public UnityEngine.RectTransform RtInventory => m_rtInventory;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private AlloyFramework.UI.UIInfiniteList m_listInventory;
+
+        public AlloyFramework.UI.UIInfiniteList ListInventory => m_listInventory;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpEmptyBagTip;
+
+        public TMPro.TMP_Text TmpEmptyBagTip => m_tmpEmptyBagTip;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private TMPro.TMP_Text m_tmpAttackValue;

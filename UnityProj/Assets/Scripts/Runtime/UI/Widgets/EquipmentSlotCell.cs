@@ -1,0 +1,238 @@
+using System;
+using Game.Config;
+using Game.Data;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Game.UI
+{
+    /// <summary>
+    /// 装备主界面槽位与背包格子通用展示组件：统一控制品质框、装备图标、等级星标、已穿戴角标与紫装呼吸流光。
+    /// </summary>
+    public sealed class EquipmentSlotCell : MonoBehaviour
+    {
+        private static readonly Color m_emptyIconColor = new Color(1f, 1f, 1f, 0.28f); // 空槽位占位图标半透明色。
+        private static readonly Color m_activeIconColor = Color.white; // 正常装备图标不透明色。
+
+        private Button m_button; // 格子根部按钮。
+        private Image m_frameImage; // 格子品质底框图片。
+        private Image m_iconImage; // 中心装备图标图片。
+        private TMP_Text m_levelText; // 底部等级与星标文本。
+        private GameObject m_equippedBadge; // 右上角已穿戴角标对象。
+        private Image m_purpleGlowImage; // 紫装外围呼吸流光叠加图（运行时按需创建）。
+        private Sprite m_defaultPlaceholderIcon; // 槽位为空时显示的默认部位剪影图标。
+        private int m_boundUid; // 当前绑定的装备实例 Uid（0 表示空槽）。
+        private EEquipmentSlot m_boundSlot; // 所属装备槽位（用于空槽提示）。
+        private bool m_isSlotCell; // true 表示上方 6 槽穿戴格，false 表示下方背包格。
+        private bool m_isInitialized; // 是否已完成子节点缓存与事件挂载。
+
+        /// <summary>
+        /// 点击格子时触发（参数：绑定的装备 Uid；空槽为 0）。
+        /// </summary>
+        public event Action<int> Clicked;
+
+        /// <summary>
+        /// 获取当前格子绑定的装备 Uid（空槽返回 0）。
+        /// </summary>
+        public int BoundUid => m_boundUid;
+
+        /// <summary>
+        /// 初始化格子引用的子节点组件与点击监听。
+        /// </summary>
+        /// <param name="isSlotCell">是否为上方 6 槽穿戴位。</param>
+        /// <param name="slot">关联部位槽位。</param>
+        public void Initialize(bool isSlotCell, EEquipmentSlot slot)
+        {
+            m_isSlotCell = isSlotCell;
+            m_boundSlot = slot;
+            if (m_isInitialized)
+            {
+                return;
+            }
+
+            m_button = GetComponent<Button>();
+            m_frameImage = GetComponent<Image>();
+
+            Transform iconTf = transform.Find("Icon");
+            m_iconImage = iconTf != null ? iconTf.GetComponent<Image>() : null;
+            if (m_iconImage != null)
+            {
+                m_defaultPlaceholderIcon = m_iconImage.sprite;
+            }
+
+            Transform levelTf = transform.Find("Level");
+            m_levelText = levelTf != null ? levelTf.GetComponent<TMP_Text>() : null;
+
+            Transform equippedTf = transform.Find("Equipped");
+            m_equippedBadge = equippedTf != null ? equippedTf.gameObject : null;
+
+            if (m_button != null)
+            {
+                m_button.onClick.AddListener(HandleClicked);
+            }
+
+            m_isInitialized = true;
+        }
+
+        /// <summary>
+        /// 绑定真实装备快照并刷新品质底框、等级星标、已穿戴角标及紫装流光。
+        /// </summary>
+        /// <param name="snapshot">目标装备只读领域快照。</param>
+        /// <param name="frameSprite">品质对应的底框精灵。</param>
+        /// <param name="purpleGlowSprite">紫装外围流光贴图。</param>
+        /// <param name="showEquippedBadge">是否显示右上角已穿戴角标。</param>
+        public void BindEquipment(
+            EquipmentItemSnapshot snapshot,
+            Sprite frameSprite,
+            Sprite purpleGlowSprite,
+            bool showEquippedBadge)
+        {
+            m_boundUid = snapshot.Uid;
+            if (m_frameImage != null && frameSprite != null)
+            {
+                m_frameImage.sprite = frameSprite;
+            }
+
+            if (m_iconImage != null)
+            {
+                m_iconImage.enabled = true;
+                m_iconImage.color = m_activeIconColor;
+            }
+
+            if (m_levelText != null)
+            {
+                m_levelText.gameObject.SetActive(true);
+                string starPrefix = BuildStarPrefix(snapshot.AscendTier);
+                m_levelText.text = string.IsNullOrEmpty(starPrefix)
+                    ? $"Lv.{snapshot.Level}"
+                    : $"{starPrefix} Lv.{snapshot.Level}";
+            }
+
+            if (m_equippedBadge != null)
+            {
+                m_equippedBadge.SetActive(showEquippedBadge && snapshot.IsEquipped);
+            }
+
+            SetPurpleGlowActive(snapshot.Quality == EEquipmentQuality.Purple, purpleGlowSprite);
+        }
+
+        /// <summary>
+        /// 将当前格子渲染为空槽状态（统一展示空白灰槽底图，不显示图标与内部文字，部位标题由格子上方独立文本展示）。
+        /// </summary>
+        /// <param name="emptyFrameSprite">灰色空槽底框精灵。</param>
+        public void BindEmpty(Sprite emptyFrameSprite)
+        {
+            m_boundUid = 0;
+            if (m_frameImage != null && emptyFrameSprite != null)
+            {
+                m_frameImage.sprite = emptyFrameSprite;
+            }
+
+            if (m_iconImage != null)
+            {
+                m_iconImage.enabled = false;
+                m_iconImage.sprite = null;
+            }
+
+            if (m_levelText != null)
+            {
+                m_levelText.gameObject.SetActive(false);
+            }
+
+            if (m_equippedBadge != null)
+            {
+                m_equippedBadge.SetActive(false);
+            }
+
+            SetPurpleGlowActive(false, null);
+        }
+
+        /// <summary>
+        /// 设置异步加载完成的装备图标精灵。
+        /// </summary>
+        /// <param name="expectedUid">发起加载时的装备 Uid，防止异步串图。</param>
+        /// <param name="sprite">图标精灵。</param>
+        public void ApplyLoadedIcon(int expectedUid, Sprite sprite)
+        {
+            if (m_boundUid != expectedUid || m_iconImage == null || sprite == null)
+            {
+                return;
+            }
+
+            m_iconImage.enabled = true;
+            m_iconImage.sprite = sprite;
+            m_iconImage.color = m_activeIconColor;
+        }
+
+        private void OnDestroy()
+        {
+            if (m_button != null)
+            {
+                m_button.onClick.RemoveListener(HandleClicked);
+            }
+
+            Clicked = null;
+        }
+
+        private void SetPurpleGlowActive(bool isActive, Sprite glowSprite)
+        {
+            if (!isActive || glowSprite == null)
+            {
+                if (m_purpleGlowImage != null)
+                {
+                    m_purpleGlowImage.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            if (m_purpleGlowImage == null)
+            {
+                GameObject glowObj = new GameObject("PurpleGlowOverlay", typeof(RectTransform), typeof(Image));
+                glowObj.layer = gameObject.layer;
+                RectTransform glowRect = (RectTransform)glowObj.transform;
+                glowRect.SetParent(transform, false);
+                glowRect.anchorMin = new Vector2(-0.08f, -0.08f);
+                glowRect.anchorMax = new Vector2(1.08f, 1.08f);
+                glowRect.offsetMin = Vector2.zero;
+                glowRect.offsetMax = Vector2.zero;
+                glowRect.SetAsLastSibling();
+
+                m_purpleGlowImage = glowObj.GetComponent<Image>();
+                m_purpleGlowImage.raycastTarget = false;
+                m_purpleGlowImage.preserveAspect = true;
+                glowObj.AddComponent<PurpleGlowBreather>();
+            }
+
+            m_purpleGlowImage.sprite = glowSprite;
+            m_purpleGlowImage.color = Color.white;
+            m_purpleGlowImage.gameObject.SetActive(true);
+        }
+
+        private static string BuildStarPrefix(int ascendTier)
+        {
+            if (ascendTier <= 0)
+            {
+                return string.Empty;
+            }
+
+            if (ascendTier == 1)
+            {
+                return "★";
+            }
+
+            if (ascendTier == 2)
+            {
+                return "★★";
+            }
+
+            return "★★★";
+        }
+
+        private void HandleClicked()
+        {
+            Clicked?.Invoke(m_boundUid);
+        }
+    }
+}
