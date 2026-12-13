@@ -5,7 +5,7 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "2dbe0c5c2a462a64bb2225513bc49fddabcac017"
+      "hash": "e41ed2daba33601a5908829a7e966cbfde4735e5"
     },
     "com.code-philosophy.luban": {
       "version": "https://github.com/focus-creative-games/luban_unity.git#061314200e2f03307c4d90b448e1de7b85431905",
