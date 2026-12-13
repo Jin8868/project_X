@@ -25,6 +25,10 @@ namespace Game.UI
         private const string PURPLEQUALITYHEX = "#EB9EFF"; // 紫装富文本配色。
         private const string EQUIPPEDSTATUSHEX = "#FFE066"; // 已穿戴状态富文本亮金配色。
         private const string UNEQUIPPEDSTATUSHEX = "#ABA69E"; // 未穿戴状态富文本柔和灰配色。
+        private const string WEAPONTRAITLABELHEX = "#5CE8FF"; // 武器自带特性标签亮青配色。
+        private const string MULTISHOTVALUEHEX = "#FFD84D"; // 多弹道射速高亮亮金配色。
+        private const string FILLEDSTARHEX = "#FFE066"; // 已点亮升阶实心星亮金配色。
+        private const string EMPTYSTARHEX = "#8C7A68"; // 未点亮升阶空心星暖灰配色。
 
         private static readonly Color m_greenQualityColor = new Color(0.52f, 0.96f, 0.42f, 1f); // 绿装标题配色。
         private static readonly Color m_blueQualityColor = new Color(0.30f, 0.78f, 1f, 1f); // 蓝装标题配色。
@@ -289,12 +293,30 @@ namespace Game.UI
             {
                 View.TmpLevelAndStars.gameObject.SetActive(true);
                 string starText = BuildStarSummary(snapshot.AscendTier, snapshot.MaxAscend);
-                View.TmpLevelAndStars.text = $"Lv.{snapshot.Level}/{snapshot.MaxLevel}  {starText}";
+                View.TmpLevelAndStars.text = string.IsNullOrEmpty(starText)
+                    ? $"Lv.{snapshot.Level}/{snapshot.MaxLevel}"
+                    : $"Lv.{snapshot.Level}/{snapshot.MaxLevel}   {starText}";
             }
 
             // 2. 品质底框、紫装流光与装备图标。
             ApplyFrameAndGlow(ResolveQualityFrame(snapshot.Quality), snapshot.Quality == EEquipmentQuality.Purple);
             LoadIconIfNeeded(true, snapshot.ConfigID, forceReloadIcon);
+
+            // 2.5 武器自带特性独立卡片（紧跟装备名称下方，无锁图标，与 3 阶觉醒彻底分离）。
+            string weaponTrait = snapshot.WeaponID > 0
+                ? EquipmentModel.ResolveWeaponTraitDescription(snapshot.WeaponID)
+                : string.Empty;
+            bool hasWeaponTrait = !string.IsNullOrEmpty(weaponTrait);
+            if (View.GoWeaponTraitBox != null)
+            {
+                View.GoWeaponTraitBox.SetActive(hasWeaponTrait);
+            }
+
+            if (hasWeaponTrait && View.TmpWeaponTrait != null)
+            {
+                View.TmpWeaponTrait.color = m_itemDescColor;
+                View.TmpWeaponTrait.text = $"<color={WEAPONTRAITLABELHEX}>【武器特性】</color>{weaponTrait}";
+            }
 
             // 3. 等高属性行（攻击/生命、武器射速、升阶副属性统一字号排布）。
             if (View.GoStatBox != null)
@@ -319,7 +341,7 @@ namespace Game.UI
             if (hasFireRate)
             {
                 string fireValue = bulletCount > 1
-                    ? $"{shotsPerSecond:0.0}/秒 ×{bulletCount}"
+                    ? $"{shotsPerSecond:0.0}/秒 <color={MULTISHOTVALUEHEX}>({bulletCount}连发)</color>"
                     : $"{shotsPerSecond:0.0}/秒";
                 SetOptionalStatRow(
                     View.GoStatRow2,
@@ -362,7 +384,7 @@ namespace Game.UI
                     string.Empty);
             }
 
-            // 4. 紫装 3 阶觉醒词条区（未达 3 阶时显示小锁并整体置灰）。
+            // 4. 紫装 3 阶觉醒独立卡片（未达 3 阶时置灰并在右侧居中显示小锁，与武器特性互不干扰）。
             bool hasAwakening = !string.IsNullOrEmpty(snapshot.AwakeningDescription);
             if (View.GoDescBox != null)
             {
@@ -442,6 +464,11 @@ namespace Game.UI
             Sprite frame = isPurpleShard ? m_slotPurpleSprite : m_slotGraySprite;
             ApplyFrameAndGlow(frame, isPurpleShard);
             LoadIconIfNeeded(false, m_targetID, forceReloadIcon);
+
+            if (View.GoWeaponTraitBox != null)
+            {
+                View.GoWeaponTraitBox.SetActive(false);
+            }
 
             if (View.GoStatBox != null)
             {
@@ -580,22 +607,15 @@ namespace Game.UI
                 return string.Empty;
             }
 
-            if (currentTier <= 0)
-            {
-                return $"0/{maxTier}阶";
-            }
-
-            if (currentTier == 1)
-            {
-                return $"★ ({currentTier}/{maxTier}阶)";
-            }
-
-            if (currentTier == 2)
-            {
-                return $"★★ ({currentTier}/{maxTier}阶)";
-            }
-
-            return $"★★★ ({currentTier}/{maxTier}阶)";
+            int filled = Mathf.Clamp(currentTier, 0, maxTier);
+            int empty = maxTier - filled;
+            string filledPart = filled > 0
+                ? $"<color={FILLEDSTARHEX}>{new string('★', filled)}</color>"
+                : string.Empty;
+            string emptyPart = empty > 0
+                ? $"<color={EMPTYSTARHEX}>{new string('☆', empty)}</color>"
+                : string.Empty;
+            return filledPart + emptyPart;
         }
 
         private static string BuildSubAttrSummary(EquipmentItemSnapshot snapshot)

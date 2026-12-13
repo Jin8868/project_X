@@ -193,15 +193,23 @@ namespace Game.UI
                 glowObj.layer = gameObject.layer;
                 RectTransform glowRect = (RectTransform)glowObj.transform;
                 glowRect.SetParent(transform, false);
-                glowRect.anchorMin = new Vector2(-0.08f, -0.08f);
-                glowRect.anchorMax = new Vector2(1.08f, 1.08f);
+                // 严格收缩在紫色装备框外黑边之内，杜绝流光溢出装备框。
+                glowRect.anchorMin = new Vector2(0.025f, 0.025f);
+                glowRect.anchorMax = new Vector2(0.975f, 0.975f);
                 glowRect.offsetMin = Vector2.zero;
                 glowRect.offsetMax = Vector2.zero;
+                glowRect.localScale = Vector3.one;
                 glowRect.SetAsLastSibling();
 
                 m_purpleGlowImage = glowObj.GetComponent<Image>();
                 m_purpleGlowImage.raycastTarget = false;
                 m_purpleGlowImage.preserveAspect = true;
+                Material sharedFlowMaterial = PurpleGlowBreather.TryGetSharedFlowMaterial();
+                if (sharedFlowMaterial != null)
+                {
+                    m_purpleGlowImage.material = sharedFlowMaterial;
+                }
+
                 glowObj.AddComponent<PurpleGlowBreather>();
             }
 

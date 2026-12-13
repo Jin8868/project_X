@@ -1174,6 +1174,37 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 获取武器自带的战斗机制富文本说明（使用专门高亮颜色标明多发弹道、穿透、范围爆炸与控制效果）。
+        /// </summary>
+        /// <param name="weaponID">关联武器配置 ID。</param>
+        /// <returns>带富文本配色标签的中文武器特性描述；非武器或无特性时返回空字符串。</returns>
+        public static string ResolveWeaponTraitDescription(int weaponID)
+        {
+            switch (weaponID)
+            {
+                case 1:
+                    return "发射高压水弹，命中附带 <color=#6AE4FF>减速</color> 与 <color=#FFD84D>击退</color> 效果";
+                case 2:
+                    return "高速连射，<color=#FFD84D>单次扇形发射 3 颗泡泡弹</color>，群体清理效率极高";
+                case 3:
+                    return "高伤穿甲弹，<color=#6BFFB8>可穿透 3 名敌人</color>，<color=#FFD84D>优先瞄准精英目标</color>";
+                case 4:
+                    return "轻快连发，<color=#FFD84D>单次发射 2 颗弹丸</color>，火力覆盖范围更广";
+                case 5:
+                    return "高压脉冲弹，<color=#6BFFB8>穿透 2 名敌人</color> 并触发 <color=#6AE4FF>连锁电弧</color> 弹射";
+                case 6:
+                    return "向怪堆抛射高爆榴弹，造成 <color=#FF9E44>范围爆炸与持续灼烧</color>";
+                case 7:
+                    return "高速连射，<color=#FFD84D>单次扇形发射 3 颗穿透冰晶</color>，" +
+                        "<color=#6AE4FF>穿透 2 名敌人并概率冰冻</color>";
+                case 8:
+                    return "发射寒霜冰箭，<color=#6BFFB8>穿透 2 名敌人</color>，命中附带 <color=#6AE4FF>减速与概率冰冻</color>";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        /// <summary>
         /// 获取升阶副属性枚举对应的简短中文名称（供左右分栏等高属性行展示）。
         /// </summary>
         /// <param name="attr">升阶副属性枚举。</param>
@@ -1182,7 +1213,7 @@ namespace Game.Data
         {
             switch (attr)
             {
-                case EEquipmentAscendAttr.WeaponPassive: return "武器专精";
+                case EEquipmentAscendAttr.WeaponPassive: return "攻击加成";
                 case EEquipmentAscendAttr.CritRate: return "暴击率";
                 case EEquipmentAscendAttr.CritDamage: return "暴击伤害";
                 case EEquipmentAscendAttr.AttackSpeed: return "攻速";
@@ -1229,7 +1260,7 @@ namespace Game.Data
             switch (attr)
             {
                 case EEquipmentAscendAttr.WeaponPassive:
-                    return $"武器专精 +{Mathf.RoundToInt(value * 100f)}%";
+                    return $"攻击加成 +{Mathf.RoundToInt(value * 100f)}%";
                 case EEquipmentAscendAttr.CritRate:
                     return $"暴击率 +{Mathf.RoundToInt(value * 100f)}%";
                 case EEquipmentAscendAttr.CritDamage:

@@ -42,31 +42,6 @@ namespace Game.UI
         public TMPro.TMP_Text TmpName => m_tmpName;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.GameObject m_goActionRow;
-
-        public UnityEngine.GameObject GoActionRow => m_goActionRow;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnEquipToggle;
-
-        public UnityEngine.UI.Button BtnEquipToggle => m_btnEquipToggle;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpEquipToggleLabel;
-
-        public TMPro.TMP_Text TmpEquipToggleLabel => m_tmpEquipToggleLabel;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnOpenUpgrade;
-
-        public UnityEngine.UI.Button BtnOpenUpgrade => m_btnOpenUpgrade;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpOpenUpgradeLabel;
-
-        public TMPro.TMP_Text TmpOpenUpgradeLabel => m_tmpOpenUpgradeLabel;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.GameObject m_goDescBox;
 
         public UnityEngine.GameObject GoDescBox => m_goDescBox;
@@ -137,6 +112,16 @@ namespace Game.UI
         public TMPro.TMP_Text TmpStat3Value => m_tmpStat3Value;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.GameObject m_goWeaponTraitBox;
+
+        public UnityEngine.GameObject GoWeaponTraitBox => m_goWeaponTraitBox;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpWeaponTrait;
+
+        public TMPro.TMP_Text TmpWeaponTrait => m_tmpWeaponTrait;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnClose;
 
         public UnityEngine.UI.Button BtnClose => m_btnClose;
@@ -145,6 +130,31 @@ namespace Game.UI
         private TMPro.TMP_Text m_tmpTitle;
 
         public TMPro.TMP_Text TmpTitle => m_tmpTitle;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.GameObject m_goActionRow;
+
+        public UnityEngine.GameObject GoActionRow => m_goActionRow;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnEquipToggle;
+
+        public UnityEngine.UI.Button BtnEquipToggle => m_btnEquipToggle;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpEquipToggleLabel;
+
+        public TMPro.TMP_Text TmpEquipToggleLabel => m_tmpEquipToggleLabel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnOpenUpgrade;
+
+        public UnityEngine.UI.Button BtnOpenUpgrade => m_btnOpenUpgrade;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpOpenUpgradeLabel;
+
+        public TMPro.TMP_Text TmpOpenUpgradeLabel => m_tmpOpenUpgradeLabel;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>
