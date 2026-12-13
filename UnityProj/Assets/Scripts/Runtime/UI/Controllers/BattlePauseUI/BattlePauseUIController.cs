@@ -27,6 +27,8 @@ namespace Game.UI
 
         private readonly List<SkillCandidate> m_pickedSkills = new List<SkillCandidate>(16); // 本局已选强化缓存。
         private readonly List<GameObject> m_spawnedSlots = new List<GameObject>(16); // 动态克隆的技能展示槽位。
+        private readonly List<BattlePauseSkillSlotItem> m_spawnedSlotItems =
+            new List<BattlePauseSkillSlotItem>(16); // 绑定点击详情事件的强化槽位组件缓存。
 
         private IAssetHandle<SpriteAtlas> m_skillAtlasHandle; // 三选一技能图集句柄。
         private SpriteAtlas m_skillAtlas; // 已加载的技能图集。
@@ -40,6 +42,8 @@ namespace Game.UI
             View.BtnExitBattle?.onClick.AddListener(HandleExitClicked);
             View.BtnMusicToggle?.onClick.AddListener(HandleMusicToggleClicked);
             View.BtnSfxToggle?.onClick.AddListener(HandleSfxToggleClicked);
+            View.BtnSkillDetailBackdrop?.onClick.AddListener(HandleCloseSkillDetailClicked);
+            HideSkillDetailPopup();
         }
 
         /// <inheritdoc/>
@@ -65,6 +69,7 @@ namespace Game.UI
         /// <inheritdoc/>
         protected override void OnClose()
         {
+            HideSkillDetailPopup();
             ClearSpawnedSkillSlots();
         }
 
@@ -75,7 +80,9 @@ namespace Game.UI
             View.BtnExitBattle?.onClick.RemoveListener(HandleExitClicked);
             View.BtnMusicToggle?.onClick.RemoveListener(HandleMusicToggleClicked);
             View.BtnSfxToggle?.onClick.RemoveListener(HandleSfxToggleClicked);
+            View.BtnSkillDetailBackdrop?.onClick.RemoveListener(HandleCloseSkillDetailClicked);
 
+            HideSkillDetailPopup();
             ClearSpawnedSkillSlots();
 
             m_skillAtlasHandle?.Dispose();
@@ -159,6 +166,7 @@ namespace Game.UI
 
         private void RefreshAllContent()
         {
+            HideSkillDetailPopup();
             BattleContext context = BattleFlowManager.Instance.Context;
             if (View.TmpTitle != null)
             {
@@ -260,14 +268,23 @@ namespace Game.UI
                 GameObject slot = UnityEngine.Object.Instantiate(View.GoSkillSlotTemplate, View.RtSkillGrid);
                 slot.name = $"SkillSlot_{item.SkillID}";
                 slot.SetActive(true);
-                BindSkillSlotVisual(slot.transform, item);
+                Image frameImage = BindSkillSlotVisual(slot.transform, item);
+                BattlePauseSkillSlotItem slotItem = slot.GetComponent<BattlePauseSkillSlotItem>();
+                if (slotItem == null)
+                {
+                    slotItem = slot.AddComponent<BattlePauseSkillSlotItem>();
+                }
+
+                slotItem.Bind(item, frameImage);
+                slotItem.Clicked += HandleSkillSlotClicked;
+                m_spawnedSlotItems.Add(slotItem);
                 m_spawnedSlots.Add(slot);
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(View.RtSkillGrid);
         }
 
-        private void BindSkillSlotVisual(Transform slotRoot, SkillCandidate item)
+        private Image BindSkillSlotVisual(Transform slotRoot, SkillCandidate item)
         {
             SkillConfig config = item.Config;
             Image frameImage = FindChildComponent<Image>(slotRoot, "Frame");
@@ -302,6 +319,64 @@ namespace Game.UI
             if (levelText != null)
             {
                 levelText.text = $"Lv.{item.CurrentLevel}";
+            }
+
+            return frameImage;
+        }
+
+        private void ShowSkillDetailPopup(SkillCandidate candidate)
+        {
+            SkillConfig config = candidate.Config;
+            if (config == null || View.GoSkillDetailPopup == null)
+            {
+                return;
+            }
+
+            if (View.ImgDetailFrame != null && m_skillAtlas != null)
+            {
+                string frameName = SkillDisplayCatalog.GetCardFrameSpriteName(config.Rarity);
+                Sprite frameSprite = m_skillAtlas.GetSprite(frameName);
+                if (frameSprite != null)
+                {
+                    View.ImgDetailFrame.sprite = frameSprite;
+                }
+            }
+
+            if (View.ImgDetailIcon != null && m_skillAtlas != null)
+            {
+                string iconName = ExtractSpriteName(config.Icon);
+                Sprite iconSprite = m_skillAtlas.GetSprite(iconName) ?? m_skillAtlas.GetSprite(FALLBACKSKILLICON);
+                if (iconSprite != null)
+                {
+                    View.ImgDetailIcon.sprite = iconSprite;
+                }
+            }
+
+            if (View.TmpDetailName != null)
+            {
+                View.TmpDetailName.text = SkillDisplayCatalog.GetTitle(config);
+            }
+
+            if (View.TmpDetailMeta != null)
+            {
+                int maxLevel = Math.Max(candidate.CurrentLevel, config.MaxLevel);
+                string rarityName = SkillDisplayCatalog.GetRarityDisplayName(config.Rarity);
+                View.TmpDetailMeta.text = $"等级：Lv.{candidate.CurrentLevel} / {maxLevel}   ·   {rarityName}";
+            }
+
+            if (View.TmpDetailDesc != null)
+            {
+                View.TmpDetailDesc.text = SkillDisplayCatalog.GetDescription(config);
+            }
+
+            View.GoSkillDetailPopup.SetActive(true);
+        }
+
+        private void HideSkillDetailPopup()
+        {
+            if (View != null && View.GoSkillDetailPopup != null)
+            {
+                View.GoSkillDetailPopup.SetActive(false);
             }
         }
 
@@ -338,6 +413,16 @@ namespace Game.UI
 
         private void ClearSpawnedSkillSlots()
         {
+            for (int index = 0; index < m_spawnedSlotItems.Count; index++)
+            {
+                if (m_spawnedSlotItems[index] != null)
+                {
+                    m_spawnedSlotItems[index].Clicked -= HandleSkillSlotClicked;
+                }
+            }
+
+            m_spawnedSlotItems.Clear();
+
             for (int index = 0; index < m_spawnedSlots.Count; index++)
             {
                 if (m_spawnedSlots[index] != null)
@@ -410,6 +495,16 @@ namespace Game.UI
                 settings.SetSfxEnabled(!settings.IsSfxEnabled);
                 RefreshAudioToggles();
             }
+        }
+
+        private void HandleSkillSlotClicked(SkillCandidate candidate)
+        {
+            ShowSkillDetailPopup(candidate);
+        }
+
+        private void HandleCloseSkillDetailClicked()
+        {
+            HideSkillDetailPopup();
         }
 
         private void HandleResumeClicked()

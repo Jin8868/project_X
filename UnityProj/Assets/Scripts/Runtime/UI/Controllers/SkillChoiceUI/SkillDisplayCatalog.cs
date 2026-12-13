@@ -95,6 +95,26 @@ namespace Game.UI
         }
 
         /// <summary>
+        /// 获取品质对应的中文品质标签。
+        /// </summary>
+        /// <param name="rarity">技能品质分色。</param>
+        /// <returns>中文品质名称。</returns>
+        public static string GetRarityDisplayName(ESkillRarity rarity)
+        {
+            switch (rarity)
+            {
+                case ESkillRarity.Blue:
+                    return "精良";
+                case ESkillRarity.Purple:
+                    return "史诗";
+                case ESkillRarity.Mythic:
+                    return "传说";
+                default:
+                    return "普通";
+            }
+        }
+
+        /// <summary>
         /// 获取品质对应的技能卡片底框精灵名称（位于 Atlas/UI/SkillChoiceUI 图集）。
         /// </summary>
         /// <param name="rarity">技能品质分色。</param>

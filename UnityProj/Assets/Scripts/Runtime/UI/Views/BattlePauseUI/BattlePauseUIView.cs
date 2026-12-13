@@ -85,6 +85,41 @@ namespace Game.UI
         private TMPro.TMP_Text m_tmpStageWave;
 
         public TMPro.TMP_Text TmpStageWave => m_tmpStageWave;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.GameObject m_goSkillDetailPopup;
+
+        public UnityEngine.GameObject GoSkillDetailPopup => m_goSkillDetailPopup;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgDetailFrame;
+
+        public UnityEngine.UI.Image ImgDetailFrame => m_imgDetailFrame;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgDetailIcon;
+
+        public UnityEngine.UI.Image ImgDetailIcon => m_imgDetailIcon;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpDetailDesc;
+
+        public TMPro.TMP_Text TmpDetailDesc => m_tmpDetailDesc;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpDetailMeta;
+
+        public TMPro.TMP_Text TmpDetailMeta => m_tmpDetailMeta;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpDetailName;
+
+        public TMPro.TMP_Text TmpDetailName => m_tmpDetailName;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnSkillDetailBackdrop;
+
+        public UnityEngine.UI.Button BtnSkillDetailBackdrop => m_btnSkillDetailBackdrop;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>

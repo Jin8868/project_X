@@ -350,6 +350,20 @@ namespace Game.UI
 
             try
             {
+                // 左侧档位图标展示消耗品或目标补给货币，右侧按钮内置图标统一展示视频图标或钻石图标。
+                int leftIconItemID = snapshot.SupplyType == ECurrencySupplyType.UseConsumable
+                    ? snapshot.CostItemID
+                    : snapshot.CurrencyID;
+                CurrencyIconLoadResult leftResult = await CurrencyIconCache.LoadItemIconAsync(
+                    leftIconItemID,
+                    cancellationToken);
+                if (cancellationToken.IsCancellationRequested || version != m_iconLoadVersion || item == null)
+                {
+                    return;
+                }
+
+                item.SetIconSprite(leftResult.Sprite, leftResult.IsFallback);
+
                 if (snapshot.SupplyType == ECurrencySupplyType.RewardedVideo)
                 {
                     Sprite videoSprite = await CurrencyIconCache.TryLoadSpriteAsync(
@@ -357,22 +371,26 @@ namespace Game.UI
                         cancellationToken);
                     if (!cancellationToken.IsCancellationRequested && version == m_iconLoadVersion && item != null)
                     {
-                        item.SetIconSprite(videoSprite, false);
+                        item.SetActionIconSprite(videoSprite);
                     }
 
                     return;
                 }
 
-                int iconItemID = snapshot.SupplyType == ECurrencySupplyType.UseConsumable
-                    ? snapshot.CostItemID
-                    : snapshot.CurrencyID;
-                CurrencyIconLoadResult result = await CurrencyIconCache.LoadItemIconAsync(
-                    iconItemID,
-                    cancellationToken);
-                if (!cancellationToken.IsCancellationRequested && version == m_iconLoadVersion && item != null)
+                if (snapshot.SupplyType != ECurrencySupplyType.UseConsumable && snapshot.CostItemID > 0)
                 {
-                    item.SetIconSprite(result.Sprite, result.IsFallback);
+                    CurrencyIconLoadResult costResult = await CurrencyIconCache.LoadItemIconAsync(
+                        snapshot.CostItemID,
+                        cancellationToken);
+                    if (!cancellationToken.IsCancellationRequested && version == m_iconLoadVersion && item != null)
+                    {
+                        item.SetActionIconSprite(costResult.Sprite);
+                    }
+
+                    return;
                 }
+
+                item.SetActionIconSprite(null);
             }
             catch (OperationCanceledException)
             {

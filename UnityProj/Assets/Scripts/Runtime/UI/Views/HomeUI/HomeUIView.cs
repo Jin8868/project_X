@@ -52,14 +52,19 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnStart => m_btnStart;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpLevel;
+        private UnityEngine.UI.Image m_imgStartStaminaIcon;
 
-        public TMPro.TMP_Text TmpLevel => m_tmpLevel;
+        public UnityEngine.UI.Image ImgStartStaminaIcon => m_imgStartStaminaIcon;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private TMPro.TMP_Text m_tmpStartLabel;
 
         public TMPro.TMP_Text TmpStartLabel => m_tmpStartLabel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpLevel;
+
+        public TMPro.TMP_Text TmpLevel => m_tmpLevel;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnSettings;

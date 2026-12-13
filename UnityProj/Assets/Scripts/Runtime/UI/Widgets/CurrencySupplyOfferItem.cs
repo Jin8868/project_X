@@ -37,9 +37,13 @@ namespace Game.UI
         private Image m_actionButtonImage; // 右侧操作按钮底图，用于状态视觉反馈。
 
         [SerializeField]
+        private Image m_actionIconImage; // 右侧操作按钮内置图标（看视频图标或钻石图标）。
+
+        [SerializeField]
         private TMP_Text m_actionLabel; // 右侧操作按钮文字。
 
         private int m_offerID; // 当前卡片绑定的补给档位配置 ID。
+        private bool m_expectsActionIcon; // 当前按钮状态是否需要展示内置图标。
 
         /// <summary>
         /// 点击右侧操作按钮时触发（参数：补给档位 ID）。
@@ -98,6 +102,22 @@ namespace Game.UI
             }
 
             m_iconImage.color = isFallback ? new Color(0.85f, 0.92f, 1f, 1f) : Color.white;
+        }
+
+        /// <summary>
+        /// 设置右侧操作按钮内置图标精灵（看视频统一图标或钻石货币图标）。
+        /// </summary>
+        /// <param name="sprite">目标图标精灵（为空时隐藏图标）。</param>
+        public void SetActionIconSprite(Sprite sprite)
+        {
+            if (m_actionIconImage == null)
+            {
+                return;
+            }
+
+            m_actionIconImage.sprite = sprite;
+            m_actionIconImage.gameObject.SetActive(m_expectsActionIcon && sprite != null);
+            RebuildActionButtonLayout();
         }
 
         private void Awake()
@@ -167,29 +187,56 @@ namespace Game.UI
 
             if (snapshot.State == ECurrencySupplyOfferState.DailyLimitReached)
             {
-                m_actionLabel.text = "已达上限";
+                SetActionButtonContent(false, "已达上限");
                 return;
             }
 
             if (snapshot.State == ECurrencySupplyOfferState.Busy)
             {
-                m_actionLabel.text = "播放中";
+                SetActionButtonContent(false, "播放中");
                 return;
             }
 
             if (snapshot.SupplyType == ECurrencySupplyType.RewardedVideo)
             {
-                m_actionLabel.text = "看视频";
+                SetActionButtonContent(true, "看视频");
                 return;
             }
 
             if (snapshot.SupplyType == ECurrencySupplyType.UseConsumable)
             {
-                m_actionLabel.text = $"使用 x{snapshot.CostCount}";
+                SetActionButtonContent(false, $"使用 x{snapshot.CostCount}");
                 return;
             }
 
-            m_actionLabel.text = $"{snapshot.CostCount} {costItemName}";
+            // 钻石等货币兑换按钮直接显示“货币图标 + 数量”，不再拼接“xxx 钻石”文字。
+            SetActionButtonContent(
+                snapshot.CostItemID > 0,
+                CurrencyNumberFormatter.FormatAmount(snapshot.CostCount));
+        }
+
+        private void SetActionButtonContent(bool showIcon, string labelText)
+        {
+            m_expectsActionIcon = showIcon;
+            if (m_actionLabel != null)
+            {
+                m_actionLabel.text = labelText;
+            }
+
+            if (m_actionIconImage != null)
+            {
+                m_actionIconImage.gameObject.SetActive(showIcon && m_actionIconImage.sprite != null);
+            }
+
+            RebuildActionButtonLayout();
+        }
+
+        private void RebuildActionButtonLayout()
+        {
+            if (m_actionLabel != null && m_actionLabel.rectTransform.parent is RectTransform contentRow)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(contentRow);
+            }
         }
 
         private void HandleActionButtonClicked()

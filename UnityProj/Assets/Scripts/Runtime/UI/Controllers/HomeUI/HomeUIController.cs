@@ -7,6 +7,8 @@ using Cysharp.Threading.Tasks;
 using Game.Battle;
 using Game.Config;
 using Game.Data;
+using UnityEngine;
+using UnityEngine.UI;
 
 namespace Game.UI
 {
@@ -15,6 +17,11 @@ namespace Game.UI
     /// </summary>
     public sealed class HomeUIController : UIController<HomeUIView>
     {
+        private const string STAMINACOSTCOLORHEX = "#FFE65A"; // 开始按钮体力消耗数值高亮金色。
+
+        private static readonly string[] m_chineseDigits =
+            { "零", "一", "二", "三", "四", "五", "六", "七", "八", "九" }; // 中文关卡数字映射表。
+
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中，防止重复点击。
         private bool m_isOpeningPopup; // 是否正处于弹窗打开过程中，防止重复点击。
         private bool m_isSubscribed; // 是否已订阅存档重置与体力变更事件。
@@ -174,29 +181,55 @@ namespace Game.UI
         private void RefreshStageView()
         {
             int targetLevelID = ResolveTargetPlayableLevelID(out bool isFirstClear);
-            LevelConfig levelConfig = ResolveLevelConfig(targetLevelID);
             int staminaCost = ResolveLevelStaminaCost(targetLevelID);
 
             if (View.TmpLevel != null)
             {
-                if (levelConfig != null && levelConfig.BatchId > 0 && levelConfig.StageInBatch > 0)
-                {
-                    View.TmpLevel.text = $"第 {levelConfig.BatchId}-{levelConfig.StageInBatch} 关";
-                }
-                else
-                {
-                    int displayIndex = Math.Max(1, targetLevelID - GameDefine.LevelID.FIRST + 1);
-                    View.TmpLevel.text = $"第 {displayIndex} 关";
-                }
+                int displayIndex = Math.Max(1, targetLevelID - GameDefine.LevelID.FIRST + 1);
+                View.TmpLevel.text = FormatChineseLevelTitle(displayIndex);
+            }
+
+            bool hasStaminaCost = staminaCost > 0;
+            if (View.ImgStartStaminaIcon != null)
+            {
+                View.ImgStartStaminaIcon.gameObject.SetActive(hasStaminaCost);
             }
 
             if (View.TmpStartLabel != null)
             {
                 string actionTitle = isFirstClear ? "开始战斗" : "再次挑战";
-                View.TmpStartLabel.text = staminaCost > 0
-                    ? $"{actionTitle} (-{staminaCost}体力)"
+                View.TmpStartLabel.text = hasStaminaCost
+                    ? $"<color={STAMINACOSTCOLORHEX}>{staminaCost}</color>  {actionTitle}"
                     : actionTitle;
+                if (View.TmpStartLabel.rectTransform.parent is RectTransform titleRow)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(titleRow);
+                }
             }
+        }
+
+        private static string FormatChineseLevelTitle(int levelIndex)
+        {
+            if (levelIndex <= 0)
+            {
+                return "第一关";
+            }
+
+            if (levelIndex < 10)
+            {
+                return $"第{m_chineseDigits[levelIndex]}关";
+            }
+
+            if (levelIndex < 100)
+            {
+                int tens = levelIndex / 10;
+                int ones = levelIndex % 10;
+                string tensPrefix = tens == 1 ? "十" : $"{m_chineseDigits[tens]}十";
+                string onesSuffix = ones == 0 ? string.Empty : m_chineseDigits[ones];
+                return $"第{tensPrefix}{onesSuffix}关";
+            }
+
+            return $"第{levelIndex}关";
         }
 
         private static int ResolveTargetPlayableLevelID(out bool isFirstClear)
