@@ -128,11 +128,14 @@ namespace Game.Battle
 
                 // 未穿戴任何武器时安全兜底默认海绵飞镖枪（ID=9），保证新号空背包也可正常进局射击。
                 int weaponID = equipmentModel.GetEquippedWeaponID(DEFAULTWEAPONID);
+                PlayerEquipmentAwakeningProfile awakeningProfile = equipmentModel.BuildAwakeningProfile();
+                playerUnit.SetEquipmentProfile(awakeningProfile);
                 playerUnit.EquipWeaponByID(weaponID);
                 AlloyDebug.Log(
                     $"[BattleFSM] 玩家装备属性入局：Atk={composedStats.Atk:F1}, MaxHp={composedStats.MaxHp:F0}, " +
                     $"Def={composedStats.Defense:F1}, Crit={composedStats.CritRate:P0}, " +
-                    $"Power={composedStats.CombatPower}, WeaponID={weaponID}");
+                    $"Power={composedStats.CombatPower}, WeaponID={weaponID}, " +
+                    $"Tier={awakeningProfile.WeaponAscendTier}, Awakenings={awakeningProfile.ActiveAwakenings}");
                 return;
             }
 

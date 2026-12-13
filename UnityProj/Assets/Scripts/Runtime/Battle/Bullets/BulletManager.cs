@@ -283,12 +283,39 @@ namespace Game.Battle
 
             int extraBullets = Mathf.Max(0, Mathf.RoundToInt(owner.Buffs.GetAdditiveBonus(EBuffAttr.ExtraBulletCount)));
             int extraPierce = Mathf.Max(0, Mathf.RoundToInt(owner.Buffs.GetAdditiveBonus(EBuffAttr.ExtraPierceCount)));
+            int weaponAscendExtraBullets = 0;
+
+            // 紫武 1/2 阶专属武器机制强化（不触发三选一多发惩罚）：
+            // - 电磁脉冲炮(5) 2阶+：穿透 +1；
+            // - 寒霜水晶炮(7) 1阶+：弹数 +1；2阶+：穿透 +1。
+            PlayerUnit playerOwner = owner as PlayerUnit;
+            if (playerOwner != null)
+            {
+                if (weapon.Id == 5 && playerOwner.GetActiveWeaponAscendTier(5) >= 2)
+                {
+                    extraPierce += 1;
+                }
+                else if (weapon.Id == 7)
+                {
+                    int frostTier = playerOwner.GetActiveWeaponAscendTier(7);
+                    if (frostTier >= 1)
+                    {
+                        weaponAscendExtraBullets += 1;
+                    }
+
+                    if (frostTier >= 2)
+                    {
+                        extraPierce += 1;
+                    }
+                }
+            }
+
             float multiPenalty = m_simulation.DamageCalculator.Caps.MultiShotDamagePenalty;
             float damageScale = extraBullets > 0
                 ? Mathf.Max(0.55f, 1f - extraBullets * multiPenalty)
                 : 1f;
             float procRate = weapon.ProcRate > 0f ? weapon.ProcRate : 1f;
-            int count = Mathf.Max(1, weapon.BulletCount + extraBullets);
+            int count = Mathf.Max(1, weapon.BulletCount + extraBullets + weaponAscendExtraBullets);
             float spread = Mathf.Max(0f, weapon.Spread);
 
             bool allowAugments = owner.Faction == EBattleFaction.Player;
@@ -306,6 +333,11 @@ namespace Game.Battle
                     damageScale,
                     extraPierce,
                     allowAugments);
+                if (playerOwner != null)
+                {
+                    m_simulation.AwakeningSystem.NotifyWeaponFired(playerOwner, weapon, launchOrigin, baseDirection);
+                }
+
                 return 1;
             }
 
@@ -337,6 +369,11 @@ namespace Game.Battle
                         extraPierce,
                         allowAugments,
                         shotOrigin);
+                }
+
+                if (playerOwner != null)
+                {
+                    m_simulation.AwakeningSystem.NotifyWeaponFired(playerOwner, weapon, launchOrigin, baseDirection);
                 }
 
                 return count;
@@ -376,6 +413,11 @@ namespace Game.Battle
                     damageScale,
                     extraPierce,
                     allowAugments);
+            }
+
+            if (playerOwner != null)
+            {
+                m_simulation.AwakeningSystem.NotifyWeaponFired(playerOwner, weapon, launchOrigin, baseDirection);
             }
 
             return count;

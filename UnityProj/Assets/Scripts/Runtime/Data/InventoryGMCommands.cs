@@ -153,6 +153,45 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 将当前身上已穿戴的全部紫色装备一键升至 3 阶觉醒，便于直接进局验收紫武 1/2/3 阶机制与全套觉醒特效。
+        /// </summary>
+        [Preserve]
+        [GMCommand("装备/穿戴紫装一键3阶觉醒")]
+        public void MaxAscendEquippedPurpleGear()
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法升阶穿戴紫装。");
+                return;
+            }
+
+            EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
+            int updatedCount = equipmentModel.MaxAscendEquippedPurpleGearForDebug();
+            AlloyDebug.Log(
+                updatedCount > 0
+                    ? $"[InventoryGM] 已将当前穿戴中的 {updatedCount} 件紫装升至 3 阶觉醒。"
+                    : "[InventoryGM] 当前穿戴槽位中没有未满 3 阶的紫色装备（请先穿戴紫武/紫防具）。");
+        }
+
+        /// <summary>
+        /// 一键发放配置表中全部武器各一件，并自动拉满至各品质最高等级与最高星阶（紫武直接满级 3 阶觉醒）。
+        /// </summary>
+        [Preserve]
+        [GMCommand("装备/一键发放全部满级满阶武器")]
+        public void GrantAllMaxLevelWeapons()
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法发放满级武器。");
+                return;
+            }
+
+            EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
+            int grantedCount = equipmentModel.GrantAllMaxLevelWeaponsForDebug();
+            AlloyDebug.Log($"[InventoryGM] 已一键发放全部满级满阶武器，共 {grantedCount} 把。");
+        }
+
+        /// <summary>
         /// 快捷执行紫装碎片 20 合 1（碎片不足时自动补足至 20 片），并弹出通用恭喜获得弹窗。
         /// </summary>
         [Preserve]

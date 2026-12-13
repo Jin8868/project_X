@@ -1111,6 +1111,166 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 汇总当前 6 个穿戴槽位的武器升阶阶数与紫装 3 阶终极觉醒位掩码（供 BattleEnterState 注入 PlayerUnit）。
+        /// </summary>
+        /// <returns>纯值类型的玩家进局装备升阶与觉醒档案。</returns>
+        public PlayerEquipmentAwakeningProfile BuildAwakeningProfile()
+        {
+            int ownedWeaponID = 0;
+            int weaponAscendTier = 0;
+            EEquipmentAwakeningFlags activeAwakenings = EEquipmentAwakeningFlags.None;
+
+            List<EquipmentSaveEntry> entries = GetSaveModel().Data.Equipments;
+            for (int index = 0; index < entries.Count; index++)
+            {
+                EquipmentSaveEntry entry = entries[index];
+                if (entry == null || !entry.IsEquipped)
+                {
+                    continue;
+                }
+
+                EquipmentConfig config = ResolveEquipmentConfig(entry.ConfigID);
+                if (config == null)
+                {
+                    continue;
+                }
+
+                if (config.Slot == EEquipmentSlot.Weapon && config.WeaponId > 0)
+                {
+                    ownedWeaponID = config.WeaponId;
+                    weaponAscendTier = Mathf.Clamp(entry.AscendTier, 0, 3);
+                }
+
+                if (config.Quality == EEquipmentQuality.Purple && entry.AscendTier >= 3)
+                {
+                    activeAwakenings |= ResolveAwakeningFlag(config.AwakeningDescKey);
+                }
+            }
+
+            return new PlayerEquipmentAwakeningProfile(ownedWeaponID, weaponAscendTier, activeAwakenings);
+        }
+
+        /// <summary>
+        /// 调试辅助方法：将当前穿戴中的全部紫色装备直接提升至 3 阶（用于实机快速验收 1/2/3 阶机制与觉醒大招）。
+        /// </summary>
+        /// <returns>本次被升级至 3 阶的穿戴紫装数量。</returns>
+        public int MaxAscendEquippedPurpleGearForDebug()
+        {
+            List<EquipmentSaveEntry> entries = GetSaveModel().Data.Equipments;
+            int updatedCount = 0;
+            for (int index = 0; index < entries.Count; index++)
+            {
+                EquipmentSaveEntry entry = entries[index];
+                if (entry == null || !entry.IsEquipped)
+                {
+                    continue;
+                }
+
+                EquipmentConfig config = ResolveEquipmentConfig(entry.ConfigID);
+                if (config == null || config.Quality != EEquipmentQuality.Purple)
+                {
+                    continue;
+                }
+
+                if (entry.AscendTier < 3)
+                {
+                    entry.AscendTier = 3;
+                    updatedCount++;
+                }
+            }
+
+            if (updatedCount > 0)
+            {
+                GetSaveModel().RequestSave();
+                EquipmentChanged?.Invoke();
+            }
+
+            return updatedCount;
+        }
+
+        /// <summary>
+        /// 调试辅助方法：一键发放配置表中全部武器各一件，并直接拉满至该品质的最高等级与最高阶数。
+        /// </summary>
+        /// <returns>本次发放的满级满阶武器数量。</returns>
+        public int GrantAllMaxLevelWeaponsForDebug()
+        {
+            if (!GameConfig.IsStartupLoaded || GameConfig.StartupTables == null)
+            {
+                return 0;
+            }
+
+            PlayerSaveModel saveModel = GetSaveModel();
+            PlayerSaveData save = saveModel.Data;
+            IReadOnlyList<EquipmentConfig> allEquipments = GameConfig.StartupTables.EquipmentConfigTable.DataList;
+            int grantedCount = 0;
+
+            for (int index = 0; index < allEquipments.Count; index++)
+            {
+                EquipmentConfig config = allEquipments[index];
+                if (config == null || config.Id <= 0 || config.Slot != EEquipmentSlot.Weapon)
+                {
+                    continue;
+                }
+
+                EquipmentQualityRuleConfig rule = ResolveQualityRule(config.Quality);
+                int maxLevel = rule != null && rule.MaxLevel > 0 ? rule.MaxLevel : 20;
+                int maxAscend = rule != null && rule.MaxAscend >= 0 ? rule.MaxAscend : 1;
+
+                if (save.NextEquipmentUid <= 0)
+                {
+                    save.NextEquipmentUid = 1;
+                }
+
+                int uid = save.NextEquipmentUid++;
+                save.Equipments.Add(new EquipmentSaveEntry
+                {
+                    Uid = uid,
+                    ConfigID = config.Id,
+                    Level = maxLevel,
+                    AscendTier = maxAscend,
+                    IsEquipped = false,
+                });
+                grantedCount++;
+            }
+
+            if (grantedCount > 0)
+            {
+                saveModel.RequestSave();
+                EquipmentChanged?.Invoke();
+            }
+
+            return grantedCount;
+        }
+
+        private static EEquipmentAwakeningFlags ResolveAwakeningFlag(string awakeningDescKey)
+        {
+            switch (awakeningDescKey)
+            {
+                case "awake_wp_em_desc":
+                case "awake_em_cannon":
+                    return EEquipmentAwakeningFlags.WeaponEmBeam;
+                case "awake_wp_flame_desc":
+                case "awake_flame_launcher":
+                    return EEquipmentAwakeningFlags.WeaponFlameZone;
+                case "awake_wp_frost_desc":
+                case "awake_frost_gatling":
+                    return EEquipmentAwakeningFlags.WeaponFrostNova;
+                case "awake_gloves_desc":
+                    return EEquipmentAwakeningFlags.GlovesCritSurge;
+                case "awake_battery_desc":
+                    return EEquipmentAwakeningFlags.BatteryOvercharge;
+                case "awake_vest_desc":
+                    return EEquipmentAwakeningFlags.VestThornsShield;
+                case "awake_helmet_desc":
+                    return EEquipmentAwakeningFlags.HelmetElitePierce;
+                case "awake_spring_desc":
+                    return EEquipmentAwakeningFlags.SpringWaveBoost;
+                default:
+                    return EEquipmentAwakeningFlags.None;
+            }
+        }
+
+        /// <summary>
         /// 收集玩家背包中已拥有的全部战斗武器 ID（写入 BattleContext.OwnedWeaponIDs 供三选一排重）。
         /// </summary>
         /// <param name="results">接收武器 ID 集合的目标容器。</param>

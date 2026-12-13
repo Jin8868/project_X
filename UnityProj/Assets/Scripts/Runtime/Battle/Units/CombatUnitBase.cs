@@ -31,6 +31,7 @@ namespace Game.Battle
         private bool m_isAdvancing; // 本帧是否实际处于推进移动中（供表现层切换移动/待机动画）。
         private Vector2 m_launchOrigin; // 可选外部同步的发射口世界坐标（如英雄枪口骨骼位置）。
         private bool m_hasLaunchOrigin; // 是否已写入自定义发射口坐标。
+        private bool m_isReflectingDamage; // 反伤递归保护标记（防止紫甲反伤重入）。
 
         /// <summary>
         /// 构造指定阵营的战斗单位。
@@ -299,11 +300,48 @@ namespace Game.Battle
                 return result;
             }
 
+            // 紫·合金战甲 3 阶觉醒：城墙受击时释放反伤护盾，减免 20% 伤害并向攻击者反弹 1.2 倍攻击伤害。
+            PlayerUnit defenderPlayer = this as PlayerUnit;
+            bool triggerThorns = defenderPlayer != null &&
+                defenderPlayer.HasAwakening(EEquipmentAwakeningFlags.VestThornsShield);
+            if (triggerThorns)
+            {
+                finalDamage = Mathf.Max(1f, finalDamage * 0.80f);
+            }
+
             // 2. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件。
             m_attr.ChangeHp(-finalDamage);
             OnHurt?.Invoke(this, targetRequest.Attacker, finalDamage);
             OnHurtDetailed?.Invoke(this, targetRequest.Attacker, finalDamage, result.IsCrit);
             DispatchEvent(EGameEvent.OnHurt);
+
+            // 紫·雷霆手套 3 阶觉醒：玩家打出暴击命中后触发/刷新短时暴伤增幅。
+            if (result.IsCrit &&
+                targetRequest.Attacker is PlayerUnit critPlayer &&
+                !ReferenceEquals(this, critPlayer) &&
+                Simulation != null)
+            {
+                Simulation.AwakeningSystem.NotifyPlayerCritLanded(critPlayer);
+            }
+
+            // 紫·合金战甲反伤结算（带递归锁，避免双向反伤死循环）。
+            if (triggerThorns &&
+                !m_isReflectingDamage &&
+                targetRequest.Attacker != null &&
+                targetRequest.Attacker.IsAlive &&
+                !ReferenceEquals(targetRequest.Attacker, this))
+            {
+                m_isReflectingDamage = true;
+                try
+                {
+                    float thornsDamage = defenderPlayer.Attr.Get(EAttrType.Atk) * 1.2f;
+                    targetRequest.Attacker.TakeDamage(defenderPlayer, thornsDamage);
+                }
+                finally
+                {
+                    m_isReflectingDamage = false;
+                }
+            }
 
             // 3. 生命归零时判定死亡：发事件、触发 OnDeath / 击杀者 OnKill、打移除标记等待帧末清扫。
             if (m_attr.CurrentHp <= 0f)

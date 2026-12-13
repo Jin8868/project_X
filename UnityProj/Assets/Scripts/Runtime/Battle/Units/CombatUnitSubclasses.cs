@@ -10,6 +10,7 @@ namespace Game.Battle
         private IWeapon m_weapon; // 可选自定义武器接口引用。
         private WeaponConfig m_equippedWeapon; // 当前装备的配置表武器引用（运行时换枪立即生效）。
         private float m_waveHealRatio; // 弹簧槽升阶提供的波间城墙回血比例（0~0.35）。
+        private PlayerEquipmentAwakeningProfile m_equipmentProfile; // 进局穿戴装备的升阶与 3 阶觉醒档案。
 
         /// <summary>
         /// 构造己方阵营单位。
@@ -40,6 +41,41 @@ namespace Game.Battle
         {
             get => m_waveHealRatio;
             set => m_waveHealRatio = UnityEngine.Mathf.Clamp(value, 0f, 0.35f);
+        }
+
+        /// <summary>
+        /// 获取当前进局装备升阶与 3 阶觉醒档案。
+        /// </summary>
+        public PlayerEquipmentAwakeningProfile EquipmentProfile => m_equipmentProfile;
+
+        /// <summary>
+        /// 写入玩家本局穿戴装备的升阶阶数与 3 阶觉醒掩码（在 BattleEnterState 进局边界调用）。
+        /// </summary>
+        /// <param name="profile">玩家进局装备升阶与觉醒档案。</param>
+        public void SetEquipmentProfile(PlayerEquipmentAwakeningProfile profile)
+        {
+            m_equipmentProfile = profile;
+        }
+
+        /// <summary>
+        /// 查询当前玩家是否已激活指定的紫装 3 阶觉醒效果。
+        /// </summary>
+        /// <param name="flag">要查询的觉醒标记。</param>
+        /// <returns>已激活返回 true。</returns>
+        public bool HasAwakening(EEquipmentAwakeningFlags flag)
+        {
+            return m_equipmentProfile.HasAwakening(flag);
+        }
+
+        /// <summary>
+        /// 查询玩家当前实际手持目标武器时生效的升阶阶数（0~3）。
+        /// </summary>
+        /// <param name="targetWeaponID">要查询强化的目标武器 ID。</param>
+        /// <returns>生效的升阶阶数。</returns>
+        public int GetActiveWeaponAscendTier(int targetWeaponID)
+        {
+            int activeID = m_equippedWeapon != null ? m_equippedWeapon.Id : 0;
+            return m_equipmentProfile.GetActiveWeaponTier(activeID, targetWeaponID);
         }
 
         /// <summary>
@@ -91,6 +127,7 @@ namespace Game.Battle
             m_weapon = null;
             m_equippedWeapon = null;
             m_waveHealRatio = 0f;
+            m_equipmentProfile = PlayerEquipmentAwakeningProfile.EMPTY;
             base.OnDestroyInternal();
         }
     }

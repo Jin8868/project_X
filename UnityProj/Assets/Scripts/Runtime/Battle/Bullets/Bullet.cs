@@ -457,6 +457,10 @@ namespace Game.Battle
                     }
 
                     NotifyEffectTriggered(FREEZEFXARTID, hitTarget.Position);
+                    if (m_owner is PlayerUnit freezePlayer)
+                    {
+                        m_simulation.AwakeningSystem.NotifyEnemyFrozen(freezePlayer);
+                    }
                 }
             }
 

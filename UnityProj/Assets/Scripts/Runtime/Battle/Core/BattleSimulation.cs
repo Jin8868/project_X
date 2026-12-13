@@ -25,6 +25,7 @@ namespace Game.Battle
     {
         private readonly CombatUnitManager m_unitManager; // 战斗单位调度与索敌管理器。
         private readonly BulletManager m_bulletManager; // 子弹对象池与碰撞调度管理器。
+        private readonly BattleAwakeningSystem m_awakeningSystem; // 紫装 3 阶觉醒与焦土区域调度系统。
         private readonly BattleDisplayBus m_displayBus = new BattleDisplayBus(); // 全局表现语义事件总线。
         private readonly List<CombatUnitBase> m_sharedQueryBuffer = new List<CombatUnitBase>(); // AOE 查询复用缓冲。
         private readonly System.Random m_random; // 确定性随机数源（便于无渲染测试复现）。
@@ -43,6 +44,7 @@ namespace Game.Battle
         {
             m_unitManager = new CombatUnitManager(timeSource);
             m_bulletManager = new BulletManager(this);
+            m_awakeningSystem = new BattleAwakeningSystem(this);
             m_random = new System.Random(randomSeed);
         }
 
@@ -54,6 +56,9 @@ namespace Game.Battle
 
         /// <summary>获取子弹对象池与碰撞调度管理器。</summary>
         public BulletManager BulletManager => m_bulletManager;
+
+        /// <summary>获取紫装 3 阶觉醒与焦土区域调度系统。</summary>
+        public BattleAwakeningSystem AwakeningSystem => m_awakeningSystem;
 
         /// <summary>获取全局表现语义事件总线。</summary>
         public BattleDisplayBus DisplayBus => m_displayBus;
@@ -256,8 +261,9 @@ namespace Game.Battle
                 return;
             }
 
-            // 1. 先推进已有活跃子弹并清扫被击杀的单位，避免新发射的子弹在同帧立刻飞离枪口。
+            // 1. 先推进已有活跃子弹、觉醒持续焦土区并清扫被击杀的单位，避免新发射的子弹在同帧立刻飞离枪口。
             m_bulletManager.Step(deltaTime);
+            m_awakeningSystem.Step(deltaTime);
             m_unitManager.SweepMarkedUnits();
 
             // 2. 再驱动全部活跃单位行为（移动、开火）及帧末清扫，新发射的子弹首帧恰好位于枪口处。
@@ -283,6 +289,7 @@ namespace Game.Battle
         {
             m_unitManager.ClearAll(destroyUnits: true);
             m_bulletManager.ClearAll();
+            m_awakeningSystem.Clear();
             m_sharedQueryBuffer.Clear();
             m_displayBus.Clear();
             AllEnemiesCleared = null;

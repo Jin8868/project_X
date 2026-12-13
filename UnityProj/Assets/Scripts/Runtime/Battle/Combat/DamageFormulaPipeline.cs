@@ -249,13 +249,22 @@ namespace Game.Battle
             float damageBonusMultiplier = ComputeMergedDamageBonusMultiplier(attacker, target);
 
             // 乘区 5：暴击率与暴击倍率均受硬上限钳制（周期跳伤默认不暴击）。
+            PlayerUnit playerAttacker = attacker as PlayerUnit;
+            bool hasElitePierce = playerAttacker != null &&
+                playerAttacker.HasAwakening(EEquipmentAwakeningFlags.HelmetElitePierce) &&
+                (target.HasTag(EUnitTag.Elite) || target.HasTag(EUnitTag.Boss));
+
             bool isCrit = request.ForceCrit;
             float critMultiplier = 1f;
             if (!request.IgnoreCrit && attacker != null)
             {
                 if (!isCrit)
                 {
-                    float critRate = Mathf.Clamp(attacker.Attr.Get(EAttrType.CritRate), 0f, m_caps.CritRateCap);
+                    float bonusCritRate = hasElitePierce ? 0.12f : 0f;
+                    float critRate = Mathf.Clamp(
+                        attacker.Attr.Get(EAttrType.CritRate) + bonusCritRate,
+                        0f,
+                        m_caps.CritRateCap);
                     if (critRate > 0f)
                     {
                         float roll = target.Simulation != null
@@ -270,10 +279,17 @@ namespace Game.Battle
 
                 if (isCrit)
                 {
+                    float bonusCritDamage = hasElitePierce ? 0.30f : 0f;
+                    if (playerAttacker != null && playerAttacker.Simulation != null)
+                    {
+                        bonusCritDamage +=
+                            playerAttacker.Simulation.AwakeningSystem.GetTemporaryCritDamageBonus(playerAttacker);
+                    }
+
                     critMultiplier = Mathf.Clamp(
-                        attacker.Attr.Get(EAttrType.CritDamage),
+                        attacker.Attr.Get(EAttrType.CritDamage) + bonusCritDamage,
                         1.1f,
-                        m_caps.CritDamageCap);
+                        m_caps.CritDamageCap + 0.65f);
                 }
             }
             else if (isCrit)
@@ -315,6 +331,15 @@ namespace Game.Battle
                 0f,
                 m_caps.ArmorBreakCap);
             float effectiveDefense = Mathf.Max(0f, targetDefense * (1f - armorBreakRatio));
+
+            // 紫·星际头盔 3 阶觉醒：对精英与首领目标额外无视 25% 有效防御。
+            if (attacker is PlayerUnit helmetPlayer &&
+                helmetPlayer.HasAwakening(EEquipmentAwakeningFlags.HelmetElitePierce) &&
+                (target.HasTag(EUnitTag.Elite) || target.HasTag(EUnitTag.Boss)))
+            {
+                effectiveDefense *= 0.75f;
+            }
+
             if (effectiveDefense <= 0f)
             {
                 return 1f;

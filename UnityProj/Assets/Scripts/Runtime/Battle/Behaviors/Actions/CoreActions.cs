@@ -200,6 +200,16 @@ namespace Game.Battle
 
             // 1. 玩家主射击且已装备配置表武器：射速、子弹、散布与索敌全由武器配置决定，attackSpeed 作为全局乘算修正。
             PlayerUnit player = unit as PlayerUnit;
+            if (player != null)
+            {
+                // 紫·核能电池 3 阶觉醒超载攻速增幅。
+                float overchargeBonus = unit.Simulation.AwakeningSystem.GetTemporaryAttackSpeedBonus(player);
+                if (overchargeBonus > 0f)
+                {
+                    attackSpeed *= 1f + overchargeBonus;
+                }
+            }
+
             if (m_useEquippedWeapon && player != null && player.EquippedWeapon != null)
             {
                 WeaponConfig weapon = player.EquippedWeapon;

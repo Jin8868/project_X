@@ -104,20 +104,39 @@ namespace Game.Battle
                 return;
             }
 
+            // 紫·烈焰榴弹炮(Weapon 6 / Bullet 106) 升阶机制强化：1阶爆炸半径+25%，2阶爆炸伤害+20%。
+            float effectiveRadius = m_radius;
+            float tierDamageMultiplier = 1f;
+            PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
+            if (playerOwner != null && bullet.BulletConfigID == 106)
+            {
+                int flameTier = playerOwner.GetActiveWeaponAscendTier(6);
+                if (flameTier >= 1)
+                {
+                    effectiveRadius *= 1.25f;
+                }
+
+                if (flameTier >= 2)
+                {
+                    tierDamageMultiplier = 1.20f;
+                }
+            }
+
             // 命中/爆炸特效跟效果走，在落点或命中点触发一次范围表现。
             bullet.NotifyEffectTriggered(m_artID, impactPoint);
 
             bullet.Simulation.UnitManager.QueryEnemiesInRadius(
                 bullet.Owner,
                 impactPoint,
-                m_radius,
+                effectiveRadius,
                 m_requiredTags,
                 m_excludedTags,
                 m_targetBuffer);
 
             float bulletFactor = m_scaleByBulletRatio ? bullet.PrimaryDamageRatio : 1f;
             float damage = m_atkRatio > 0f
-                ? bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * bulletFactor * bullet.DamageScale
+                ? bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * tierDamageMultiplier *
+                    bulletFactor * bullet.DamageScale
                 : 0f;
             int targetCount = m_targetBuffer.Count;
             for (int index = 0; index < targetCount; index++)
@@ -146,6 +165,12 @@ namespace Game.Battle
             }
 
             m_targetBuffer.Clear();
+
+            // 紫·烈焰榴弹炮 3 阶觉醒：榴弹爆裂后在落点残留 3 秒持续灼烧焦土圈。
+            if (playerOwner != null && bullet.BulletConfigID == 106)
+            {
+                bullet.Simulation.AwakeningSystem.NotifyFlameGrenadeExploded(playerOwner, impactPoint);
+            }
         }
     }
 
@@ -191,7 +216,15 @@ namespace Game.Battle
                 pushDirection = bullet.Direction;
             }
 
-            hitTarget.AddKnockbackIntent(pushDirection * m_distance);
+            // 紫·超导弹簧 3 阶觉醒：强化玩家子弹击退距离 +35%。
+            float effectiveDistance = m_distance;
+            PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
+            if (playerOwner != null && playerOwner.HasAwakening(EEquipmentAwakeningFlags.SpringWaveBoost))
+            {
+                effectiveDistance *= 1.35f;
+            }
+
+            hitTarget.AddKnockbackIntent(pushDirection * effectiveDistance);
             bullet.NotifyEffectTriggered(m_artID, hitTarget.Position);
         }
     }
@@ -244,6 +277,25 @@ namespace Game.Battle
             }
 
             float effectiveChance = m_useProcRate ? Mathf.Clamp01(m_chance * bullet.ProcRate) : m_chance;
+            int effectiveStacks = m_stackCount;
+            PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
+            if (playerOwner != null)
+            {
+                // 紫·寒霜水晶炮(Weapon 7 / Bullet 107) 2阶+：冰冻触发概率提升 60%（20% → 32%）。
+                if (bullet.BulletConfigID == 107 && m_buffID == FREEZEBUFFID &&
+                    playerOwner.GetActiveWeaponAscendTier(7) >= 2)
+                {
+                    effectiveChance = Mathf.Clamp01(effectiveChance * 1.6f);
+                }
+
+                // 紫·烈焰榴弹炮(Weapon 6 / Bullet 106) 2阶+：灼烧层数 +1。
+                if (bullet.BulletConfigID == 106 && m_buffID == 301 &&
+                    playerOwner.GetActiveWeaponAscendTier(6) >= 2)
+                {
+                    effectiveStacks += 1;
+                }
+            }
+
             if (effectiveChance < 1f)
             {
                 float roll = bullet.Simulation != null
@@ -260,9 +312,13 @@ namespace Game.Battle
                 ? BOSSSLOWFALLBACKBUFFID
                 : m_buffID;
 
-            if (hitTarget.Buffs.AddBuff(targetBuffID, bullet.Owner, m_stackCount))
+            if (hitTarget.Buffs.AddBuff(targetBuffID, bullet.Owner, effectiveStacks))
             {
                 bullet.NotifyEffectTriggered(m_artID, hitTarget.Position);
+                if (m_buffID == FREEZEBUFFID && playerOwner != null && bullet.Simulation != null)
+                {
+                    bullet.Simulation.AwakeningSystem.NotifyEnemyFrozen(playerOwner);
+                }
             }
         }
     }
@@ -333,11 +389,30 @@ namespace Game.Battle
                 m_visitedBuffer.Add(hitTarget);
             }
 
+            // 紫·电磁脉冲炮(Weapon 5 / Bullet 105) 升阶机制强化：1阶电弧跳数+1，2阶电弧伤害+20%。
+            int effectiveMaxTargets = m_maxTargets;
+            float tierArcScale = 1f;
+            PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
+            if (playerOwner != null && bullet.BulletConfigID == 105)
+            {
+                int emTier = playerOwner.GetActiveWeaponAscendTier(5);
+                if (emTier >= 1)
+                {
+                    effectiveMaxTargets += 1;
+                }
+
+                if (emTier >= 2)
+                {
+                    tierArcScale = 1.20f;
+                }
+            }
+
             float bulletFactor = m_scaleByBulletRatio ? bullet.PrimaryDamageRatio : 1f;
-            float currentDamage = bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * bulletFactor * bullet.DamageScale;
+            float currentDamage = bullet.Owner.Attr.Get(EAttrType.Atk) * m_atkRatio * tierArcScale *
+                bulletFactor * bullet.DamageScale;
             Vector2 currentOrigin = hitTarget != null ? hitTarget.Position : impactPoint;
 
-            for (int jump = 0; jump < m_maxTargets; jump++)
+            for (int jump = 0; jump < effectiveMaxTargets; jump++)
             {
                 m_queryBuffer.Clear();
                 bullet.Simulation.UnitManager.QueryEnemiesInRadius(
