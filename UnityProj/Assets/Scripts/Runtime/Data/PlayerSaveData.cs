@@ -10,7 +10,7 @@ namespace Game.Data
     public sealed class PlayerSaveData
     {
         /// <summary>存档结构版本号，用于后续迁移兼容。</summary>
-        public int SchemaVersion = 3;
+        public int SchemaVersion = 4;
 
         /// <summary>背景音乐是否开启。</summary>
         public bool MusicEnabled = true;
@@ -39,6 +39,9 @@ namespace Game.Data
         /// <summary>上次执行每日次数重置的本地日期键（yyyyMMdd）。</summary>
         public string DailyResetDateKey;
 
+        /// <summary>下一件新获得装备分配的唯一实例 ID。</summary>
+        public int NextEquipmentUid = 1;
+
         /// <summary>玩家持有的货币与道具数量清单。</summary>
         public List<ItemCountSaveEntry> Items = new List<ItemCountSaveEntry>();
 
@@ -48,8 +51,8 @@ namespace Game.Data
         /// <summary>各抽卡卡池的保底抽数、每日免费单抽次数与广告十连进度记录。</summary>
         public List<GachaBannerSaveEntry> GachaBanners = new List<GachaBannerSaveEntry>();
 
-        /// <summary>抽卡获得的装备临时计数清单（待装备系统正式建档时迁移）。</summary>
-        public List<GachaEquipmentRecordEntry> PendingEquipments = new List<GachaEquipmentRecordEntry>();
+        /// <summary>玩家背包内全部正式装备实例清单（含已穿戴与未穿戴装备）。</summary>
+        public List<EquipmentSaveEntry> Equipments = new List<EquipmentSaveEntry>();
     }
 
     /// <summary>
@@ -98,15 +101,24 @@ namespace Game.Data
     }
 
     /// <summary>
-    /// 抽卡获得装备的临时计数条目（装备背包正式建档前使用）。
+    /// 单件玩家装备实例的持久化存档条目。
     /// </summary>
     [Serializable]
-    public sealed class GachaEquipmentRecordEntry
+    public sealed class EquipmentSaveEntry
     {
-        /// <summary>装备配置 ID。</summary>
-        public int EquipmentID;
+        /// <summary>装备实例唯一标识。</summary>
+        public int Uid;
 
-        /// <summary>已抽到的累计数量。</summary>
-        public int Count;
+        /// <summary>对应 EquipmentConfigTable 的配置 ID。</summary>
+        public int ConfigID;
+
+        /// <summary>当前强化等级（从 1 开始）。</summary>
+        public int Level = 1;
+
+        /// <summary>当前升阶突破阶数（0~3）。</summary>
+        public int AscendTier;
+
+        /// <summary>当前是否穿戴在对应槽位上。</summary>
+        public bool IsEquipped;
     }
 }

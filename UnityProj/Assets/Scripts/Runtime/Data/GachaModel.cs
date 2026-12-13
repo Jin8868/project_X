@@ -790,7 +790,7 @@ namespace Game.Data
         private static void GrantRewards(IReadOnlyList<GachaRewardEntry> rewards)
         {
             InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
-            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
 
             for (int index = 0; index < rewards.Count; index++)
             {
@@ -801,8 +801,7 @@ namespace Game.Data
                 }
                 else if (reward.RewardType == EGachaRewardType.Equipment)
                 {
-                    // 装备背包正式建档前先记入临时装备计数清单，确保抽中记录持久化不丢失。
-                    saveModel.AddPendingEquipment(reward.TargetID, reward.Count);
+                    equipmentModel.AddEquipment(reward.TargetID, reward.Count);
                 }
             }
         }

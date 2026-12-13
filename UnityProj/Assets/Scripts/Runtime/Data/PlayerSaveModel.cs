@@ -15,7 +15,7 @@ namespace Game.Data
     /// </summary>
     public sealed class PlayerSaveModel : ModelBase
     {
-        private const int CURRENTSCHEMAVERSION = 3; // 当前存档结构版本号。
+        private const int CURRENTSCHEMAVERSION = 4; // 当前存档结构版本号。
         private const int DEFAULTTARGETFRAMERATE = 60; // 默认目标渲染帧率。
         private const long INITIALGOLD = 1500; // 新建存档初始金币数量。
         private const long INITIALGEM = 200; // 新建存档初始钻石数量。
@@ -330,60 +330,6 @@ namespace Game.Data
             return created;
         }
 
-        /// <summary>
-        /// 将抽卡获得的装备记入临时计数清单并触发异步存盘。
-        /// </summary>
-        /// <param name="equipmentID">装备配置 ID。</param>
-        /// <param name="deltaCount">本次获得的件数。</param>
-        public void AddPendingEquipment(int equipmentID, int deltaCount)
-        {
-            if (equipmentID <= 0 || deltaCount <= 0)
-            {
-                return;
-            }
-
-            EnsureInitializedInMemory();
-            List<GachaEquipmentRecordEntry> records = m_data.PendingEquipments;
-            for (int index = 0; index < records.Count; index++)
-            {
-                GachaEquipmentRecordEntry entry = records[index];
-                if (entry != null && entry.EquipmentID == equipmentID)
-                {
-                    entry.Count = Math.Max(0, entry.Count) + deltaCount;
-                    RequestSave();
-                    return;
-                }
-            }
-
-            records.Add(new GachaEquipmentRecordEntry
-            {
-                EquipmentID = equipmentID,
-                Count = deltaCount,
-            });
-            RequestSave();
-        }
-
-        /// <summary>
-        /// 获取临时装备清单中指定装备的累计数量。
-        /// </summary>
-        /// <param name="equipmentID">装备配置 ID。</param>
-        /// <returns>累计抽到的件数。</returns>
-        public int GetPendingEquipmentCount(int equipmentID)
-        {
-            EnsureInitializedInMemory();
-            List<GachaEquipmentRecordEntry> records = m_data.PendingEquipments;
-            for (int index = 0; index < records.Count; index++)
-            {
-                GachaEquipmentRecordEntry entry = records[index];
-                if (entry != null && entry.EquipmentID == equipmentID)
-                {
-                    return entry.Count < 0 ? 0 : entry.Count;
-                }
-            }
-
-            return 0;
-        }
-
         protected override void OnInitialize()
         {
             m_storage = new LocalStorage("projectx_");
@@ -473,9 +419,39 @@ namespace Game.Data
                 data.GachaBanners = new List<GachaBannerSaveEntry>();
             }
 
-            if (data.PendingEquipments == null)
+            if (data.Equipments == null)
             {
-                data.PendingEquipments = new List<GachaEquipmentRecordEntry>();
+                data.Equipments = new List<EquipmentSaveEntry>();
+            }
+
+            int maxUid = 0;
+            for (int index = 0; index < data.Equipments.Count; index++)
+            {
+                EquipmentSaveEntry entry = data.Equipments[index];
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                if (entry.Level < 1)
+                {
+                    entry.Level = 1;
+                }
+
+                if (entry.AscendTier < 0)
+                {
+                    entry.AscendTier = 0;
+                }
+
+                if (entry.Uid > maxUid)
+                {
+                    maxUid = entry.Uid;
+                }
+            }
+
+            if (data.NextEquipmentUid <= maxUid)
+            {
+                data.NextEquipmentUid = maxUid + 1;
             }
 
             if (data.SchemaVersion < 2)
@@ -491,6 +467,10 @@ namespace Game.Data
             {
                 data.MusicVolume = data.MusicEnabled ? 1f : 0f;
                 data.SfxVolume = data.SfxEnabled ? 1f : 0f;
+                data.SchemaVersion = CURRENTSCHEMAVERSION;
+            }
+            else if (data.SchemaVersion < 4)
+            {
                 data.SchemaVersion = CURRENTSCHEMAVERSION;
             }
 

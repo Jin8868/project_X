@@ -233,8 +233,7 @@ namespace Game.Data
 
             int pickIndex = m_random.Next(m_purpleEquipmentBuffer.Count);
             EquipmentConfig chosen = m_purpleEquipmentBuffer[pickIndex];
-            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
-            saveModel.AddPendingEquipment(chosen.Id, 1);
+            ModelManager.Instance.Get<EquipmentModel>().AddEquipment(chosen.Id, 1);
 
             string equipmentName = GetEquipmentDisplayName(chosen.Id);
             return new PurpleFragmentSynthesisResult(
@@ -297,13 +296,13 @@ namespace Game.Data
                 case 10101: return "玩具水枪";
                 case 10102: return "弹弓连发枪";
                 case 10201: return "加特林泡泡枪";
-                case 10202: return "积木狙击枪";
+                case 10202: return "积木精准步枪";
                 case 10301: return "电磁脉冲炮";
                 case 10302: return "烈焰榴弹炮";
                 case 10303: return "极寒加特林";
                 case 20101: return "发条手套";
                 case 20201: return "战术手套";
-                case 20301: return "雷霆手套";
+                case 20301: return "雷电手套";
                 case 30101: return "五号电池";
                 case 30201: return "聚能电池";
                 case 30301: return "核能电池";
@@ -333,6 +332,34 @@ namespace Game.Data
         {
             EquipmentConfig config = GetEquipmentConfig(equipmentID);
             return config != null ? config.Quality : EEquipmentQuality.Green;
+        }
+
+        /// <summary>
+        /// 获取道具的中文功能描述文案（供通用物品详情弹窗展示）。
+        /// </summary>
+        /// <param name="itemID">道具或货币配置 ID。</param>
+        /// <returns>面向玩家展示的功能描述。</returns>
+        public string GetItemDescription(int itemID)
+        {
+            switch (itemID)
+            {
+                case GameDefine.ItemID.GOLD:
+                    return "玩具房通用货币，用于装备强化、升阶突破以及各项成长养成。";
+                case GameDefine.ItemID.GEM:
+                    return "珍稀高级货币，可用于开启玩具盲盒、补充体力以及兑换补给礼包。";
+                case GameDefine.ItemID.GEARPART:
+                    return "精密玩具强化零件，是提升装备等级与完成升阶突破的核心材料。";
+                case GameDefine.ItemID.GACHATICKET:
+                    return "玩具盲盒抽奖凭证，消耗 1 张即可开启一次盲盒，抽取强力装备与碎片。";
+                case GameDefine.ItemID.STAMINABATTERY:
+                    return "高能备用电池，可在体力不足时迅速恢复体力，继续挑战更多关卡。";
+                case GameDefine.ItemID.PURPLEFRAGMENT:
+                    return $"蕴含史诗能量的神秘碎片，集齐 {PurpleFragmentSynthesisCost} 片可直接合成随机史诗装备。";
+                case GameDefine.ItemID.STAMINA:
+                    return "进入战斗关卡所需的行动体力，随时间自动恢复，也可通过补给补充。";
+                default:
+                    return "可在玩具房冒险与养成中使用的实用道具。";
+            }
         }
 
         /// <summary>

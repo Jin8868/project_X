@@ -97,35 +97,5 @@ namespace Game.Battle
         {
             BattleFlowManager.Instance.ConfirmExitResult();
         }
-
-        /// <summary>
-        /// 运行战斗系统 1~10 阶段无渲染纯逻辑验证套件。
-        /// </summary>
-        [Preserve]
-        [GMCommand("战斗/运行10阶段无渲染验证")]
-        public void RunAllBattleVerification()
-        {
-            BattleSystemVerifier.RunAll(GameConfig.StartupTables);
-        }
-
-        /// <summary>
-        /// 运行 Buff 与技能系统 1~10 阶段无渲染纯逻辑验证套件。
-        /// </summary>
-        [Preserve]
-        [GMCommand("战斗/运行Buff与技能10阶段验证")]
-        public void RunAllBuffVerification()
-        {
-            BuffSystemVerifier.RunAll(GameConfig.StartupTables);
-        }
-
-        /// <summary>
-        /// 运行子弹与武器系统 1~4 阶段无渲染纯逻辑验证套件（含 60+ 池复用压力验证）。
-        /// </summary>
-        [Preserve]
-        [GMCommand("战斗/运行子弹与武器全阶段验证")]
-        public void RunAllBulletVerification()
-        {
-            BulletSystemVerifier.RunAll(GameConfig.StartupTables);
-        }
     }
 }

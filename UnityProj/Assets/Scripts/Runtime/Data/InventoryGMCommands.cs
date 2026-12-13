@@ -88,6 +88,32 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 快捷发放一套测试装备（含重复紫武、蓝装与绿装）及强化材料，便于直接验收装备养成全流程。
+        /// </summary>
+        [Preserve]
+        [GMCommand("装备/测试发放一套养成装备+材料")]
+        public void AddTestEquipmentSet()
+        {
+            if (ModelManager.Instance == null)
+            {
+                AlloyDebug.Warning("[InventoryGM] ModelManager 尚未就绪，无法发放测试装备。");
+                return;
+            }
+
+            EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
+            equipmentModel.AddEquipment(10301, 2);
+            equipmentModel.AddEquipment(10201, 1);
+            equipmentModel.AddEquipment(20201, 1);
+            equipmentModel.AddEquipment(30301, 1);
+            equipmentModel.AddEquipment(40201, 1);
+            equipmentModel.AddEquipment(50101, 2);
+            equipmentModel.AddEquipment(60201, 1);
+            AddAndLog(GameDefine.ItemID.GOLD, 10000);
+            AddAndLog(GameDefine.ItemID.GEARPART, 120);
+            AlloyDebug.Log("[InventoryGM] 已发放测试装备（含同名紫电磁炮×2、绿头盔×2）及强化材料。");
+        }
+
+        /// <summary>
         /// 快捷执行紫装碎片 20 合 1（碎片不足时自动补足至 20 片），并弹出通用恭喜获得弹窗。
         /// </summary>
         [Preserve]

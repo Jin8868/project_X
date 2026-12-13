@@ -3,6 +3,7 @@ using System.Threading;
 using AlloyFramework;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
+using Game.Data;
 using Game.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -77,9 +78,7 @@ namespace Game.Battle
                     PlayerUnit playerUnit = spawned as PlayerUnit;
                     if (playerUnit != null)
                     {
-                        playerUnit.Attr.SetBaseValue(EAttrType.CritRate, DEFAULTPLAYERCRITRATE);
-                        playerUnit.Attr.SetBaseValue(EAttrType.CritDamage, DEFAULTPLAYERCRITDAMAGE);
-                        playerUnit.EquipWeaponByID(DEFAULTWEAPONID);
+                        ApplyPlayerEquipmentAndStats(playerUnit);
                         Context.PlayerUnit = playerUnit;
                     }
                 }
@@ -102,6 +101,30 @@ namespace Game.Battle
                 AlloyDebug.Error($"[BattleFSM] 进入关卡 {Context.LevelID} 失败：{exception}");
                 m_isEnterFailed = true;
             }
+        }
+
+        private void ApplyPlayerEquipmentAndStats(PlayerUnit playerUnit)
+        {
+            if (ModelManager.Instance != null)
+            {
+                EquipmentModel equipmentModel = ModelManager.Instance.Get<EquipmentModel>();
+                equipmentModel.CollectOwnedWeaponIDs(Context.OwnedWeaponIDs);
+                ComposedPlayerStats composedStats = equipmentModel.ComposePlayerStats();
+                PlayerStatComposer.ApplyToPlayerUnit(playerUnit, composedStats);
+
+                // 未穿戴任何武器时安全兜底默认玩具水枪（ID=1），保证新号空背包也可正常进局射击。
+                int weaponID = equipmentModel.GetEquippedWeaponID(DEFAULTWEAPONID);
+                playerUnit.EquipWeaponByID(weaponID);
+                AlloyDebug.Log(
+                    $"[BattleFSM] 玩家装备属性入局：Atk={composedStats.Atk:F1}, MaxHp={composedStats.MaxHp:F0}, " +
+                    $"Def={composedStats.Defense:F1}, Crit={composedStats.CritRate:P0}, " +
+                    $"Power={composedStats.CombatPower}, WeaponID={weaponID}");
+                return;
+            }
+
+            playerUnit.Attr.SetBaseValue(EAttrType.CritRate, DEFAULTPLAYERCRITRATE);
+            playerUnit.Attr.SetBaseValue(EAttrType.CritDamage, DEFAULTPLAYERCRITDAMAGE);
+            playerUnit.EquipWeaponByID(DEFAULTWEAPONID);
         }
 
         private BattleSceneController FindBattleSceneController()
