@@ -32,16 +32,50 @@ namespace Game.UI
             (UIDefinition<DrawUIView, DrawUIController>)m_definitions["DrawUI"];
 
         /// <summary>
+        /// EquipmentDismantlePopupUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            EquipmentDismantlePopupUIView,
+            EquipmentDismantlePopupUIController> EquipmentDismantlePopupUI =>
+            (UIDefinition<
+                EquipmentDismantlePopupUIView,
+                EquipmentDismantlePopupUIController>)m_definitions["EquipmentDismantlePopupUI"];
+
+        /// <summary>
         /// EquipmentUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<EquipmentUIView, EquipmentUIController> EquipmentUI =>
             (UIDefinition<EquipmentUIView, EquipmentUIController>)m_definitions["EquipmentUI"];
 
         /// <summary>
+        /// EquipmentUpgradeUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            EquipmentUpgradeUIView,
+            EquipmentUpgradeUIController,
+            EquipmentUpgradeUIData> EquipmentUpgradeUI =>
+            (UIDefinition<
+                EquipmentUpgradeUIView,
+                EquipmentUpgradeUIController,
+                EquipmentUpgradeUIData>)m_definitions["EquipmentUpgradeUI"];
+
+        /// <summary>
         /// HomeUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<HomeUIView, HomeUIController> HomeUI =>
             (UIDefinition<HomeUIView, HomeUIController>)m_definitions["HomeUI"];
+
+        /// <summary>
+        /// ItemDetailPopupUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            ItemDetailPopupUIView,
+            ItemDetailPopupUIController,
+            ItemDetailPopupUIData> ItemDetailPopupUI =>
+            (UIDefinition<
+                ItemDetailPopupUIView,
+                ItemDetailPopupUIController,
+                ItemDetailPopupUIData>)m_definitions["ItemDetailPopupUI"];
 
         /// <summary>
         /// RewardPopupUI 的静态界面定义。

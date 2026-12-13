@@ -38,6 +38,7 @@ namespace Game.UI
             new List<RewardPopupEntry>(); // 本次打开需要展示的奖励条目缓冲。
 
         private int m_loadVersion; // 异步图标与底框加载版本号，避免旧回调污染新弹窗。
+        private bool m_isOpeningDetail; // 是否正在异步打开通用物品/装备详情弹窗。
         private CancellationTokenSource m_loadCts; // 本次打开周期内的异步取消令牌源。
 
         // Controller 和 View 首次创建后调用一次。
@@ -204,7 +205,7 @@ namespace Game.UI
                 card.transform.SetAsLastSibling();
 
                 string displayName = ResolveDisplayName(entry, inventoryModel);
-                card.Bind(displayName, entry.Count, null);
+                card.Bind(entry, displayName, entry.Count, null);
                 card.gameObject.SetActive(true);
                 m_activeCards.Add(card);
             }
@@ -246,7 +247,9 @@ namespace Game.UI
                 return m_pooledCards.Pop();
             }
 
-            return UnityEngine.Object.Instantiate(template, View.RtRewardGrid);
+            RewardPopupCardItem created = UnityEngine.Object.Instantiate(template, View.RtRewardGrid);
+            created.Clicked += HandleRewardCardClicked;
+            return created;
         }
 
         private void RecycleAllCards()
@@ -270,6 +273,7 @@ namespace Game.UI
             {
                 if (m_activeCards[index] != null)
                 {
+                    m_activeCards[index].Clicked -= HandleRewardCardClicked;
                     UnityEngine.Object.Destroy(m_activeCards[index].gameObject);
                 }
             }
@@ -281,6 +285,7 @@ namespace Game.UI
                 RewardPopupCardItem card = m_pooledCards.Pop();
                 if (card != null)
                 {
+                    card.Clicked -= HandleRewardCardClicked;
                     UnityEngine.Object.Destroy(card.gameObject);
                 }
             }
@@ -337,7 +342,7 @@ namespace Game.UI
                     return;
                 }
 
-                card.Bind(displayName, entry.Count, frameSprite);
+                card.Bind(entry, displayName, entry.Count, frameSprite);
                 card.SetIconSprite(iconResult.Sprite, iconResult.IsFallback);
             }
             catch (OperationCanceledException)
@@ -396,6 +401,37 @@ namespace Game.UI
                     return SLOTBLUELOCATION;
                 default:
                     return SLOTGREENLOCATION;
+            }
+        }
+
+        private void HandleRewardCardClicked(RewardPopupEntry entry)
+        {
+            OpenItemDetailAsync(entry).Forget();
+        }
+
+        private async UniTaskVoid OpenItemDetailAsync(RewardPopupEntry entry)
+        {
+            if (m_isOpeningDetail || UIManager.Instance == null || entry.TargetID <= 0)
+            {
+                return;
+            }
+
+            ItemDetailPopupUIData detailData = entry.Kind == ERewardDisplayKind.Equipment
+                ? ItemDetailPopupUIData.ForEquipmentPreview(entry.TargetID)
+                : ItemDetailPopupUIData.ForItem(entry.TargetID);
+
+            m_isOpeningDetail = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.ItemDetailPopupUI, detailData);
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[RewardPopupUI] 打开物品详情弹窗失败：{exception}");
+            }
+            finally
+            {
+                m_isOpeningDetail = false;
             }
         }
 

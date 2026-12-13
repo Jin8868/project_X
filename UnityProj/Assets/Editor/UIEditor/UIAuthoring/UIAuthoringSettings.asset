@@ -148,3 +148,48 @@ MonoBehaviour:
     m_openMode: 0
     m_navigation: 0
     m_pauseCovered: 0
+  - m_prefabGuid: d1a2b3c4e5f647a89b0c1d2e3f4a5c47
+    m_uiName: ItemDetailPopupUI
+    m_dataTypeName: Game.UI.ItemDetailPopupUIData
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/ItemDetailPopupUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/ItemDetailPopupUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: d1a2b3c4e5f647a89b0c1d2e3f4a5c58
+    m_uiName: EquipmentUpgradeUI
+    m_dataTypeName: Game.UI.EquipmentUpgradeUIData
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/EquipmentUpgradeUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/EquipmentUpgradeUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: d1a2b3c4e5f647a89b0c1d2e3f4a5c66
+    m_uiName: EquipmentDismantlePopupUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/EquipmentDismantlePopupUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/EquipmentDismantlePopupUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0

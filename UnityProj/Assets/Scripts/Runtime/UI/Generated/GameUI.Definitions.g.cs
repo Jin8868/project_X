@@ -17,7 +17,7 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(9);
+            var definitions = new Dictionary<string, UIDefinition>(12);
             AddDefinitions0(definitions);
             return definitions;
         }
@@ -72,6 +72,23 @@ namespace Game.UI
                     .PauseCovered(false)
                     .Build());
 
+            // 注册 EquipmentDismantlePopupUI 的静态界面定义。
+            definitions.Add(
+                "EquipmentDismantlePopupUI",
+                new UIDefinitionBuilder<
+                    EquipmentDismantlePopupUIView,
+                    EquipmentDismantlePopupUIController>("EquipmentDismantlePopupUI")
+                    .Location("Prefabs/UI/EquipmentDismantlePopupUI/EquipmentDismantlePopupUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 EquipmentUI 的静态界面定义。
             definitions.Add(
                 "EquipmentUI",
@@ -87,12 +104,48 @@ namespace Game.UI
                     .PauseCovered(false)
                     .Build());
 
+            // 注册 EquipmentUpgradeUI 的静态界面定义。
+            definitions.Add(
+                "EquipmentUpgradeUI",
+                new UIDefinitionBuilder<
+                    EquipmentUpgradeUIView,
+                    EquipmentUpgradeUIController,
+                    EquipmentUpgradeUIData>("EquipmentUpgradeUI")
+                    .Location("Prefabs/UI/EquipmentUpgradeUI/EquipmentUpgradeUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 HomeUI 的静态界面定义。
             definitions.Add(
                 "HomeUI",
                 new UIDefinitionBuilder<HomeUIView, HomeUIController>("HomeUI")
                     .Location("Prefabs/UI/HomeUI/HomeUI")
                     .Layer(UILayer.WINDOW)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 ItemDetailPopupUI 的静态界面定义。
+            definitions.Add(
+                "ItemDetailPopupUI",
+                new UIDefinitionBuilder<
+                    ItemDetailPopupUIView,
+                    ItemDetailPopupUIController,
+                    ItemDetailPopupUIData>("ItemDetailPopupUI")
+                    .Location("Prefabs/UI/ItemDetailPopupUI/ItemDetailPopupUI")
+                    .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
                     .Background(UIBackgroundMode.None)
                     .Input(UIInputMode.Block)
