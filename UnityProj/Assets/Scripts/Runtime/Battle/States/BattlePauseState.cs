@@ -1,9 +1,14 @@
+using System;
+using System.Threading;
 using AlloyFramework;
+using AlloyFramework.UI;
+using Cysharp.Threading.Tasks;
+using Game.UI;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 暂停状态：冻结倒计时与战斗现场，等待玩家选择继续游戏或放弃退出关卡。
+    /// 暂停状态：冻结倒计时与战斗现场，打开暂停弹窗并等待玩家选择继续游戏或放弃退出关卡。
     /// </summary>
     public sealed class BattlePauseState : BattleStateBase
     {
@@ -13,14 +18,14 @@ namespace Game.Battle
             Context.IsResumeRequested = false;
             Context.IsQuitRequested = false;
 
-            // TODO：在此打开暂停弹窗，提供“继续游戏（ResumeBattle）”与“退出关卡（QuitBattle）”按钮。
+            OpenPauseUIAsync(StateCancellationToken).Forget();
             AlloyDebug.Log($"[BattleFSM] 游戏已暂停，恢复目标={Context.PauseReturnTarget}。");
         }
 
         /// <inheritdoc/>
         protected override void OnBattleLeave()
         {
-            // TODO：在此关闭暂停弹窗。
+            ClosePauseUIAsync().Forget();
         }
 
         /// <inheritdoc/>
@@ -59,6 +64,43 @@ namespace Game.Battle
             // 兜底保护：无有效恢复目标时进入资源回收，避免卡死在暂停状态。
             Context.Result = EBattleResult.Aborted;
             ChangeState<BattleCleanupState>();
+        }
+
+        private static async UniTaskVoid OpenPauseUIAsync(CancellationToken cancellationToken)
+        {
+            if (UIManager.Instance == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.BattlePauseUI, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Warning($"[BattleFSM] 打开暂停界面失败：{exception.Message}");
+            }
+        }
+
+        private static async UniTaskVoid ClosePauseUIAsync()
+        {
+            if (UIManager.Instance == null || !UIManager.Instance.IsOpen(GameUI.BattlePauseUI))
+            {
+                return;
+            }
+
+            try
+            {
+                await UIManager.Instance.CloseAsync(GameUI.BattlePauseUI);
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Warning($"[BattleFSM] 关闭暂停界面失败：{exception.Message}");
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 using AlloyFramework;
+using Game.Config;
 
 namespace Game.Battle
 {
@@ -28,12 +29,38 @@ namespace Game.Battle
             // 兜底清场在途子弹与残留表现，保证新波倒计时开场画面干净。
             Context.Simulation?.BulletManager.RecycleAllActiveBullets();
             Context.SceneController?.ClearWaveVisualResidue();
+
+            // 预统计即将开战波次的怪物总数，便于 HUD 在倒计时阶段即展示准确剩余数量。
+            int plannedCount = CountWaveMonsters(Context.CurrentWave);
+            Context.CurrentWaveTotalEnemyCount = plannedCount;
+            Context.CurrentWavePendingSpawnCount = plannedCount;
+
             m_remainingSeconds = Context.WaveCountdownDuration;
             Context.WaveCountdownRemaining = m_remainingSeconds;
 
             AlloyDebug.Log(
                 $"[BattleFSM] 波次倒计时开始：" +
                 $"第 {Context.CurrentWaveIndex + 1}/{Context.TotalWaveCount} 波，时长 {m_remainingSeconds:F1} 秒。");
+        }
+
+        private static int CountWaveMonsters(WaveConfig wave)
+        {
+            if (wave == null || wave.Monsters == null)
+            {
+                return 0;
+            }
+
+            int total = 0;
+            for (int index = 0; index < wave.Monsters.Count; index++)
+            {
+                WaveMonsterEntry entry = wave.Monsters[index];
+                if (entry != null && entry.MonsterId > 0 && entry.Count > 0)
+                {
+                    total += entry.Count;
+                }
+            }
+
+            return total;
         }
 
         /// <inheritdoc/>

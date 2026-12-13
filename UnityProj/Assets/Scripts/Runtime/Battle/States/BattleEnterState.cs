@@ -16,7 +16,7 @@ namespace Game.Battle
     public sealed class BattleEnterState : BattleStateBase
     {
         private const int DEFAULTPLAYERUNITID = 100; // 玩家玩具士兵单位配置 ID。
-        private const int DEFAULTWEAPONID = 1; // 玩家默认装备武器配置 ID。
+        private const int DEFAULTWEAPONID = 9; // 未穿戴武器时的默认海绵飞镖枪配置 ID（发射 Dart.png）。
         private const float DEFAULTPLAYERCRITRATE = 0.18f; // 玩家基础暴击率（用于实战暴击结算与红字反馈）。
         private const float DEFAULTPLAYERCRITDAMAGE = 1.8f; // 玩家基础暴击伤害倍率。
         private const float PLAYERWALLOFFSETY = -0.5f; // 玩家逻辑受击点相对城墙接触线的纵向偏移。
@@ -65,8 +65,14 @@ namespace Game.Battle
                     Context.InitializeSimulation(GameConfig.StartupTables);
                 }
 
-                // 定位已加载的战斗场景控制器并按城墙位置生成己方主控单位。
+                // 定位已加载的战斗场景控制器，先运行时动态加载背景、防线城墙与主角，再按防线位置生成己方主控单位。
                 BattleSceneController sceneController = FindBattleSceneController();
+                if (sceneController != null)
+                {
+                    await sceneController.LoadStageEntitiesAsync(Context, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 Vector2 wallContact = sceneController != null
                     ? sceneController.WallContactPosition
                     : new Vector2(0f, -5.95f);
@@ -90,6 +96,14 @@ namespace Game.Battle
                 }
 
                 Context.ResetWaveRuntimeState();
+
+                // 打开局内常驻战斗 HUD（含波次进度、倍速/暂停与底部城墙血条）。
+                if (UIManager.Instance != null)
+                {
+                    await UIManager.Instance.OpenAsync(GameUI.BattleHudUI, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 m_isEnterCompleted = true;
             }
             catch (OperationCanceledException)
@@ -112,7 +126,7 @@ namespace Game.Battle
                 ComposedPlayerStats composedStats = equipmentModel.ComposePlayerStats();
                 PlayerStatComposer.ApplyToPlayerUnit(playerUnit, composedStats);
 
-                // 未穿戴任何武器时安全兜底默认玩具水枪（ID=1），保证新号空背包也可正常进局射击。
+                // 未穿戴任何武器时安全兜底默认海绵飞镖枪（ID=9），保证新号空背包也可正常进局射击。
                 int weaponID = equipmentModel.GetEquippedWeaponID(DEFAULTWEAPONID);
                 playerUnit.EquipWeaponByID(weaponID);
                 AlloyDebug.Log(

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using AlloyFramework;
+using AlloyFramework.Ads;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Battle;
@@ -31,6 +32,7 @@ namespace Game.UI
         private IAssetHandle<SpriteAtlas> m_skillAtlasHandle; // 三选一图集资源句柄。
         private SpriteAtlas m_skillAtlas; // 已加载的三选一图集引用。
         private bool m_hasSubmittedSelection; // 防止玩家快速双击导致重复提交选卡。
+        private bool m_isWatchingRefreshAd; // 是否正在播放刷新技能的激励视频广告。
 
         /// <inheritdoc/>
         protected override void OnCreate()
@@ -53,6 +55,7 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
+            m_isWatchingRefreshAd = false;
             RefreshViewContent();
         }
 
@@ -60,6 +63,7 @@ namespace Game.UI
         protected override void OnRefresh(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
+            m_isWatchingRefreshAd = false;
             RefreshViewContent();
         }
 
@@ -98,6 +102,7 @@ namespace Game.UI
         protected override void OnClose()
         {
             m_hasSubmittedSelection = false;
+            m_isWatchingRefreshAd = false;
         }
 
         /// <inheritdoc/>
@@ -406,16 +411,53 @@ namespace Game.UI
 
         private void HandleRefreshClicked()
         {
+            if (m_hasSubmittedSelection || m_isWatchingRefreshAd)
+            {
+                return;
+            }
+
+            BattleContext context = BattleFlowManager.Instance.Context;
+            if (context == null || context.SkillRerollRemaining <= 0)
+            {
+                return;
+            }
+
+            if (AdManager.Instance == null)
+            {
+                if (BattleFlowManager.Instance.TryRerollSkillChoices())
+                {
+                    RefreshViewContent();
+                }
+
+                return;
+            }
+
+            m_isWatchingRefreshAd = true;
+            if (View.BtnRefresh != null)
+            {
+                View.BtnRefresh.interactable = false;
+            }
+
+            AdManager.Instance.ShowRewardedVideo(
+                GameDefine.AdPlacement.SKILLREROLL,
+                HandleRerollAdFinished);
+        }
+
+        private void HandleRerollAdFinished(bool isCompleted)
+        {
+            m_isWatchingRefreshAd = false;
             if (m_hasSubmittedSelection)
             {
                 return;
             }
 
-            // 暂由激励视频回调挂点占位，点击后直接消耗本次波间刷新次数并重新抽取 3 张技能卡。
-            if (BattleFlowManager.Instance.TryRerollSkillChoices())
+            if (isCompleted && BattleFlowManager.Instance.TryRerollSkillChoices())
             {
                 RefreshViewContent();
+                return;
             }
+
+            RefreshRerollButton(BattleFlowManager.Instance.Context);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Threading;
+using AlloyFramework.Ads;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Battle;
@@ -10,6 +11,7 @@ namespace Game.UI
     /// </summary>
     public sealed class DefeatUIController : UIController<DefeatUIView>
     {
+        private bool m_isWatchingReviveAd; // 是否正在播放原地复活激励视频广告。
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
@@ -99,21 +101,59 @@ namespace Game.UI
 
         private void RefreshReviveState()
         {
+            m_isWatchingReviveAd = false;
             bool canRevive = BattleFlowManager.Instance.Context.CanRevive;
             if (View.BtnRevive != null)
             {
                 View.BtnRevive.gameObject.SetActive(canRevive);
+                View.BtnRevive.interactable = canRevive;
             }
         }
 
         private void HandleReturnClicked()
         {
+            if (m_isWatchingReviveAd)
+            {
+                return;
+            }
+
             BattleFlowManager.Instance.ConfirmExitResult();
         }
 
         private void HandleReviveClicked()
         {
-            BattleFlowManager.Instance.TryReviveByVideo();
+            if (m_isWatchingReviveAd || !BattleFlowManager.Instance.Context.CanRevive)
+            {
+                return;
+            }
+
+            if (AdManager.Instance == null)
+            {
+                BattleFlowManager.Instance.TryReviveByVideo();
+                return;
+            }
+
+            m_isWatchingReviveAd = true;
+            if (View.BtnRevive != null)
+            {
+                View.BtnRevive.interactable = false;
+            }
+
+            AdManager.Instance.ShowRewardedVideo(
+                GameDefine.AdPlacement.BATTLEREVIVE,
+                HandleReviveAdFinished);
+        }
+
+        private void HandleReviveAdFinished(bool isCompleted)
+        {
+            m_isWatchingReviveAd = false;
+            if (isCompleted)
+            {
+                BattleFlowManager.Instance.TryReviveByVideo();
+                return;
+            }
+
+            RefreshReviveState();
         }
     }
 }

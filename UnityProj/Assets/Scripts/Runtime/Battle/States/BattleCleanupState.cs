@@ -93,6 +93,26 @@ namespace Game.Battle
                 return;
             }
 
+            if (UIManager.Instance.IsOpen(GameUI.BattlePauseUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.BattlePauseUI);
+            }
+
+            if (UIManager.Instance.IsOpen(GameUI.BattleBossWarningUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.BattleBossWarningUI);
+            }
+
+            if (UIManager.Instance.IsOpen(GameUI.SkillChoiceUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.SkillChoiceUI);
+            }
+
+            if (UIManager.Instance.IsOpen(GameUI.BattleHudUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.BattleHudUI);
+            }
+
             if (UIManager.Instance.IsOpen(GameUI.VictoryUI))
             {
                 await UIManager.Instance.CloseAsync(GameUI.VictoryUI);

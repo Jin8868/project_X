@@ -1,6 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using AlloyFramework;
+using AlloyFramework.UI;
+using Cysharp.Threading.Tasks;
 using Game.Config;
+using Game.UI;
 using UnityEngine;
 
 namespace Game.Battle
@@ -57,6 +62,9 @@ namespace Game.Battle
             m_spawnCursor = 0;
             m_spawnTimer = 0f;
             m_spawnInterval = interval;
+            Context.CurrentWaveTotalEnemyCount = m_pendingMonsterIds.Count;
+            Context.CurrentWavePendingSpawnCount = m_pendingMonsterIds.Count;
+            DetectAndTriggerBossWarning();
             AlloyDebug.Log(
                 $"[BattleFSM] 波次开战：ID={waveID}，待刷怪物数={m_pendingMonsterIds.Count}，" +
                 $"刷怪间隔={m_spawnInterval:F2}s。");
@@ -176,7 +184,90 @@ namespace Game.Battle
                 int monsterID = m_pendingMonsterIds[m_spawnCursor];
                 SpawnMonsterAtEntrance(monsterID, m_spawnCursor);
                 m_spawnCursor++;
+                Context.CurrentWavePendingSpawnCount = Math.Max(0, m_pendingMonsterIds.Count - m_spawnCursor);
                 m_spawnTimer += m_spawnInterval;
+            }
+        }
+
+        private void DetectAndTriggerBossWarning()
+        {
+            Context.HasCurrentWaveBoss = false;
+            Context.CurrentBossDisplayName = string.Empty;
+
+            BattleConfigRepository repo = Context.ConfigRepository;
+            if (repo == null)
+            {
+                return;
+            }
+
+            int bossUnitID = 0;
+            for (int index = 0; index < m_pendingMonsterIds.Count; index++)
+            {
+                int candidateID = m_pendingMonsterIds[index];
+                UnitConfig unitConfig;
+                if (repo.TryGetUnit(candidateID, out unitConfig) && HasBossTag(unitConfig))
+                {
+                    bossUnitID = candidateID;
+                    break;
+                }
+            }
+
+            if (bossUnitID <= 0)
+            {
+                return;
+            }
+
+            Context.HasCurrentWaveBoss = true;
+            Context.CurrentBossDisplayName = ResolveBossDisplayName(bossUnitID);
+            OpenBossWarningUIAsync(StateCancellationToken).Forget();
+        }
+
+        private static bool HasBossTag(UnitConfig unitConfig)
+        {
+            if (unitConfig == null || unitConfig.Tags == null)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < unitConfig.Tags.Count; index++)
+            {
+                if (string.Equals(unitConfig.Tags[index], "boss", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string ResolveBossDisplayName(int bossUnitID)
+        {
+            switch (bossUnitID)
+            {
+                case 1006:
+                    return "齿轮霸王龙";
+                default:
+                    return "巨型玩具首领";
+            }
+        }
+
+        private static async UniTaskVoid OpenBossWarningUIAsync(CancellationToken cancellationToken)
+        {
+            if (UIManager.Instance == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.BattleBossWarningUI, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Warning($"[BattleFSM] 打开首领来袭预警界面失败：{exception.Message}");
             }
         }
 
@@ -246,9 +337,14 @@ namespace Game.Battle
                     continue;
                 }
 
-                if (enemy.Position.y < wallY)
+                if (enemy.Position.y <= wallY + 0.005f)
                 {
-                    enemy.Position = new Vector2(enemy.Position.x, wallY);
+                    if (enemy.Position.y < wallY)
+                    {
+                        enemy.Position = new Vector2(enemy.Position.x, wallY);
+                    }
+
+                    enemy.MarkMovementBlocked();
                 }
             }
         }

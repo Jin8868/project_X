@@ -83,6 +83,40 @@ namespace Game.Battle
         public float WaveCountdownRemaining { get; internal set; }
 
         /// <summary>
+        /// 获取或设置当前波次怪物总数（用于 HUD 进度条计算）。
+        /// </summary>
+        public int CurrentWaveTotalEnemyCount { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置当前波次尚未刷出的怪物数量。
+        /// </summary>
+        public int CurrentWavePendingSpawnCount { get; internal set; }
+
+        /// <summary>
+        /// 获取当前波次剩余怪物总数（待刷出 + 场上存活敌军）。
+        /// </summary>
+        public int CurrentWaveRemainingEnemyCount
+        {
+            get
+            {
+                int alive = m_simulation != null
+                    ? m_simulation.UnitManager.CountAlive(EBattleFaction.Enemy)
+                    : 0;
+                return Math.Max(0, CurrentWavePendingSpawnCount) + alive;
+            }
+        }
+
+        /// <summary>
+        /// 获取或设置当前波次是否包含首领怪物。
+        /// </summary>
+        public bool HasCurrentWaveBoss { get; internal set; }
+
+        /// <summary>
+        /// 获取或设置当前波次首领中文名称（供首领预警界面展示）。
+        /// </summary>
+        public string CurrentBossDisplayName { get; internal set; }
+
+        /// <summary>
         /// 获取或设置当前波次结束原因。
         /// </summary>
         public EBattleWaveEndReason WaveEndReason { get; internal set; }
@@ -257,6 +291,10 @@ namespace Game.Battle
             m_waves.Clear();
             CurrentWaveIndex = 0;
             WaveCountdownRemaining = 0f;
+            CurrentWaveTotalEnemyCount = 0;
+            CurrentWavePendingSpawnCount = 0;
+            HasCurrentWaveBoss = false;
+            CurrentBossDisplayName = string.Empty;
             WaveEndReason = EBattleWaveEndReason.None;
             Result = EBattleResult.None;
             PendingRewards = null;
@@ -297,6 +335,10 @@ namespace Game.Battle
         {
             WaveEndReason = EBattleWaveEndReason.None;
             WaveCountdownRemaining = WaveCountdownDuration;
+            CurrentWaveTotalEnemyCount = 0;
+            CurrentWavePendingSpawnCount = 0;
+            HasCurrentWaveBoss = false;
+            CurrentBossDisplayName = string.Empty;
         }
 
         /// <summary>
@@ -510,6 +552,10 @@ namespace Game.Battle
             m_waves.Clear();
             CurrentWaveIndex = 0;
             WaveCountdownRemaining = 0f;
+            CurrentWaveTotalEnemyCount = 0;
+            CurrentWavePendingSpawnCount = 0;
+            HasCurrentWaveBoss = false;
+            CurrentBossDisplayName = string.Empty;
             WaveEndReason = EBattleWaveEndReason.None;
             Result = EBattleResult.None;
             PendingRewards = null;

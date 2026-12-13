@@ -8,6 +8,28 @@ namespace Game.UI
     {
 
         /// <summary>
+        /// BattleBossWarningUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<
+            BattleBossWarningUIView,
+            BattleBossWarningUIController> BattleBossWarningUI =>
+            (UIDefinition<
+                BattleBossWarningUIView,
+                BattleBossWarningUIController>)m_definitions["BattleBossWarningUI"];
+
+        /// <summary>
+        /// BattleHudUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<BattleHudUIView, BattleHudUIController> BattleHudUI =>
+            (UIDefinition<BattleHudUIView, BattleHudUIController>)m_definitions["BattleHudUI"];
+
+        /// <summary>
+        /// BattlePauseUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<BattlePauseUIView, BattlePauseUIController> BattlePauseUI =>
+            (UIDefinition<BattlePauseUIView, BattlePauseUIController>)m_definitions["BattlePauseUI"];
+
+        /// <summary>
         /// CurrencySupplyUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<

@@ -81,6 +81,46 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 收集本局已获得的全部强化技能及当前等级（按技能 ID 升序排列，供暂停界面展示）。
+        /// </summary>
+        /// <param name="results">用于接收结果的目标列表（调用前自动清空）。</param>
+        public void CollectAcquiredSkills(List<SkillCandidate> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+
+            results.Clear();
+            foreach (KeyValuePair<int, int> pair in m_acquiredLevels)
+            {
+                if (pair.Value <= 0)
+                {
+                    continue;
+                }
+
+                SkillConfig config;
+                if (m_repository.Skills.TryGetValue(pair.Key, out config) && config != null)
+                {
+                    results.Add(new SkillCandidate(config, pair.Value));
+                }
+            }
+
+            results.Sort(SkillCandidateComparer.Instance);
+        }
+
+        private sealed class SkillCandidateComparer : IComparer<SkillCandidate>
+        {
+            /// <summary>全局唯一比较器实例。</summary>
+            public static readonly SkillCandidateComparer Instance = new SkillCandidateComparer();
+
+            public int Compare(SkillCandidate left, SkillCandidate right)
+            {
+                return left.SkillID.CompareTo(right.SkillID);
+            }
+        }
+
+        /// <summary>
         /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除满级、互斥组、未达解锁关卡/波次及已拥有紫武体验卡）。
         /// </summary>
         /// <param name="count">期望抽取数量（默认 3）。</param>

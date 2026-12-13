@@ -17,13 +17,60 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(12);
+            var definitions = new Dictionary<string, UIDefinition>(15);
             AddDefinitions0(definitions);
             return definitions;
         }
 
         private static void AddDefinitions0(Dictionary<string, UIDefinition> definitions)
         {
+            // 注册 BattleBossWarningUI 的静态界面定义。
+            definitions.Add(
+                "BattleBossWarningUI",
+                new UIDefinitionBuilder<
+                    BattleBossWarningUIView,
+                    BattleBossWarningUIController>("BattleBossWarningUI")
+                    .Location("Prefabs/UI/BattleBossWarningUI/BattleBossWarningUI")
+                    .Layer(UILayer.TOAST)
+                    .Layout(UILayoutMode.Overlay)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.PassThrough)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 BattleHudUI 的静态界面定义。
+            definitions.Add(
+                "BattleHudUI",
+                new UIDefinitionBuilder<BattleHudUIView, BattleHudUIController>("BattleHudUI")
+                    .Location("Prefabs/UI/BattleHudUI/BattleHudUI")
+                    .Layer(UILayer.HUD)
+                    .Layout(UILayoutMode.Overlay)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.PassThrough)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 BattlePauseUI 的静态界面定义。
+            definitions.Add(
+                "BattlePauseUI",
+                new UIDefinitionBuilder<BattlePauseUIView, BattlePauseUIController>("BattlePauseUI")
+                    .Location("Prefabs/UI/BattlePauseUI/BattlePauseUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 CurrencySupplyUI 的静态界面定义。
             definitions.Add(
                 "CurrencySupplyUI",
