@@ -186,12 +186,33 @@ namespace Game.Battle
             if (!m_isRunning ||
                 m_stateMachine == null ||
                 !m_stateMachine.IsCurrentState<BattleRewardChoiceState>() ||
+                m_context.IsClaimAllSkillsRequested ||
                 skillID <= 0)
             {
                 return false;
             }
 
             m_context.PendingSelectedSkillID = skillID;
+            return true;
+        }
+
+        /// <summary>
+        /// 在三选一状态中确认一次性领取当前全部候选技能，随后推进至下一波倒计时。
+        /// </summary>
+        /// <returns>处于三选一状态且存在有效候选技能时返回 true，否则返回 false。</returns>
+        public bool SelectAllSkills()
+        {
+            if (!m_isRunning ||
+                m_stateMachine == null ||
+                !m_stateMachine.IsCurrentState<BattleRewardChoiceState>() ||
+                m_context.CurrentSkillCandidates == null ||
+                m_context.CurrentSkillCandidates.Count <= 0)
+            {
+                return false;
+            }
+
+            m_context.PendingSelectedSkillID = 0;
+            m_context.IsClaimAllSkillsRequested = true;
             return true;
         }
 

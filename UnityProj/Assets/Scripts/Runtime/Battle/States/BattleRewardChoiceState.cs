@@ -21,6 +21,7 @@ namespace Game.Battle
         protected override void OnBattleEnter()
         {
             m_shouldSkip = false;
+            Context.IsClaimAllSkillsRequested = false;
             Context.SkillRerollRemaining = DEFAULTREROLLCOUNT;
             int rolled = Context.RollSkillCandidates(CANDIDATECOUNT);
 
@@ -65,6 +66,17 @@ namespace Game.Battle
                 return;
             }
 
+            if (Context.IsClaimAllSkillsRequested)
+            {
+                // 看视频全部获得：依次挂载/升级当前所有有效候选技能，再进入下一波倒计时。
+                Context.IsClaimAllSkillsRequested = false;
+                Context.PendingSelectedSkillID = 0;
+                ApplyAllCandidateSkills();
+                Context.AdvanceToNextWave();
+                ChangeState<BattleWaveCountdownState>();
+                return;
+            }
+
             if (Context.PendingSelectedSkillID <= 0)
             {
                 return;
@@ -76,6 +88,26 @@ namespace Game.Battle
             Context.SkillSelector?.ApplySkill(Context.PlayerUnit, selectedSkillID);
             Context.AdvanceToNextWave();
             ChangeState<BattleWaveCountdownState>();
+        }
+
+        private void ApplyAllCandidateSkills()
+        {
+            if (Context.SkillSelector == null || Context.PlayerUnit == null || Context.CurrentSkillCandidates == null)
+            {
+                return;
+            }
+
+            int candidateCount = Context.CurrentSkillCandidates.Count;
+            for (int index = 0; index < candidateCount; index++)
+            {
+                SkillCandidate candidate = Context.CurrentSkillCandidates[index];
+                if (candidate.Config == null || candidate.Config.Id <= 0)
+                {
+                    continue;
+                }
+
+                Context.SkillSelector.ApplySkill(Context.PlayerUnit, candidate.Config.Id);
+            }
         }
 
         private static async UniTaskVoid OpenSkillChoiceUIAsync(CancellationToken cancellationToken)

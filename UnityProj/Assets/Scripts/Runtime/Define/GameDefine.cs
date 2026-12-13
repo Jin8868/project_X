@@ -117,6 +117,9 @@ namespace Game
             /// <summary>局内三选一看视频刷新技能激励视频广告位。</summary>
             public const string SKILLREROLL = "reward_skill_reroll";
 
+            /// <summary>局内三选一看视频全部获得技能激励视频广告位。</summary>
+            public const string SKILLCLAIMALL = "reward_skill_claim_all";
+
             /// <summary>战斗失败看视频原地复活激励视频广告位。</summary>
             public const string BATTLEREVIVE = "reward_battle_revive";
         }

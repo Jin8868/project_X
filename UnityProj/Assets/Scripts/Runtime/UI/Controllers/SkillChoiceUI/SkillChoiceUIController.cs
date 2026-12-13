@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     /// <summary>
-    /// 局内波间三选一技能强化界面控制器：展示 3 张品质分色技能卡、支持单次看视频刷新并提交选卡结果给战斗状态机。
+    /// 局内波间三选一技能强化界面控制器：展示 3 张品质分色技能卡、支持看视频刷新与看视频全部获得并提交结果给战斗状态机。
     /// </summary>
     public sealed class SkillChoiceUIController : UIController<SkillChoiceUIView>
     {
@@ -32,7 +32,7 @@ namespace Game.UI
         private IAssetHandle<SpriteAtlas> m_skillAtlasHandle; // 三选一图集资源句柄。
         private SpriteAtlas m_skillAtlas; // 已加载的三选一图集引用。
         private bool m_hasSubmittedSelection; // 防止玩家快速双击导致重复提交选卡。
-        private bool m_isWatchingRefreshAd; // 是否正在播放刷新技能的激励视频广告。
+        private bool m_isWatchingAd; // 是否正在播放刷新或全部获得的激励视频广告。
 
         /// <inheritdoc/>
         protected override void OnCreate()
@@ -41,6 +41,7 @@ namespace Game.UI
             View.BtnCard1?.onClick.AddListener(HandleCard1Clicked);
             View.BtnCard2?.onClick.AddListener(HandleCard2Clicked);
             View.BtnRefresh?.onClick.AddListener(HandleRefreshClicked);
+            View.BtnClaimAll?.onClick.AddListener(HandleClaimAllClicked);
         }
 
         /// <inheritdoc/>
@@ -55,7 +56,7 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingRefreshAd = false;
+            m_isWatchingAd = false;
             RefreshViewContent();
         }
 
@@ -63,7 +64,7 @@ namespace Game.UI
         protected override void OnRefresh(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingRefreshAd = false;
+            m_isWatchingAd = false;
             RefreshViewContent();
         }
 
@@ -102,7 +103,7 @@ namespace Game.UI
         protected override void OnClose()
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingRefreshAd = false;
+            m_isWatchingAd = false;
         }
 
         /// <inheritdoc/>
@@ -128,6 +129,7 @@ namespace Game.UI
             View.BtnCard1?.onClick.RemoveListener(HandleCard1Clicked);
             View.BtnCard2?.onClick.RemoveListener(HandleCard2Clicked);
             View.BtnRefresh?.onClick.RemoveListener(HandleRefreshClicked);
+            View.BtnClaimAll?.onClick.RemoveListener(HandleClaimAllClicked);
 
             m_skillAtlasHandle?.Dispose();
             m_skillAtlasHandle = null;
@@ -186,7 +188,7 @@ namespace Game.UI
                 BindCardSlot(slotIndex, hasCandidate, candidate);
             }
 
-            RefreshRerollButton(context);
+            RefreshActionButtons(context);
         }
 
         private void BindCardSlot(int slotIndex, bool hasCandidate, SkillCandidate candidate)
@@ -274,10 +276,10 @@ namespace Game.UI
             }
         }
 
-        private void RefreshRerollButton(BattleContext context)
+        private void RefreshActionButtons(BattleContext context)
         {
             int remaining = context != null ? context.SkillRerollRemaining : 0;
-            bool canReroll = remaining > 0;
+            bool canReroll = !m_isWatchingAd && remaining > 0;
             if (View.BtnRefresh != null)
             {
                 View.BtnRefresh.interactable = canReroll;
@@ -285,9 +287,50 @@ namespace Game.UI
 
             if (View.TmpRefreshLabel != null)
             {
-                View.TmpRefreshLabel.text = canReroll
-                    ? $"看视频刷新 ({remaining}/1)"
+                View.TmpRefreshLabel.text = remaining > 0
+                    ? $"刷新 ({remaining}/1)"
                     : "本波已刷新";
+            }
+
+            int candidateCount = context?.CurrentSkillCandidates != null ? context.CurrentSkillCandidates.Count : 0;
+            bool showClaimAll = candidateCount > 1;
+            if (View.BtnClaimAll != null)
+            {
+                View.BtnClaimAll.gameObject.SetActive(showClaimAll);
+                View.BtnClaimAll.interactable = showClaimAll && !m_isWatchingAd;
+            }
+
+            if (View.TmpClaimAllLabel != null)
+            {
+                View.TmpClaimAllLabel.text = "全部获得";
+            }
+        }
+
+        private void SetAllInteractive(bool interactable)
+        {
+            if (View.BtnCard0 != null)
+            {
+                View.BtnCard0.interactable = interactable;
+            }
+
+            if (View.BtnCard1 != null)
+            {
+                View.BtnCard1.interactable = interactable;
+            }
+
+            if (View.BtnCard2 != null)
+            {
+                View.BtnCard2.interactable = interactable;
+            }
+
+            if (View.BtnRefresh != null)
+            {
+                View.BtnRefresh.interactable = interactable;
+            }
+
+            if (View.BtnClaimAll != null)
+            {
+                View.BtnClaimAll.interactable = interactable;
             }
         }
 
@@ -391,7 +434,7 @@ namespace Game.UI
 
         private void SubmitCardSelection(int slotIndex)
         {
-            if (m_hasSubmittedSelection || slotIndex < 0 || slotIndex >= m_cardSkillIDs.Length)
+            if (m_hasSubmittedSelection || m_isWatchingAd || slotIndex < 0 || slotIndex >= m_cardSkillIDs.Length)
             {
                 return;
             }
@@ -411,7 +454,7 @@ namespace Game.UI
 
         private void HandleRefreshClicked()
         {
-            if (m_hasSubmittedSelection || m_isWatchingRefreshAd)
+            if (m_hasSubmittedSelection || m_isWatchingAd)
             {
                 return;
             }
@@ -432,12 +475,8 @@ namespace Game.UI
                 return;
             }
 
-            m_isWatchingRefreshAd = true;
-            if (View.BtnRefresh != null)
-            {
-                View.BtnRefresh.interactable = false;
-            }
-
+            m_isWatchingAd = true;
+            SetAllInteractive(false);
             AdManager.Instance.ShowRewardedVideo(
                 GameDefine.AdPlacement.SKILLREROLL,
                 HandleRerollAdFinished);
@@ -445,7 +484,7 @@ namespace Game.UI
 
         private void HandleRerollAdFinished(bool isCompleted)
         {
-            m_isWatchingRefreshAd = false;
+            m_isWatchingAd = false;
             if (m_hasSubmittedSelection)
             {
                 return;
@@ -457,7 +496,65 @@ namespace Game.UI
                 return;
             }
 
-            RefreshRerollButton(BattleFlowManager.Instance.Context);
+            RefreshViewContent();
+        }
+
+        private void HandleClaimAllClicked()
+        {
+            if (m_hasSubmittedSelection || m_isWatchingAd)
+            {
+                return;
+            }
+
+            BattleContext context = BattleFlowManager.Instance.Context;
+            if (context == null || context.CurrentSkillCandidates == null || context.CurrentSkillCandidates.Count <= 0)
+            {
+                return;
+            }
+
+            if (AdManager.Instance == null)
+            {
+                SubmitClaimAllSelection();
+                return;
+            }
+
+            m_isWatchingAd = true;
+            SetAllInteractive(false);
+            AdManager.Instance.ShowRewardedVideo(
+                GameDefine.AdPlacement.SKILLCLAIMALL,
+                HandleClaimAllAdFinished);
+        }
+
+        private void HandleClaimAllAdFinished(bool isCompleted)
+        {
+            m_isWatchingAd = false;
+            if (m_hasSubmittedSelection)
+            {
+                return;
+            }
+
+            if (isCompleted)
+            {
+                SubmitClaimAllSelection();
+                return;
+            }
+
+            RefreshViewContent();
+        }
+
+        private void SubmitClaimAllSelection()
+        {
+            if (m_hasSubmittedSelection)
+            {
+                return;
+            }
+
+            m_hasSubmittedSelection = true;
+            if (!BattleFlowManager.Instance.SelectAllSkills())
+            {
+                m_hasSubmittedSelection = false;
+                RefreshViewContent();
+            }
         }
     }
 }

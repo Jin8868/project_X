@@ -115,6 +115,16 @@ namespace Game.UI
         private TMPro.TMP_Text m_tmpRefreshLabel;
 
         public TMPro.TMP_Text TmpRefreshLabel => m_tmpRefreshLabel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnClaimAll;
+
+        public UnityEngine.UI.Button BtnClaimAll => m_btnClaimAll;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpClaimAllLabel;
+
+        public TMPro.TMP_Text TmpClaimAllLabel => m_tmpClaimAllLabel;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>

@@ -266,6 +266,11 @@ namespace Game.Battle
         public int PendingSelectedSkillID { get; internal set; }
 
         /// <summary>
+        /// 获取或设置玩家是否已通过激励视频确认领取当前全部候选技能。
+        /// </summary>
+        public bool IsClaimAllSkillsRequested { get; internal set; }
+
+        /// <summary>
         /// 获取或设置当前是否有三选一 UI 监听器（为 false 且无 UIManager 时波间三选一自动跳过，不卡住流程）。
         /// </summary>
         public bool HasSkillChoiceUIListener { get; internal set; }
@@ -308,6 +313,7 @@ namespace Game.Battle
             IsQuitRequested = false;
             PauseReturnTarget = EBattlePauseReturnTarget.None;
             IsResumingFromPause = false;
+            IsClaimAllSkillsRequested = false;
             m_clock.ResetForNewSession(keepCurrentSpeed: true);
         }
 
@@ -482,6 +488,7 @@ namespace Game.Battle
         {
             m_skillCandidates.Clear();
             PendingSelectedSkillID = 0;
+            IsClaimAllSkillsRequested = false;
             SkillRerollRemaining = 0;
         }
 
