@@ -30,6 +30,17 @@ namespace Game.Battle
             Context.Simulation?.BulletManager.RecycleAllActiveBullets();
             Context.SceneController?.ClearWaveVisualResidue();
 
+            // 木桩测试关跳过倒计时，直接进入 5 怪静止无限复活测试态。
+            if (Context.IsTrainingSandbox)
+            {
+                Context.CurrentWaveTotalEnemyCount = 5;
+                Context.CurrentWavePendingSpawnCount = 0;
+                m_remainingSeconds = 0f;
+                Context.WaveCountdownRemaining = 0f;
+                AlloyDebug.Log("[BattleFSM] 木桩测试关跳过倒计时，立即开战。");
+                return;
+            }
+
             // 预统计即将开战波次的怪物总数，便于 HUD 在倒计时阶段即展示准确剩余数量。
             int plannedCount = CountWaveMonsters(Context.CurrentWave);
             Context.CurrentWaveTotalEnemyCount = plannedCount;

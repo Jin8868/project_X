@@ -19,11 +19,29 @@ namespace Game.Battle
         private const float REVIVEPUSHBACKY = 3.5f; // 原地复活时将存活怪物向后击退的纵向距离。
         private const float DOORWAYWIDTHRATIO = 0.90f; // 怪物在宽双开门处的横向展开系数。
         private const float DOORWAYDEPTHSTEPY = 0.16f; // 门内纵深错位步长（避免同行重叠）。
+        private const int SANDBOXDUMMYCOUNT = 5; // 木桩测试关固定同屏怪物数量。
+        private const float SANDBOXRESPAWNDELAY = 0.50f; // 木桩怪物击杀后自动复活的延迟秒数。
 
         private static readonly float[] m_laneOffsets =
             new float[] { 0f, -1.50f, 1.50f, -0.75f, 0.75f, -2.10f, 2.10f }; // 怪物从宽双开门横向铺开的 7 路分道偏移。
+        private static readonly Vector2[] m_sandboxPositions = new Vector2[]
+        {
+            new Vector2(-2.1f, -0.4f),
+            new Vector2(2.1f, -0.4f),
+            new Vector2(0.0f, 0.8f),
+            new Vector2(-1.3f, 2.3f),
+            new Vector2(1.3f, 2.3f),
+        }; // 木桩测试关 5 只静止怪物的五点菱形站位（兼顾穿透、闪电链、范围爆裂与全屏冰环测试）。
+        private static readonly int[] m_sandboxMonsterIDs =
+            new int[] { 1001, 1001, 1005, 1001, 1001 }; // 木桩测试关 5 个点位的怪物配置 ID（中间为精英怪）。
+        private static readonly float[] m_sandboxHpScales =
+            new float[] { 6f, 6f, 3f, 6f, 6f }; // 木桩测试关 5 个点位的血量倍率（承伤清晰且击杀节奏明快）。
 
         private readonly List<int> m_pendingMonsterIds = new List<int>(); // 当前波次待刷出的怪物 ID 队列。
+        private readonly CombatUnitBase[] m_sandboxDummies =
+            new CombatUnitBase[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位当前存活怪物引用。
+        private readonly float[] m_sandboxRespawnTimers =
+            new float[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位击杀后的复活倒计时。
         private int m_spawnCursor; // 当前刷怪队列已执行到的索引。
         private float m_spawnTimer; // 距离下一次刷怪的剩余计时（秒）。
         private float m_spawnInterval; // 本波刷怪时间间隔（秒）。
@@ -54,6 +72,20 @@ namespace Game.Battle
                 RestorePlayerForRevive();
                 AlloyDebug.Log($"[BattleFSM] 原地复活继续战斗：波次 ID={waveID}。");
                 Context.ClearReviveFlag();
+                return;
+            }
+
+            // 木桩测试关：清掉常规刷怪队列，立即在 5 个固定点位生成静止且击杀无限复活的测试怪物。
+            if (Context.IsTrainingSandbox)
+            {
+                m_pendingMonsterIds.Clear();
+                m_spawnCursor = 0;
+                Context.HasCurrentWaveBoss = false;
+                Context.CurrentBossDisplayName = string.Empty;
+                Context.CurrentWaveTotalEnemyCount = SANDBOXDUMMYCOUNT;
+                Context.CurrentWavePendingSpawnCount = 0;
+                InitializeSandboxDummies();
+                AlloyDebug.Log("[BattleFSM] 木桩测试关开战：5 只静止测试怪物已就位（击杀后 0.5 秒自动无限复活）。");
                 return;
             }
 
@@ -119,16 +151,24 @@ namespace Game.Battle
 
         private void StepBattleSimulation(float stepDelta)
         {
-            // 1. 按波次刷怪间隔逐只生成怪物并指定朝向城墙的推进方向。
-            TickWaveSpawner(stepDelta);
-
-            // 2. 按安全子步长推进纯 C# 战斗世界（单位行为、移动、子弹与帧末 mark & sweep 清扫）。
             BattleSimulation simulation = Context.Simulation;
             if (simulation == null)
             {
                 return;
             }
 
+            if (Context.IsTrainingSandbox)
+            {
+                TickSandboxDummies(stepDelta);
+                simulation.Step(stepDelta);
+                PinSandboxDummiesToSlots();
+                return;
+            }
+
+            // 1. 按波次刷怪间隔逐只生成怪物并指定朝向城墙的推进方向。
+            TickWaveSpawner(stepDelta);
+
+            // 2. 按安全子步长推进纯 C# 战斗世界（单位行为、移动、子弹与帧末 mark & sweep 清扫）。
             simulation.Step(stepDelta);
 
             // 3. 限制怪物纵向位置不得穿透城墙接触线。
@@ -146,6 +186,95 @@ namespace Game.Battle
             {
                 Context.WaveEndReason = EBattleWaveEndReason.WaveCleared;
             }
+        }
+
+        private void InitializeSandboxDummies()
+        {
+            // 若上一波残留测试怪先清理再按 5 点位重新补齐。
+            for (int index = 0; index < SANDBOXDUMMYCOUNT; index++)
+            {
+                CombatUnitBase existing = m_sandboxDummies[index];
+                if (existing != null && existing.IsAlive)
+                {
+                    existing.MarkForRemoval();
+                }
+
+                m_sandboxDummies[index] = null;
+                m_sandboxRespawnTimers[index] = 0f;
+            }
+
+            Context.Simulation?.UnitManager.SweepMarkedUnits();
+
+            for (int index = 0; index < SANDBOXDUMMYCOUNT; index++)
+            {
+                SpawnSandboxDummyAtSlot(index);
+            }
+        }
+
+        private void TickSandboxDummies(float stepDelta)
+        {
+            for (int index = 0; index < SANDBOXDUMMYCOUNT; index++)
+            {
+                CombatUnitBase dummy = m_sandboxDummies[index];
+                if (dummy != null && dummy.IsAlive)
+                {
+                    m_sandboxRespawnTimers[index] = 0f;
+                    continue;
+                }
+
+                m_sandboxDummies[index] = null;
+                m_sandboxRespawnTimers[index] += stepDelta;
+                if (m_sandboxRespawnTimers[index] >= SANDBOXRESPAWNDELAY)
+                {
+                    m_sandboxRespawnTimers[index] = 0f;
+                    SpawnSandboxDummyAtSlot(index);
+                }
+            }
+        }
+
+        private void PinSandboxDummiesToSlots()
+        {
+            for (int index = 0; index < SANDBOXDUMMYCOUNT; index++)
+            {
+                CombatUnitBase dummy = m_sandboxDummies[index];
+                if (dummy == null || !dummy.IsAlive)
+                {
+                    continue;
+                }
+
+                // 锁定静止木桩坐标与移动意图，确保受击退/冰冻后不会漂离测试视野。
+                dummy.Position = m_sandboxPositions[index];
+                dummy.MarkMovementBlocked();
+            }
+        }
+
+        private void SpawnSandboxDummyAtSlot(int slotIndex)
+        {
+            if (Context.UnitFactory == null || slotIndex < 0 || slotIndex >= SANDBOXDUMMYCOUNT)
+            {
+                return;
+            }
+
+            Vector2 slotPos = m_sandboxPositions[slotIndex];
+            CombatUnitBase dummy = Context.UnitFactory.SpawnUnit(
+                m_sandboxMonsterIDs[slotIndex],
+                slotPos,
+                hpScale: m_sandboxHpScales[slotIndex],
+                atkScale: 0f,
+                defScale: 1f,
+                moveSpeedScale: 0f);
+            if (dummy == null)
+            {
+                return;
+            }
+
+            // 移除移动与攻击行为，让测试木桩原地静止承伤，同时保留全部受击、暴击与 Debuff 效果。
+            dummy.ClearBehaviors();
+            dummy.Attr.SetBaseValue(EAttrType.MoveSpeed, 0f);
+            dummy.ForwardDirection = Vector2.down;
+            dummy.Position = slotPos;
+            dummy.MarkMovementBlocked();
+            m_sandboxDummies[slotIndex] = dummy;
         }
 
         private void BuildSpawnQueue(WaveConfig wave)

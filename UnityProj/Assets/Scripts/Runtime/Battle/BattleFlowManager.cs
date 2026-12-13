@@ -86,7 +86,29 @@ namespace Game.Battle
 
             // 懒初始化状态机并注册全部流程状态，随后挂入框架主循环。
             EnsureStateMachine();
-            m_context.BeginSession(levelID, isFirstClear, HandleCleanupCompleted);
+            m_context.BeginSession(levelID, isFirstClear, HandleCleanupCompleted, isTrainingSandbox: false);
+            m_context.HasSkillChoiceUIListener = SkillChoiceOpened != null;
+            m_isRunning = true;
+            GameLoop.Register(m_stateMachine);
+            m_stateMachine.ChangeState<BattlePrepareState>();
+            return true;
+        }
+
+        /// <summary>
+        /// 启动 5 怪静止无限复活的木桩测试关（跳过倒计时、不耗体力，专用于测试武器/Buff/3 阶觉醒特效）。
+        /// </summary>
+        /// <returns>成功启动返回 true；若已有战斗流程运行中则返回 false。</returns>
+        public bool StartTrainingSandbox()
+        {
+            if (m_isRunning)
+            {
+                AlloyDebug.Warning("[BattleFlow] 关卡流程已在运行中，请先退出当前战斗后再进入木桩测试关。");
+                return false;
+            }
+
+            // 复用 1005 关卡预加载环境（含普通怪 1001 与精英怪 1005 的 Spine 骨架）。
+            EnsureStateMachine();
+            m_context.BeginSession(1005, isFirstClear: false, HandleCleanupCompleted, isTrainingSandbox: true);
             m_context.HasSkillChoiceUIListener = SkillChoiceOpened != null;
             m_isRunning = true;
             GameLoop.Register(m_stateMachine);

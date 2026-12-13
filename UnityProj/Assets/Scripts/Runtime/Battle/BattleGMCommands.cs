@@ -59,6 +59,16 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 进入 5 怪静止无限复活的木桩测试关（专用于测试武器换装、三选一与 3 阶觉醒特效）。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/进入木桩测试关(5怪无限复活)")]
+        public void StartTrainingSandbox()
+        {
+            BattleFlowManager.Instance.StartTrainingSandbox();
+        }
+
+        /// <summary>
         /// 在战斗中一键模拟当前波次清空。
         /// </summary>
         [Preserve]

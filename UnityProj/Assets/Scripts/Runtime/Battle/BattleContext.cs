@@ -42,6 +42,11 @@ namespace Game.Battle
         public bool IsFirstClear { get; private set; }
 
         /// <summary>
+        /// 获取当前是否为 5 怪静止无限复活的木桩测试沙盒关。
+        /// </summary>
+        public bool IsTrainingSandbox { get; private set; }
+
+        /// <summary>
         /// 获取当前加载的关卡配置。
         /// </summary>
         public LevelConfig LevelConfig { get; private set; }
@@ -286,11 +291,16 @@ namespace Game.Battle
         /// <param name="levelID">要进入的关卡 ID。</param>
         /// <param name="isFirstClear">是否按首次通关计算奖励。</param>
         /// <param name="onCleanupCompleted">资源回收完成后执行的回调。</param>
-        public void BeginSession(int levelID, bool isFirstClear, Action onCleanupCompleted)
+        public void BeginSession(
+            int levelID,
+            bool isFirstClear,
+            Action onCleanupCompleted,
+            bool isTrainingSandbox = false)
         {
             // 清空上一局可能残留的波次、结果与标志位。
             LevelID = levelID;
             IsFirstClear = isFirstClear;
+            IsTrainingSandbox = isTrainingSandbox;
             m_onCleanupCompleted = onCleanupCompleted;
             LevelConfig = null;
             m_waves.Clear();
