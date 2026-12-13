@@ -1,43 +1,42 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
-using AlloyFramework;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 namespace Game.Battle
 {
     /// <summary>
-    /// 连锁闪电电弧表现渲染器：基于 LineRenderer + Fx_ChainLightning 横向条带贴图与 UV 滚动，串联弹射目标间电弧。
+    /// 连锁闪电电弧表现渲染器：单道利落折线采用三层同顶点同心渲染（深电蓝外描边 + 电青中层 + 纯白高光芯），
+    /// 并通过宽度曲线使闪电中段明显加粗、两端干脆收束，干净无杂乱重影，与蓝色闪电弹画风完全统一。
     /// </summary>
     public sealed class ChainLightningVfxRenderer : IDisposable
     {
-        private const string LIGHTNINGTEXTURELOCATION = "Textures/Battle/Fx/Fx_ChainLightning"; // 闪电条带贴图地址。
-        private const int SEGMENTCOUNT = 7; // 单条电弧折线段数（含起终点共 8 个顶点）。
-        private const int LIGHTNINGSORTINGORDER = 18; // 闪电电弧世界渲染层级（盖在怪物与常规弹体之上）。
-        private const float BOLTDURATION = 0.24f; // 单次电弧持续秒数。
-        private const float JITTERINTERVAL = 0.045f; // 电弧中段折线抖动刷新间隔（秒）。
+        private const int SEGMENTCOUNT = 6; // 单道闪电的清晰折线段数（含起终点共 7 个顶点，利落不杂乱）。
+        private const int OUTERORDER = 18; // 深电蓝外描边层级。
+        private const int MIDORDER = 19; // 炽亮电青中层层级。
+        private const int COREORDER = 20; // 纯白高压电芯层级。
+        private const float BOLTDURATION = 0.24f; // 单次闪电电弧持续秒数。
+        private const float JITTERINTERVAL = 0.055f; // 电弧折点刷新间隔（秒）。
         private const float BODYOFFSETY = 0.72f; // 将电弧起终点抬升至怪物躯干中心的高度偏移。
-        private const float BOLTWIDTH = 0.44f; // 电弧条带基础宽度（世界单位）。
-        private const float UVSCROLLSPEED = 3.2f; // 闪电贴图横向 UV 滚动速度。
+        private const float OUTERWIDTH = 0.30f; // 外层深电蓝描边中段峰值宽度。
+        private const float MIDWIDTH = 0.21f; // 中层电青主体中段峰值宽度。
+        private const float COREWIDTH = 0.10f; // 内层纯白电芯中段峰值宽度。
 
-        private static readonly Color m_boltStartColor = new Color(0.86f, 0.97f, 1f, 1f); // 闪电亮白青高光色。
-        private static readonly Color m_boltEndColor = new Color(0.54f, 0.78f, 1f, 1f); // 闪电尾端电蓝紫色。
+        private static readonly Color m_outerColor = new Color(0.05f, 0.24f, 0.98f, 1f); // 深电蓝外描边色。
+        private static readonly Color m_midColor = new Color(0.08f, 0.90f, 1f, 1f); // 炽亮电青主体色。
+        private static readonly Color m_coreColor = new Color(1f, 1f, 1f, 1f); // 纯白高光电芯色。
 
         private readonly Transform m_parentRoot; // 电弧对象挂载父节点。
         private readonly IBattleTimeSource m_timeSource; // 战斗时钟源（同步倍速与暂停）。
         private readonly List<LightningBoltItem> m_activeBolts = new List<LightningBoltItem>(12); // 活跃电弧列表。
         private readonly Stack<LightningBoltItem> m_idlePool = new Stack<LightningBoltItem>(12); // 可复用电弧池。
-        private readonly CancellationTokenSource m_disposeCancellation =
-            new CancellationTokenSource(); // 异步贴图加载取消源。
+        private readonly AnimationCurve m_widthProfile; // 中段加粗、两端干脆收尖的共享宽度曲线。
 
-        private IAssetHandle<Texture2D> m_textureHandle; // 闪电条带贴图资源句柄。
-        private Material m_sharedMaterial; // 全部电弧共用的唯一材质（避免实例化打断合批）。
+        private Material m_sharedMaterial; // 全部电弧共用的纯色精灵材质（避免实例化打断合批）。
         private int m_seedCounter; // 伪随机扰动序号。
         private bool m_isDisposed; // 是否已释放。
 
         /// <summary>
-        /// 构造连锁闪电电弧渲染器并异步加载横向条带贴图。
+        /// 构造干净利落的三层同心粗闪电渲染器。
         /// </summary>
         /// <param name="parentRoot">电弧视图挂载根节点。</param>
         /// <param name="timeSource">单一战斗时间源（可为空）。</param>
@@ -45,22 +44,24 @@ namespace Game.Battle
         {
             m_parentRoot = parentRoot;
             m_timeSource = timeSource;
+            // 两端干脆收细（0.38），中段饱满加粗（1.0），呈现极具冲击力的粗闪电轮廓。
+            m_widthProfile = new AnimationCurve(
+                new Keyframe(0f, 0.38f),
+                new Keyframe(0.25f, 0.88f),
+                new Keyframe(0.50f, 1.00f),
+                new Keyframe(0.75f, 0.88f),
+                new Keyframe(1f, 0.38f));
 
             Shader shader = Shader.Find("Sprites/Default");
             if (shader != null)
             {
                 m_sharedMaterial = new Material(shader);
-                m_sharedMaterial.name = "ChainLightningSharedMat";
-            }
-
-            if (m_parentRoot != null && ResourceManager.Instance.IsReady)
-            {
-                LoadTextureAsync().Forget();
+                m_sharedMaterial.name = "ChainLightningCleanMat";
             }
         }
 
         /// <summary>
-        /// 在两个逻辑坐标点之间播放一条带折线抖动与 UV 滚动的连锁闪电电弧。
+        /// 在两个逻辑坐标点之间播放一道中段粗壮、层次干净的蓝白连锁闪电。
         /// </summary>
         /// <param name="fromLogical">起点逻辑坐标。</param>
         /// <param name="toLogical">终点逻辑坐标。</param>
@@ -90,7 +91,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 每帧推进活跃电弧的抖动、UV 滚动与淡出回收。
+        /// 每帧推进活跃电弧的折线微抖与淡出回收。
         /// </summary>
         /// <param name="rawDeltaTime">渲染帧原始间隔时间。</param>
         public void Tick(float rawDeltaTime)
@@ -107,13 +108,6 @@ namespace Game.Battle
             }
 
             float dt = rawDeltaTime * scale;
-            if (m_sharedMaterial != null)
-            {
-                Vector2 offset = m_sharedMaterial.mainTextureOffset;
-                offset.x = (offset.x - dt * UVSCROLLSPEED) % 1f;
-                m_sharedMaterial.mainTextureOffset = offset;
-            }
-
             for (int index = m_activeBolts.Count - 1; index >= 0; index--)
             {
                 LightningBoltItem bolt = m_activeBolts[index];
@@ -126,18 +120,18 @@ namespace Game.Battle
                     continue;
                 }
 
-                float fadeProgress = (bolt.Elapsed - BOLTDURATION * 0.35f) / (BOLTDURATION * 0.65f);
+                float fadeProgress = (bolt.Elapsed - BOLTDURATION * 0.42f) / (BOLTDURATION * 0.58f);
                 float remainingAlpha = 1f - Mathf.Clamp01(fadeProgress);
                 bolt.JitterTimer += dt;
                 if (bolt.JitterTimer >= JITTERINTERVAL)
                 {
                     bolt.JitterTimer = 0f;
-                    bolt.Seed += 13;
+                    bolt.Seed += 17;
                     RebuildBoltGeometry(bolt, remainingAlpha);
                 }
                 else
                 {
-                    ApplyBoltColor(bolt.Line, remainingAlpha);
+                    ApplyBoltVisuals(bolt, remainingAlpha);
                 }
             }
         }
@@ -161,7 +155,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 释放所有电弧节点、共享材质与贴图句柄。
+        /// 释放所有电弧节点与共享材质。
         /// </summary>
         public void Dispose()
         {
@@ -171,9 +165,6 @@ namespace Game.Battle
             }
 
             m_isDisposed = true;
-            m_disposeCancellation.Cancel();
-            m_disposeCancellation.Dispose();
-
             for (int index = 0; index < m_activeBolts.Count; index++)
             {
                 DestroyBolt(m_activeBolts[index]);
@@ -191,38 +182,6 @@ namespace Game.Battle
                 UnityEngine.Object.Destroy(m_sharedMaterial);
                 m_sharedMaterial = null;
             }
-
-            m_textureHandle?.Dispose();
-            m_textureHandle = null;
-        }
-
-        private async UniTaskVoid LoadTextureAsync()
-        {
-            CancellationToken token = m_disposeCancellation.Token;
-            try
-            {
-                IAssetHandle<Texture2D> handle = await ResourceManager.Instance.LoadAssetAsync<Texture2D>(
-                    LIGHTNINGTEXTURELOCATION,
-                    cancellationToken: token);
-                if (m_isDisposed || token.IsCancellationRequested)
-                {
-                    handle.Dispose();
-                    return;
-                }
-
-                m_textureHandle = handle;
-                if (m_sharedMaterial != null && handle.Asset != null)
-                {
-                    m_sharedMaterial.mainTexture = handle.Asset;
-                }
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception exception)
-            {
-                AlloyDebug.Warning($"[ChainLightningVfx] 加载闪电条带贴图失败：{exception.Message}");
-            }
         }
 
         private LightningBoltItem AcquireBolt()
@@ -238,75 +197,108 @@ namespace Game.Battle
 
             GameObject go = new GameObject("ChainLightningBolt");
             go.transform.SetParent(m_parentRoot, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
+
+            LineRenderer outerLine = CreateStrand(go, OUTERWIDTH, OUTERORDER);
+
+            GameObject midGo = new GameObject("MidCyan");
+            midGo.transform.SetParent(go.transform, false);
+            LineRenderer midLine = CreateStrand(midGo, MIDWIDTH, MIDORDER);
+
+            GameObject coreGo = new GameObject("WhiteCore");
+            coreGo.transform.SetParent(go.transform, false);
+            LineRenderer coreLine = CreateStrand(coreGo, COREWIDTH, COREORDER);
+
+            return new LightningBoltItem
+            {
+                Root = go,
+                OuterLine = outerLine,
+                MidLine = midLine,
+                CoreLine = coreLine,
+                Points = new Vector3[SEGMENTCOUNT + 1],
+            };
+        }
+
+        private LineRenderer CreateStrand(GameObject target, float widthMultiplier, int sortingOrder)
+        {
+            LineRenderer line = target.AddComponent<LineRenderer>();
             line.useWorldSpace = true;
             line.positionCount = SEGMENTCOUNT + 1;
-            line.startWidth = BOLTWIDTH;
-            line.endWidth = BOLTWIDTH * 0.72f;
+            line.widthCurve = m_widthProfile;
+            line.widthMultiplier = widthMultiplier;
             line.numCapVertices = 2;
-            line.numCornerVertices = 2;
-            line.textureMode = LineTextureMode.Tile;
-            line.sortingOrder = LIGHTNINGSORTINGORDER;
+            line.numCornerVertices = 0;
+            line.sortingOrder = sortingOrder;
             if (m_sharedMaterial != null)
             {
                 line.sharedMaterial = m_sharedMaterial;
             }
 
-            return new LightningBoltItem
-            {
-                Root = go,
-                Line = line,
-            };
+            return line;
         }
 
         private static void RebuildBoltGeometry(LightningBoltItem bolt, float alpha)
         {
-            LineRenderer line = bolt.Line;
-            if (line == null)
-            {
-                return;
-            }
-
             Vector3 delta = bolt.EndPos - bolt.StartPos;
             float length = delta.magnitude;
             Vector3 perp = length > 0.001f
                 ? new Vector3(-delta.y / length, delta.x / length, 0f)
                 : Vector3.right;
-            float maxOffset = Mathf.Clamp(length * 0.14f, 0.12f, 0.42f);
+            float maxOffset = Mathf.Clamp(length * 0.14f, 0.16f, 0.42f);
 
+            // 交替正负折角生成干脆锐利的锯齿主干，三层同心渲染共用完全一致的顶点。
             for (int index = 0; index <= SEGMENTCOUNT; index++)
             {
                 float t = (float)index / SEGMENTCOUNT;
                 Vector3 point = Vector3.Lerp(bolt.StartPos, bolt.EndPos, t);
                 if (index > 0 && index < SEGMENTCOUNT)
                 {
-                    float hash = Mathf.Sin((bolt.Seed * 19.31f) + (index * 7.73f));
+                    float sign = ((index + bolt.Seed) & 1) == 0 ? 1f : -1f;
+                    float amp = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(bolt.Seed * 13.7f + index * 5.3f));
                     float taper = Mathf.Sin(t * Mathf.PI);
-                    point += perp * (hash * maxOffset * taper);
+                    point += perp * (sign * amp * maxOffset * taper);
                 }
 
-                line.SetPosition(index, point);
+                bolt.Points[index] = point;
             }
 
-            float widthScale = Mathf.Lerp(0.55f, 1f, alpha);
-            line.startWidth = BOLTWIDTH * widthScale;
-            line.endWidth = BOLTWIDTH * 0.72f * widthScale;
-            ApplyBoltColor(line, alpha);
+            if (bolt.OuterLine != null)
+            {
+                bolt.OuterLine.SetPositions(bolt.Points);
+            }
+
+            if (bolt.MidLine != null)
+            {
+                bolt.MidLine.SetPositions(bolt.Points);
+            }
+
+            if (bolt.CoreLine != null)
+            {
+                bolt.CoreLine.SetPositions(bolt.Points);
+            }
+
+            ApplyBoltVisuals(bolt, alpha);
         }
 
-        private static void ApplyBoltColor(LineRenderer line, float alpha)
+        private static void ApplyBoltVisuals(LightningBoltItem bolt, float alpha)
+        {
+            float widthScale = Mathf.Lerp(0.55f, 1.05f, alpha);
+            ApplyStrandStyle(bolt.OuterLine, m_outerColor, OUTERWIDTH * widthScale, alpha);
+            ApplyStrandStyle(bolt.MidLine, m_midColor, MIDWIDTH * widthScale, alpha);
+            ApplyStrandStyle(bolt.CoreLine, m_coreColor, COREWIDTH * widthScale, alpha);
+        }
+
+        private static void ApplyStrandStyle(LineRenderer line, Color baseColor, float width, float alpha)
         {
             if (line == null)
             {
                 return;
             }
 
-            Color c0 = m_boltStartColor;
-            c0.a = alpha;
-            Color c1 = m_boltEndColor;
-            c1.a = alpha * 0.9f;
-            line.startColor = c0;
-            line.endColor = c1;
+            line.widthMultiplier = width;
+            Color c = baseColor;
+            c.a = alpha;
+            line.startColor = c;
+            line.endColor = c;
         }
 
         private static void DestroyBolt(LightningBoltItem bolt)
@@ -315,14 +307,20 @@ namespace Game.Battle
             {
                 UnityEngine.Object.Destroy(bolt.Root);
                 bolt.Root = null;
-                bolt.Line = null;
+                bolt.OuterLine = null;
+                bolt.MidLine = null;
+                bolt.CoreLine = null;
+                bolt.Points = null;
             }
         }
 
         private sealed class LightningBoltItem
         {
-            public GameObject Root; // 电弧节点。
-            public LineRenderer Line; // 电弧渲染组件。
+            public GameObject Root; // 电弧根节点。
+            public LineRenderer OuterLine; // 外层深电蓝描边线。
+            public LineRenderer MidLine; // 中层电青主体线。
+            public LineRenderer CoreLine; // 内层纯白高光电芯线。
+            public Vector3[] Points; // 三层共用的折线顶点缓冲（零 GC 复用）。
             public Vector3 StartPos; // 电弧起点世界坐标。
             public Vector3 EndPos; // 电弧终点世界坐标。
             public float Elapsed; // 当前已播放秒数。

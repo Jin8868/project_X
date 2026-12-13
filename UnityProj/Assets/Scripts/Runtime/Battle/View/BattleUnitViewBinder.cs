@@ -35,8 +35,10 @@ namespace Game.Battle
             public Spine.TrackEntry AttackTrack; // 当前播放中的攻击轨道（用于判完切回待机）。
             public EUnitLocomotionAnim AnimState; // 当前 Spine 动画状态，避免每帧重复重启轨道。
             public SpriteRenderer FreezeRenderer; // 怪物冰冻冰块笼渲染器。
-            public SpriteRenderer BurnRenderer; // 怪物灼烧环绕火焰渲染器。
-            public SpriteRenderer ArmorBreakRenderer; // 怪物破甲酸液碎盾渲染器。
+            public GameObject BurnBadgeRoot; // 怪物头顶灼烧 Debuff 徽章槽位根节点。
+            public SpriteRenderer BurnRenderer; // 怪物灼烧图标渲染器。
+            public GameObject ArmorBreakBadgeRoot; // 怪物头顶破甲 Debuff 徽章槽位根节点。
+            public SpriteRenderer ArmorBreakRenderer; // 怪物破甲图标渲染器。
             public SpriteRenderer VulnRenderer; // 怪物弱点易伤靶环渲染器。
             public SpriteRenderer SlowRenderer; // 怪物脚底减速粘液圈渲染器。
             public bool IsFrozenVisual; // 当前是否处于冰冻定身视觉态。
@@ -48,6 +50,11 @@ namespace Game.Battle
         private const float DEPTHSORTTIEBREAKERSTEP = 0.00001f; // 同坐标单位按 InstanceID 破平局的微量 Z 步长。
         private const int DEPTHSORTTIEBREAKERMOD = 1000; // InstanceID 取模周期，保证 Z 偏移留在极小安全范围内。
         private const string FALLBACKIDLEANIMNAME = "preview"; // 无独立 idle 轨时的兜底待机呼吸动画名。
+        private const float DEBUFFROWBASEY = 1.78f; // 普通/精英怪头顶居中 Debuff 徽章行高度。
+        private const float DEBUFFROWBOSSY = 2.54f; // Boss 头顶血条上方 Debuff 徽章行高度。
+        private const float DEBUFFROWSPACINGX = 0.52f; // 头顶 Debuff 徽章行水平间距。
+        private const float DEBUFFBADGESIZE = 0.46f; // 头顶 Debuff 圆角底框世界尺寸。
+        private const float DEBUFFICONSCALE = 0.28f; // 徽章内部状态图标缩放（256px@200PPU -> 0.36 贴合 0.46 底框）。
         private const string FREEZEFXLOCATION = "Textures/Battle/Fx/Fx_Status_Freeze"; // 冰冻冰块笼贴图地址。
         private const string BURNFXLOCATION = "Textures/Battle/Fx/Fx_Status_Burn"; // 灼烧火焰贴图地址。
         private const string ARMORBREAKFXLOCATION = "Textures/Battle/Fx/Fx_Status_ArmorBreak"; // 破甲碎盾贴图地址。
@@ -73,7 +80,8 @@ namespace Game.Battle
         private Sprite m_armorBreakSprite; // 破甲碎盾精灵。
         private Sprite m_vulnSprite; // 弱点易伤靶环精灵。
         private Sprite m_slowSprite; // 脚底减速粘液圈精灵。
-        private float m_statusAnimClock; // 状态挂件呼吸/旋转动效累计时钟。
+        private Texture2D m_debuffBadgeTexture; // 头顶 Debuff 圆角徽章程序化底框纹理。
+        private Sprite m_debuffBadgeSprite; // 头顶 Debuff 圆角徽章底框精灵。
         private IUnitHitFeedback m_hitFeedback; // 可替换的单位受击视觉反馈策略（默认闪红）。
         private bool m_isDisposed; // 是否已彻底解绑释放。
 
@@ -110,6 +118,11 @@ namespace Game.Battle
             if (m_timeSource != null)
             {
                 m_timeSource.EffectiveTimeScaleChanged += HandleEffectiveTimeScaleChanged;
+            }
+
+            if (m_viewRoot != null)
+            {
+                BuildDebuffBadgeSprite();
             }
 
             if (m_viewRoot != null && ResourceManager.Instance.IsReady)
@@ -181,7 +194,6 @@ namespace Game.Battle
 
             if (scaledDeltaTime > 0f)
             {
-                m_statusAnimClock += scaledDeltaTime;
                 TickStatusVisualAnimations(scaledDeltaTime);
             }
         }
@@ -223,6 +235,17 @@ namespace Game.Battle
             m_armorBreakSprite = null;
             m_vulnSprite = null;
             m_slowSprite = null;
+            if (m_debuffBadgeSprite != null)
+            {
+                UnityEngine.Object.Destroy(m_debuffBadgeSprite);
+                m_debuffBadgeSprite = null;
+            }
+
+            if (m_debuffBadgeTexture != null)
+            {
+                UnityEngine.Object.Destroy(m_debuffBadgeTexture);
+                m_debuffBadgeTexture = null;
+            }
 
             m_hitFeedback?.Clear();
             m_bindings.Clear();
@@ -548,27 +571,35 @@ namespace Game.Battle
                 }
             }
 
-            // 2. 灼烧：环抱式跳动火焰。
-            ToggleStatusRenderer(
+            // 2. 灼烧 & 3. 破甲：统一归入怪物头顶正上方居中排列的红框 Debuff 徽章栏（避免像头上冒火生气）。
+            float badgeRowY = binding.Unit.HasTag(EUnitTag.Boss) ? DEBUFFROWBOSSY : DEBUFFROWBASEY;
+            int activeBadgeCount = (isBurning ? 1 : 0) + (isArmorBroken ? 1 : 0);
+            int badgeCursor = 0;
+
+            float burnOffsetX = ComputeDebuffSlotOffsetX(badgeCursor, activeBadgeCount);
+            if (isBurning)
+            {
+                badgeCursor++;
+            }
+
+            ToggleDebuffBadge(
+                ref binding.BurnBadgeRoot,
                 ref binding.BurnRenderer,
                 binding.ViewTransform,
-                "StatusFx_Burn",
+                "StatusBadge_Burn",
                 m_burnSprite,
                 isBurning,
-                new Vector3(0f, 0.64f, -0.015f),
-                new Vector3(0.95f, 0.95f, 1f),
-                9);
+                new Vector3(burnOffsetX, badgeRowY, -0.025f));
 
-            // 3. 破甲：怪物右上角悬浮酸液碎盾。
-            ToggleStatusRenderer(
+            float armorOffsetX = ComputeDebuffSlotOffsetX(badgeCursor, activeBadgeCount);
+            ToggleDebuffBadge(
+                ref binding.ArmorBreakBadgeRoot,
                 ref binding.ArmorBreakRenderer,
                 binding.ViewTransform,
-                "StatusFx_ArmorBreak",
+                "StatusBadge_ArmorBreak",
                 m_armorBreakSprite,
                 isArmorBroken,
-                new Vector3(0.46f, 1.36f, -0.025f),
-                new Vector3(0.56f, 0.56f, 1f),
-                11);
+                new Vector3(armorOffsetX, badgeRowY, -0.025f));
 
             // 4. 弱点易伤：怪物躯干缓慢旋转亮红靶环。
             ToggleStatusRenderer(
@@ -581,7 +612,7 @@ namespace Game.Battle
                 new Vector3(0.78f, 0.78f, 1f),
                 9);
 
-            // 5. 粘液减速：怪物脚底铺设冒泡粘液水洼（渲染在怪物下方）。
+            // 5. 粘液减速：怪物脚底铺设冒泡粘液水洼（渲染层级 0，严格低于怪物影子 1 与骨架 2）。
             ToggleStatusRenderer(
                 ref binding.SlowRenderer,
                 binding.ViewTransform,
@@ -590,7 +621,7 @@ namespace Game.Battle
                 isSlowed,
                 new Vector3(0f, 0.04f, 0.02f),
                 new Vector3(1.05f, 1.05f, 1f),
-                2);
+                0);
         }
 
         private void ClearUnitStatusVisuals(UnitViewBinding binding)
@@ -611,35 +642,150 @@ namespace Game.Battle
             }
 
             SetRendererActive(binding.FreezeRenderer, false);
-            SetRendererActive(binding.BurnRenderer, false);
-            SetRendererActive(binding.ArmorBreakRenderer, false);
+            SetObjectActive(binding.BurnBadgeRoot, false);
+            SetObjectActive(binding.ArmorBreakBadgeRoot, false);
             SetRendererActive(binding.VulnRenderer, false);
             SetRendererActive(binding.SlowRenderer, false);
         }
 
         private void TickStatusVisualAnimations(float scaledDeltaTime)
         {
-            float burnPulse = 0.94f + 0.09f * Mathf.Sin(m_statusAnimClock * 12f);
-            float armorBob = 0.05f * Mathf.Sin(m_statusAnimClock * 4.5f);
             float vulnRotDelta = 48f * scaledDeltaTime;
 
             foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
             {
                 UnitViewBinding binding = pair.Value;
-                if (binding.BurnRenderer != null && binding.BurnRenderer.gameObject.activeSelf)
-                {
-                    binding.BurnRenderer.transform.localScale = new Vector3(0.95f * burnPulse, 0.95f * burnPulse, 1f);
-                }
-
-                if (binding.ArmorBreakRenderer != null && binding.ArmorBreakRenderer.gameObject.activeSelf)
-                {
-                    binding.ArmorBreakRenderer.transform.localPosition = new Vector3(0.46f, 1.36f + armorBob, -0.025f);
-                }
-
                 if (binding.VulnRenderer != null && binding.VulnRenderer.gameObject.activeSelf)
                 {
                     binding.VulnRenderer.transform.Rotate(0f, 0f, -vulnRotDelta);
                 }
+            }
+        }
+
+        private static float ComputeDebuffSlotOffsetX(int slotIndex, int totalCount)
+        {
+            if (totalCount <= 1)
+            {
+                return 0f;
+            }
+
+            return (slotIndex - (totalCount - 1) * 0.5f) * DEBUFFROWSPACINGX;
+        }
+
+        private void ToggleDebuffBadge(
+            ref GameObject badgeRoot,
+            ref SpriteRenderer iconRenderer,
+            Transform parent,
+            string nodeName,
+            Sprite iconSprite,
+            bool isActive,
+            Vector3 localPosition)
+        {
+            if (!isActive)
+            {
+                SetObjectActive(badgeRoot, false);
+                return;
+            }
+
+            if (badgeRoot == null)
+            {
+                badgeRoot = new GameObject(nodeName);
+                badgeRoot.transform.SetParent(parent, false);
+
+                GameObject bgObj = new GameObject("BadgeBg");
+                bgObj.transform.SetParent(badgeRoot.transform, false);
+                bgObj.transform.localScale = new Vector3(DEBUFFBADGESIZE, DEBUFFBADGESIZE, 1f);
+                SpriteRenderer bgRenderer = bgObj.AddComponent<SpriteRenderer>();
+                bgRenderer.sprite = m_debuffBadgeSprite;
+                bgRenderer.sortingOrder = 10;
+
+                GameObject iconObj = new GameObject("BadgeIcon");
+                iconObj.transform.SetParent(badgeRoot.transform, false);
+                iconObj.transform.localPosition = new Vector3(0f, 0f, -0.002f);
+                iconObj.transform.localScale = new Vector3(DEBUFFICONSCALE, DEBUFFICONSCALE, 1f);
+                iconRenderer = iconObj.AddComponent<SpriteRenderer>();
+                iconRenderer.sortingOrder = 11;
+            }
+
+            badgeRoot.transform.localPosition = localPosition;
+            if (iconRenderer != null && iconSprite != null && iconRenderer.sprite != iconSprite)
+            {
+                iconRenderer.sprite = iconSprite;
+            }
+
+            if (!badgeRoot.activeSelf)
+            {
+                badgeRoot.SetActive(true);
+            }
+        }
+
+        private void BuildDebuffBadgeSprite()
+        {
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[size * size];
+            float inv = 1f / (size - 1);
+
+            Color outlineColor = new Color(0.16f, 0.07f, 0.05f, 0.96f);
+            Color debuffRimColor = new Color(0.92f, 0.25f, 0.16f, 0.96f);
+            Color fillColor = new Color(0.14f, 0.09f, 0.08f, 0.86f);
+
+            // 绘制圆角方形 Debuff 底框：深褐外描边 + 警示暗红内描边 + 深色半透底衬，清晰传递“负面状态图标”语义。
+            const float boxHalf = 0.62f;
+            const float cornerRadius = 0.30f;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = Mathf.Abs(y * inv * 2f - 1f);
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs(x * inv * 2f - 1f);
+                    float dx = Mathf.Max(0f, nx - boxHalf);
+                    float dy = Mathf.Max(0f, ny - boxHalf);
+                    float sdf = Mathf.Sqrt(dx * dx + dy * dy) - cornerRadius;
+
+                    if (sdf > 0.02f)
+                    {
+                        pixels[y * size + x] = Color.clear;
+                        continue;
+                    }
+
+                    float aa = Mathf.Clamp01((0.02f - sdf) * 28f);
+                    Color pixel;
+                    if (sdf > -0.07f)
+                    {
+                        pixel = outlineColor;
+                    }
+                    else if (sdf > -0.15f)
+                    {
+                        pixel = debuffRimColor;
+                    }
+                    else
+                    {
+                        pixel = fillColor;
+                    }
+
+                    pixel.a *= aa;
+                    pixels[y * size + x] = pixel;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            m_debuffBadgeTexture = tex;
+            m_debuffBadgeSprite = Sprite.Create(
+                m_debuffBadgeTexture,
+                new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f),
+                size);
+        }
+
+        private static void SetObjectActive(GameObject target, bool isActive)
+        {
+            if (target != null && target.activeSelf != isActive)
+            {
+                target.SetActive(isActive);
             }
         }
 

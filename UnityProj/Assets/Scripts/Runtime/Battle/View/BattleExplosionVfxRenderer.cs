@@ -16,7 +16,7 @@ namespace Game.Battle
         private const float COREFLASHDURATION = 0.13f; // 核心白金爆闪持续秒数。
         private const float SHOCKWAVEDURATION = 0.34f; // 扩散冲击波环持续秒数。
         private const float GROUNDGLOWDURATION = 0.38f; // 地面热浪余辉持续秒数。
-        private const int GROUNDGLOWORDER = 4; // 地面热浪余辉渲染层级（低于怪物）。
+        private const int GROUNDGLOWORDER = -6; // 地面热浪余辉渲染层级（高于背景 -20，严格低于怪物 2）。
         private const int SHOCKWAVEORDER = 15; // 扩散冲击波环渲染层级。
         private const int PUFFORDER = 16; // 翻滚火球与烟雾渲染层级。
         private const int SPARKORDER = 17; // 飞溅火星渲染层级。

@@ -35,6 +35,7 @@ namespace Game.Battle
         private BattleUnitViewBinder m_unitViewBinder; // 战斗单位表现层绑定器。
         private BattleBulletViewBinder m_bulletViewBinder; // 子弹与特效表现层绑定器。
         private BattleDamageTextPlayer m_damageTextPlayer; // 玩具画风伤害飘字对象池播放器。
+        private HeroWeaponVisualController m_weaponVisualController; // 守墙主角局内武器换装与紫武充能光晕控制器。
         private PlayerUnit m_boundPlayer; // 当前绑定的己方主控单位。
         private IInstanceHandle m_backgroundInstanceHandle; // 动态加载的关卡场景预制体句柄（预留多场景预制体）。
         private IAssetHandle<Sprite> m_fallbackBackgroundHandle; // 兜底动态加载的背景贴图句柄。
@@ -203,7 +204,9 @@ namespace Game.Battle
 
             InitializeSoldierAnimation();
             BindPlayerUnit(context.PlayerUnit);
+            m_weaponVisualController = new HeroWeaponVisualController(m_soldierSpine, context.PlayerUnit);
             SyncSoldierMuzzleOrigin();
+            m_weaponVisualController.TickAndSync(0f);
 
             m_damageTextPlayer = new BattleDamageTextPlayer(BulletRoot);
             if (m_unitViewBinder != null)
@@ -280,6 +283,8 @@ namespace Game.Battle
                 m_unitViewBinder.UnitHealed -= HandleUnitHealed;
             }
 
+            m_weaponVisualController?.Dispose();
+            m_weaponVisualController = null;
             m_damageTextPlayer?.Dispose();
             m_damageTextPlayer = null;
             m_unitViewBinder = null;
@@ -333,9 +338,10 @@ namespace Game.Battle
             m_bulletViewBinder?.SyncTransforms();
             m_damageTextPlayer?.Tick(scaledDeltaTime);
 
-            // 士兵上身朝向自动追踪最近存活敌人，并同步最新枪口世界坐标供下一发子弹从枪口出膛。
+            // 士兵上身朝向自动追踪最近存活敌人，并同步最新枪口世界坐标与手持武器/紫武充能光晕姿态。
             UpdateSoldierAim(scaledDeltaTime);
             SyncSoldierMuzzleOrigin();
+            m_weaponVisualController?.TickAndSync(scaledDeltaTime);
             UpdateCameraShake(Time.deltaTime);
         }
 

@@ -19,7 +19,12 @@ namespace Game.Battle
         private const string DEFAULTMUZZLESPRITESPEC = "Atlas/Battle/ToyRoom:MuzzleFlash"; // 默认枪口闪光精灵规格。
         private const string DEFAULTIMPACTSPRITESPEC = "Atlas/Battle/ToyRoom:Impact"; // 默认命中事件配置回退规格。
         private const string PARABOLAWARNINGSPRITESPEC = "Textures/Battle/Fx/Fx_Status_Vuln"; // 抛物线落点预警环贴图地址。
-        private const int PARABOLAWARNINGSORTINGORDER = 3; // 抛物线落点预警环渲染层级（贴合地面低于怪物）。
+        private const string AWAKEEMBEAMSPRITESPEC = "Textures/Battle/Fx/Fx_Awake_EmBeam"; // 紫电磁炮 3 阶觉醒雷束贴图地址。
+        private const string AWAKESCORCHEDPUDDLESPRITESPEC = "Textures/Battle/Fx/Fx_ScorchedPuddle"; // 紫烈焰熔岩焦土贴图。
+        private const string AWAKEFROSTNOVASPRITESPEC = "Textures/Battle/Fx/Fx_Awake_FrostNova"; // 紫寒霜 3 阶觉醒冰环贴图地址。
+        private const int PARABOLAWARNINGSORTINGORDER = -4; // 抛物线落点预警环渲染层级（贴合地面，严格低于怪物）。
+        private const int FROSTNOVASORTINGORDER = 13; // 全场寒霜冲击波渲染层级。
+        private const int EMBEAMSORTINGORDER = 15; // 紫金贯穿电磁雷束渲染层级（盖在子弹与枪口闪光之上）。
         private const int BULLETSORTINGORDER = 12; // 子弹精灵渲染层级。
         private const int TRAILSORTINGORDER = 11; // 子弹拖尾渲染层级。
         private const int MUZZLEFXSORTINGORDER = 14; // 枪口闪光渲染层级（盖在枪口与弹尾之上）。
@@ -58,6 +63,7 @@ namespace Game.Battle
 
         private ChainLightningVfxRenderer m_chainLightningVfx; // 连锁闪电电弧 LineRenderer 渲染器。
         private BattleExplosionVfxRenderer m_explosionVfx; // 多层程序化范围爆炸特效渲染器。
+        private BattleScorchedZoneVfxRenderer m_scorchedZoneVfx; // 紫榴弹 3 阶觉醒动态多层燃烧焦土渲染器。
         private int m_viewPoolCreatedCount; // 表现层累计新建视图节点总数（用于验证视图池复用）。
         private int m_fxSequence; // 特效生成序号（用于轻微随机化旋转与缩放）。
         private bool m_isDisposed; // 是否已彻底拔除释放。
@@ -84,11 +90,15 @@ namespace Game.Battle
             m_simulation.BulletManager.BulletRecycled += HandleBulletRecycled;
             m_simulation.BulletManager.EffectTriggered += HandleEffectTriggered;
             m_simulation.BulletManager.ChainLightningArcTriggered += HandleChainLightningArcTriggered;
+            m_simulation.AwakeningSystem.EmBeamTriggered += HandleAwakeningEmBeamTriggered;
+            m_simulation.AwakeningSystem.FlameZoneTriggered += HandleAwakeningFlameZoneTriggered;
+            m_simulation.AwakeningSystem.FrostNovaTriggered += HandleAwakeningFrostNovaTriggered;
 
             if (m_viewRoot != null)
             {
                 m_chainLightningVfx = new ChainLightningVfxRenderer(m_viewRoot, m_timeSource);
                 m_explosionVfx = new BattleExplosionVfxRenderer(m_viewRoot, m_timeSource);
+                m_scorchedZoneVfx = new BattleScorchedZoneVfxRenderer(m_viewRoot, m_timeSource);
             }
 
             if (m_viewRoot != null && ResourceManager.Instance.IsReady)
@@ -121,6 +131,7 @@ namespace Game.Battle
 
             m_chainLightningVfx?.Tick(Time.deltaTime);
             m_explosionVfx?.Tick(Time.deltaTime);
+            m_scorchedZoneVfx?.Tick(Time.deltaTime);
 
             foreach (KeyValuePair<Bullet, BulletViewItem> pair in m_activeViews)
             {
@@ -160,6 +171,7 @@ namespace Game.Battle
 
             m_chainLightningVfx?.ClearActiveBolts();
             m_explosionVfx?.ClearActive();
+            m_scorchedZoneVfx?.ClearActive();
 
             foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
             {
@@ -205,11 +217,16 @@ namespace Game.Battle
             m_simulation.BulletManager.BulletRecycled -= HandleBulletRecycled;
             m_simulation.BulletManager.EffectTriggered -= HandleEffectTriggered;
             m_simulation.BulletManager.ChainLightningArcTriggered -= HandleChainLightningArcTriggered;
+            m_simulation.AwakeningSystem.EmBeamTriggered -= HandleAwakeningEmBeamTriggered;
+            m_simulation.AwakeningSystem.FlameZoneTriggered -= HandleAwakeningFlameZoneTriggered;
+            m_simulation.AwakeningSystem.FrostNovaTriggered -= HandleAwakeningFrostNovaTriggered;
 
             m_chainLightningVfx?.Dispose();
             m_chainLightningVfx = null;
             m_explosionVfx?.Dispose();
             m_explosionVfx = null;
+            m_scorchedZoneVfx?.Dispose();
+            m_scorchedZoneVfx = null;
 
             foreach (KeyValuePair<Bullet, SpriteRenderer> pair in m_activeLandingWarnings)
             {
@@ -522,6 +539,99 @@ namespace Game.Battle
             m_chainLightningVfx?.SpawnArc(fromPoint, toPoint);
         }
 
+        private void HandleAwakeningEmBeamTriggered(Vector2 origin, Vector2 direction, float beamLength)
+        {
+            if (m_isDisposed || m_viewRoot == null)
+            {
+                return;
+            }
+
+            Sprite sprite = GetCachedOrRequestSprite(AWAKEEMBEAMSPRITESPEC);
+            if (sprite == null)
+            {
+                return;
+            }
+
+            Vector2 unitDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.up;
+            Vector2 center = origin + unitDir * (beamLength * 0.5f);
+            Vector3 boundsSize = sprite.bounds.size;
+            float scaleX = 3.2f / Mathf.Max(0.1f, boundsSize.x);
+            float scaleY = beamLength / Mathf.Max(0.1f, boundsSize.y);
+
+            BattleFxPlayer fxPlayer = AcquireFxPlayer();
+            Transform fxTf = fxPlayer.transform;
+            fxTf.position = new Vector3(center.x, center.y, -0.04f);
+            float angleDeg = Mathf.Atan2(unitDir.y, unitDir.x) * Mathf.Rad2Deg - 90f;
+            fxTf.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+
+            fxPlayer.PlaySprite(
+                sprite: sprite,
+                duration: 0.42f,
+                timeSource: m_timeSource,
+                color: new Color(1f, 1f, 1f, 0.96f),
+                startScale: new Vector3(scaleX * 0.35f, scaleY, 1f),
+                peakScale: new Vector3(scaleX * 1.15f, scaleY, 1f),
+                endScale: new Vector3(scaleX * 0.10f, scaleY, 1f),
+                sortingOrder: EMBEAMSORTINGORDER,
+                onCompleted: HandleFxCompleted,
+                peakNormalizedTime: 0.20f,
+                fadeStartNormalizedTime: 0.48f);
+        }
+
+        private void HandleAwakeningFlameZoneTriggered(Vector2 center, float radius, float duration)
+        {
+            if (m_isDisposed || m_viewRoot == null)
+            {
+                return;
+            }
+
+            Sprite puddleSprite = GetCachedOrRequestSprite(AWAKESCORCHEDPUDDLESPRITESPEC);
+            if (puddleSprite != null)
+            {
+                m_scorchedZoneVfx?.SetPuddleSprite(puddleSprite);
+            }
+
+            m_scorchedZoneVfx?.SpawnZone(center, radius, duration);
+        }
+
+        private void HandleAwakeningFrostNovaTriggered(Vector2 center, float radius)
+        {
+            if (m_isDisposed || m_viewRoot == null)
+            {
+                return;
+            }
+
+            Sprite sprite = GetCachedOrRequestSprite(AWAKEFROSTNOVASPRITESPEC);
+            if (sprite == null)
+            {
+                return;
+            }
+
+            Vector3 boundsSize = sprite.bounds.size;
+            float maxExtent = Mathf.Max(0.1f, Mathf.Max(boundsSize.x, boundsSize.y));
+            float startScale = 2.4f / maxExtent;
+            float peakScale = (radius * 1.55f) / maxExtent;
+            float endScale = (radius * 1.85f) / maxExtent;
+
+            BattleFxPlayer fxPlayer = AcquireFxPlayer();
+            Transform fxTf = fxPlayer.transform;
+            fxTf.position = new Vector3(center.x, center.y, -0.03f);
+            fxTf.rotation = Quaternion.identity;
+
+            fxPlayer.PlaySprite(
+                sprite: sprite,
+                duration: 0.62f,
+                timeSource: m_timeSource,
+                color: new Color(0.92f, 0.98f, 1f, 0.95f),
+                startScale: new Vector3(startScale, startScale, 1f),
+                peakScale: new Vector3(peakScale, peakScale, 1f),
+                endScale: new Vector3(endScale, endScale, 1f),
+                sortingOrder: FROSTNOVASORTINGORDER,
+                onCompleted: HandleFxCompleted,
+                peakNormalizedTime: 0.55f,
+                fadeStartNormalizedTime: 0.45f);
+        }
+
         private void SpawnParabolaLandingWarning(Bullet bullet)
         {
             if (m_viewRoot == null || bullet == null)
@@ -693,8 +803,11 @@ namespace Game.Battle
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Frost", "Bullet_Frost");
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Gatling", "Bullet_Gatling");
 
-                // 同步预加载抛物线落点预警特效贴图，避免首发射击缺图。
+                // 同步预加载抛物线落点预警与紫武 3 阶觉醒终极特效贴图，避免首次触发缺图。
                 LoadSpriteSpecAsync(PARABOLAWARNINGSPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(AWAKEEMBEAMSPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(AWAKESCORCHEDPUDDLESPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(AWAKEFROSTNOVASPRITESPEC, targetView: null).Forget();
 
                 // 若在图集就绪前已有活跃子弹生成，立即补齐精灵显示。
                 Sprite dartSprite;
@@ -769,6 +882,12 @@ namespace Game.Battle
                 if (loadedSprite != null)
                 {
                     m_spriteCache[spriteSpec] = loadedSprite;
+                    if (!m_isDisposed &&
+                        string.Equals(spriteSpec, AWAKESCORCHEDPUDDLESPRITESPEC, StringComparison.Ordinal))
+                    {
+                        m_scorchedZoneVfx?.SetPuddleSprite(loadedSprite);
+                    }
+
                     if (!m_isDisposed && targetView != null && targetView.SpriteRenderer != null)
                     {
                         targetView.SpriteRenderer.sprite = loadedSprite;
@@ -824,8 +943,8 @@ namespace Game.Battle
                 case 2004: // 抛物线炸弹
                 case 2007: // 烈焰榴弹
                     return 0.68f;
-                case 2006: // 电磁脉冲球
-                    return 0.60f;
+                case 2006: // 电磁脉冲闪电束
+                    return 0.85f;
                 case 2002: // 泡泡弹
                 case 2008: // 寒霜水晶弹
                 case 2009: // 玩具水枪水弹
