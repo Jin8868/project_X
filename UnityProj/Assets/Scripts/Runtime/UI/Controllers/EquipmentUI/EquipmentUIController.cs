@@ -22,6 +22,7 @@ namespace Game.UI
         private const string SLOTBLUELOCATION = "Atlas/UI/EquipmentUI/SlotBlue"; // 蓝色品质底框地址。
         private const string SLOTPURPLELOCATION = "Atlas/UI/EquipmentUI/SlotPurple"; // 紫色品质底框地址。
         private const string PURPLEGLOWLOCATION = "Atlas/UI/Common/PurpleGlowFrame"; // 紫装流光边框地址。
+        private const string ICONSTARLOCATION = "Atlas/UI/Common/IconStar"; // 已激活金色星图标地址。
 
         private static readonly EEquipmentSlot[] m_slotOrder =
         {
@@ -54,6 +55,7 @@ namespace Game.UI
         private Sprite m_slotBlueSprite; // 缓存蓝框精灵。
         private Sprite m_slotPurpleSprite; // 缓存紫框精灵。
         private Sprite m_purpleGlowSprite; // 缓存紫装流光精灵。
+        private Sprite m_starActiveSprite; // 缓存已激活金色星精灵。
 
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
@@ -231,6 +233,11 @@ namespace Game.UI
             {
                 m_purpleGlowSprite = await CurrencyIconCache.TryLoadSpriteAsync(PURPLEGLOWLOCATION, cancellationToken);
             }
+
+            if (m_starActiveSprite == null)
+            {
+                m_starActiveSprite = await CurrencyIconCache.TryLoadSpriteAsync(ICONSTARLOCATION, cancellationToken);
+            }
         }
 
         private void SubscribeModels()
@@ -321,6 +328,7 @@ namespace Game.UI
                         equipped,
                         ResolveQualityFrame(equipped.Quality),
                         m_purpleGlowSprite,
+                        m_starActiveSprite,
                         false);
                     LoadCellIconAsync(cell, equipped.Uid, equipped.ConfigID, version, token).Forget();
                 }
@@ -345,6 +353,7 @@ namespace Game.UI
                     item,
                     ResolveQualityFrame(item.Quality),
                     m_purpleGlowSprite,
+                    m_starActiveSprite,
                     HandleSlotOrBagCellClicked));
             }
 

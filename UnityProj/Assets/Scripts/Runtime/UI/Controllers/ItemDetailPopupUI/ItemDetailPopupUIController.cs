@@ -20,6 +20,9 @@ namespace Game.UI
         private const string SLOTBLUELOCATION = "Atlas/UI/EquipmentUI/SlotBlue"; // 蓝色品质底框地址。
         private const string SLOTPURPLELOCATION = "Atlas/UI/EquipmentUI/SlotPurple"; // 紫色品质底框地址。
         private const string PURPLEGLOWLOCATION = "Atlas/UI/Common/PurpleGlowFrame"; // 紫装外围流光贴图地址。
+        private const string ICONSTARLOCATION = "Atlas/UI/Common/IconStar"; // 已激活金色星图标地址。
+        private const string ICONSTAREMPTYLOCATION = "Atlas/UI/Common/IconStarEmpty"; // 未激活灰色星图标地址。
+        private const int MAXDETAILSTARS = 3; // 详情页图标顶部最大星槽数量。
         private const string GREENQUALITYHEX = "#84F56B"; // 绿装富文本配色。
         private const string BLUEQUALITYHEX = "#4DC8FF"; // 蓝装富文本配色。
         private const string PURPLEQUALITYHEX = "#EB9EFF"; // 紫装富文本配色。
@@ -27,8 +30,6 @@ namespace Game.UI
         private const string UNEQUIPPEDSTATUSHEX = "#ABA69E"; // 未穿戴状态富文本柔和灰配色。
         private const string WEAPONTRAITLABELHEX = "#5CE8FF"; // 武器自带特性标签亮青配色。
         private const string MULTISHOTVALUEHEX = "#FFD84D"; // 多弹道射速高亮亮金配色。
-        private const string FILLEDSTARHEX = "#FFE066"; // 已点亮升阶实心星亮金配色。
-        private const string EMPTYSTARHEX = "#8C7A68"; // 未点亮升阶空心星暖灰配色。
 
         private static readonly Color m_greenQualityColor = new Color(0.52f, 0.96f, 0.42f, 1f); // 绿装标题配色。
         private static readonly Color m_blueQualityColor = new Color(0.30f, 0.78f, 1f, 1f); // 蓝装标题配色。
@@ -50,6 +51,10 @@ namespace Game.UI
         private Sprite m_slotBlueSprite; // 缓存的蓝框精灵。
         private Sprite m_slotPurpleSprite; // 缓存的紫框精灵。
         private Sprite m_purpleGlowSprite; // 缓存的紫装流光精灵。
+        private Sprite m_starActiveSprite; // 缓存的已激活金色星精灵。
+        private Sprite m_starEmptySprite; // 缓存的未激活灰色星精灵。
+        private GameObject m_detailStarRow; // 装备图标顶部星级图片行容器。
+        private UnityEngine.UI.Image[] m_detailStarImages; // 装备图标顶部复用的 3 颗星图标。
 
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
@@ -58,6 +63,7 @@ namespace Game.UI
             View.BtnBackdrop?.onClick.AddListener(HandleCloseClicked);
             View.BtnEquipToggle?.onClick.AddListener(HandleEquipToggleClicked);
             View.BtnOpenUpgrade?.onClick.AddListener(HandleOpenUpgradeClicked);
+            CachePrefabDetailStarRow();
         }
 
         // 每次打开前预加载品质底框与紫装流光精灵。
@@ -199,6 +205,18 @@ namespace Game.UI
             {
                 m_purpleGlowSprite = await CurrencyIconCache.TryLoadSpriteAsync(PURPLEGLOWLOCATION, cancellationToken);
             }
+
+            if (m_starActiveSprite == null)
+            {
+                m_starActiveSprite = await CurrencyIconCache.TryLoadSpriteAsync(ICONSTARLOCATION, cancellationToken);
+            }
+
+            if (m_starEmptySprite == null)
+            {
+                m_starEmptySprite = await CurrencyIconCache.TryLoadSpriteAsync(
+                    ICONSTAREMPTYLOCATION,
+                    cancellationToken);
+            }
         }
 
         private void SubscribeModels()
@@ -292,14 +310,12 @@ namespace Game.UI
             if (View.TmpLevelAndStars != null)
             {
                 View.TmpLevelAndStars.gameObject.SetActive(true);
-                string starText = BuildStarSummary(snapshot.AscendTier, snapshot.MaxAscend);
-                View.TmpLevelAndStars.text = string.IsNullOrEmpty(starText)
-                    ? $"Lv.{snapshot.Level}/{snapshot.MaxLevel}"
-                    : $"Lv.{snapshot.Level}/{snapshot.MaxLevel}   {starText}";
+                View.TmpLevelAndStars.text = $"Lv.{snapshot.Level}/{snapshot.MaxLevel}";
             }
 
-            // 2. 品质底框、紫装流光与装备图标。
+            // 2. 品质底框、紫装流光、顶部双态星槽与装备图标。
             ApplyFrameAndGlow(ResolveQualityFrame(snapshot.Quality), snapshot.Quality == EEquipmentQuality.Purple);
+            ApplyDetailStarBar(snapshot.AscendTier, snapshot.MaxAscend);
             LoadIconIfNeeded(true, snapshot.ConfigID, forceReloadIcon);
 
             // 2.5 武器自带特性独立卡片（紧跟装备名称下方，无锁图标，与 3 阶觉醒彻底分离）。
@@ -463,6 +479,7 @@ namespace Game.UI
             bool isPurpleShard = m_targetID == GameDefine.ItemID.PURPLEFRAGMENT;
             Sprite frame = isPurpleShard ? m_slotPurpleSprite : m_slotGraySprite;
             ApplyFrameAndGlow(frame, isPurpleShard);
+            ApplyDetailStarBar(0, 0);
             LoadIconIfNeeded(false, m_targetID, forceReloadIcon);
 
             if (View.GoWeaponTraitBox != null)
@@ -600,22 +617,73 @@ namespace Game.UI
             }
         }
 
-        private static string BuildStarSummary(int currentTier, int maxTier)
+        private void ApplyDetailStarBar(int currentTier, int maxTier)
         {
-            if (maxTier <= 0)
+            if (m_detailStarRow == null || m_detailStarImages == null)
             {
-                return string.Empty;
+                return;
             }
 
-            int filled = Mathf.Clamp(currentTier, 0, maxTier);
-            int empty = maxTier - filled;
-            string filledPart = filled > 0
-                ? $"<color={FILLEDSTARHEX}>{new string('★', filled)}</color>"
-                : string.Empty;
-            string emptyPart = empty > 0
-                ? $"<color={EMPTYSTARHEX}>{new string('☆', empty)}</color>"
-                : string.Empty;
-            return filledPart + emptyPart;
+            int clampedMax = Mathf.Clamp(maxTier, 0, m_detailStarImages.Length);
+            int clampedCurrent = Mathf.Clamp(currentTier, 0, clampedMax);
+            if (clampedMax <= 0)
+            {
+                m_detailStarRow.SetActive(false);
+                return;
+            }
+
+            m_detailStarRow.SetActive(true);
+            m_detailStarRow.transform.SetAsLastSibling();
+
+            for (int index = 0; index < m_detailStarImages.Length; index++)
+            {
+                UnityEngine.UI.Image starImg = m_detailStarImages[index];
+                if (starImg == null)
+                {
+                    continue;
+                }
+
+                bool isSlotVisible = index < clampedMax;
+                starImg.gameObject.SetActive(isSlotVisible);
+                if (!isSlotVisible)
+                {
+                    continue;
+                }
+
+                bool isActivated = index < clampedCurrent;
+                Sprite targetSprite = isActivated ? m_starActiveSprite : m_starEmptySprite;
+                if (targetSprite != null)
+                {
+                    starImg.sprite = targetSprite;
+                }
+
+                starImg.enabled = starImg.sprite != null;
+                starImg.color = Color.white;
+            }
+        }
+
+        private void CachePrefabDetailStarRow()
+        {
+            if (View == null || View.ImgQualityFrame == null || View.ImgQualityFrame.transform.parent == null)
+            {
+                return;
+            }
+
+            Transform rowTf = View.ImgQualityFrame.transform.parent.Find("DetailTopStarRow");
+            if (rowTf == null)
+            {
+                return;
+            }
+
+            m_detailStarRow = rowTf.gameObject;
+            m_detailStarImages = new UnityEngine.UI.Image[MAXDETAILSTARS];
+            for (int index = 0; index < MAXDETAILSTARS; index++)
+            {
+                Transform starTf = rowTf.Find($"Star_{index + 1}");
+                m_detailStarImages[index] = starTf != null ? starTf.GetComponent<UnityEngine.UI.Image>() : null;
+            }
+
+            m_detailStarRow.SetActive(false);
         }
 
         private static string BuildSubAttrSummary(EquipmentItemSnapshot snapshot)

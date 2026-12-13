@@ -12,15 +12,19 @@ namespace Game.UI
     /// </summary>
     public sealed class EquipmentSlotCell : MonoBehaviour
     {
+        private const int MAXSTARCOUNT = 3; // 装备星级图标行最大星数上限。
+
         private static readonly Color m_emptyIconColor = new Color(1f, 1f, 1f, 0.28f); // 空槽位占位图标半透明色。
         private static readonly Color m_activeIconColor = Color.white; // 正常装备图标不透明色。
 
         private Button m_button; // 格子根部按钮。
         private Image m_frameImage; // 格子品质底框图片。
         private Image m_iconImage; // 中心装备图标图片。
-        private TMP_Text m_levelText; // 底部等级与星标文本。
+        private TMP_Text m_levelText; // 底部纯等级文本。
         private GameObject m_equippedBadge; // 右上角已穿戴角标对象。
         private Image m_purpleGlowImage; // 紫装外围呼吸流光叠加图（运行时按需创建）。
+        private GameObject m_starRowObject; // 图标顶部居中展示已激活星级的图片行。
+        private Image[] m_starImages; // 星级行内复用的 3 颗星图标组件。
         private Sprite m_defaultPlaceholderIcon; // 槽位为空时显示的默认部位剪影图标。
         private int m_boundUid; // 当前绑定的装备实例 Uid（0 表示空槽）。
         private EEquipmentSlot m_boundSlot; // 所属装备槽位（用于空槽提示）。
@@ -67,6 +71,8 @@ namespace Game.UI
             Transform equippedTf = transform.Find("Equipped");
             m_equippedBadge = equippedTf != null ? equippedTf.gameObject : null;
 
+            CachePrefabStarRow();
+
             if (m_button != null)
             {
                 m_button.onClick.AddListener(HandleClicked);
@@ -76,16 +82,18 @@ namespace Game.UI
         }
 
         /// <summary>
-        /// 绑定真实装备快照并刷新品质底框、等级星标、已穿戴角标及紫装流光。
+        /// 绑定真实装备快照并刷新品质底框、顶部图片星标、底部纯等级、已穿戴角标及紫装流光。
         /// </summary>
         /// <param name="snapshot">目标装备只读领域快照。</param>
         /// <param name="frameSprite">品质对应的底框精灵。</param>
         /// <param name="purpleGlowSprite">紫装外围流光贴图。</param>
+        /// <param name="starSprite">已激活金色星图标精灵。</param>
         /// <param name="showEquippedBadge">是否显示右上角已穿戴角标。</param>
         public void BindEquipment(
             EquipmentItemSnapshot snapshot,
             Sprite frameSprite,
             Sprite purpleGlowSprite,
+            Sprite starSprite,
             bool showEquippedBadge)
         {
             m_boundUid = snapshot.Uid;
@@ -103,10 +111,7 @@ namespace Game.UI
             if (m_levelText != null)
             {
                 m_levelText.gameObject.SetActive(true);
-                string starPrefix = BuildStarPrefix(snapshot.AscendTier);
-                m_levelText.text = string.IsNullOrEmpty(starPrefix)
-                    ? $"Lv.{snapshot.Level}"
-                    : $"{starPrefix} Lv.{snapshot.Level}";
+                m_levelText.text = $"Lv.{snapshot.Level}";
             }
 
             if (m_equippedBadge != null)
@@ -115,6 +120,7 @@ namespace Game.UI
             }
 
             SetPurpleGlowActive(snapshot.Quality == EEquipmentQuality.Purple, purpleGlowSprite);
+            SetActiveStars(snapshot.AscendTier, starSprite);
         }
 
         /// <summary>
@@ -146,6 +152,7 @@ namespace Game.UI
             }
 
             SetPurpleGlowActive(false, null);
+            SetActiveStars(0, null);
         }
 
         /// <summary>
@@ -218,24 +225,63 @@ namespace Game.UI
             m_purpleGlowImage.gameObject.SetActive(true);
         }
 
-        private static string BuildStarPrefix(int ascendTier)
+        private void SetActiveStars(int ascendTier, Sprite starSprite)
         {
-            if (ascendTier <= 0)
+            if (m_starRowObject == null || m_starImages == null)
             {
-                return string.Empty;
+                return;
             }
 
-            if (ascendTier == 1)
+            int activeCount = Mathf.Clamp(ascendTier, 0, m_starImages.Length);
+            if (activeCount <= 0)
             {
-                return "★";
+                m_starRowObject.SetActive(false);
+                return;
             }
 
-            if (ascendTier == 2)
+            m_starRowObject.SetActive(true);
+            // 始终置顶于图标与紫装流光之上，使激活星清晰醒目地位于装备图标顶部。
+            m_starRowObject.transform.SetAsLastSibling();
+
+            for (int index = 0; index < m_starImages.Length; index++)
             {
-                return "★★";
+                Image starImg = m_starImages[index];
+                if (starImg == null)
+                {
+                    continue;
+                }
+
+                bool isVisible = index < activeCount;
+                starImg.gameObject.SetActive(isVisible);
+                if (isVisible)
+                {
+                    if (starSprite != null)
+                    {
+                        starImg.sprite = starSprite;
+                    }
+
+                    starImg.color = Color.white;
+                }
+            }
+        }
+
+        private void CachePrefabStarRow()
+        {
+            Transform rowTf = transform.Find("TopStarRow");
+            if (rowTf == null)
+            {
+                return;
             }
 
-            return "★★★";
+            m_starRowObject = rowTf.gameObject;
+            m_starImages = new Image[MAXSTARCOUNT];
+            for (int index = 0; index < MAXSTARCOUNT; index++)
+            {
+                Transform starTf = rowTf.Find($"Star_{index + 1}");
+                m_starImages[index] = starTf != null ? starTf.GetComponent<Image>() : null;
+            }
+
+            m_starRowObject.SetActive(false);
         }
 
         private void HandleClicked()

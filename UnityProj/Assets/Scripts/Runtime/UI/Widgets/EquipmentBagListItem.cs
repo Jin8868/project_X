@@ -22,6 +22,9 @@ namespace Game.UI
         /// <summary>紫装外围流光贴图。</summary>
         public readonly Sprite PurpleGlowSprite;
 
+        /// <summary>已激活金色星图标精灵。</summary>
+        public readonly Sprite StarSprite;
+
         /// <summary>点击格子时的具名回调（参数：装备实例 Uid）。</summary>
         public readonly Action<int> OnClicked;
 
@@ -31,16 +34,19 @@ namespace Game.UI
         /// <param name="snapshot">装备只读领域快照。</param>
         /// <param name="frameSprite">品质底框精灵。</param>
         /// <param name="purpleGlowSprite">紫装外围流光贴图。</param>
+        /// <param name="starSprite">已激活金色星图标精灵。</param>
         /// <param name="onClicked">点击具名回调。</param>
         public EquipmentBagItemData(
             EquipmentItemSnapshot snapshot,
             Sprite frameSprite,
             Sprite purpleGlowSprite,
+            Sprite starSprite,
             Action<int> onClicked)
         {
             Snapshot = snapshot;
             FrameSprite = frameSprite;
             PurpleGlowSprite = purpleGlowSprite;
+            StarSprite = starSprite;
             OnClicked = onClicked;
         }
     }
@@ -81,6 +87,7 @@ namespace Game.UI
                 itemData.Snapshot,
                 itemData.FrameSprite,
                 itemData.PurpleGlowSprite,
+                itemData.StarSprite,
                 false);
 
             m_iconCts = new CancellationTokenSource();
