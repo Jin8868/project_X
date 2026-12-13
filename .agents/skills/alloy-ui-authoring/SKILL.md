@@ -17,7 +17,14 @@ description: >-
    - **`UnityProj/Assets/Res/Prefabs/UI/` 严格只允许存放 `UIRoot` 与挂载唯一 `UIView` 的完整业务界面预制体**：框架菜单 `★AlloyFramework★/UI/校验全部界面绑定`（`UIBindingGenerator.ValidateAll`）会扫描该目录下所有预制体（除 `UIRoot` 外）并强制要求根节点挂载唯一 `UIView`。
    - 每个业务界面独立成目录，统一放置在 `UnityProj/Assets/Res/Prefabs/UI/<UIName>/<UIName>.prefab`（如 `HomeUI/HomeUI.prefab`、`VictoryUI/VictoryUI.prefab`）。
    - 界面名必须以 `UI` 结尾且为合法 PascalCase C# 标识符（UI 生成器窗口 `UIAuthoringWindow` 依赖 `EndsWith("UI")` 识别尚未生成过脚本的新界面）。
-   - **公共复用组件、列表项模板与非页面 UI 子预制体严禁放入 `Assets/Res/Prefabs/UI/`**，必须统一放置在 `UnityProj/Assets/Res/Prefabs/UIWidgets/` 下按模块分目录存放（如 `UIWidgets/Common/MainTabs.prefab`、`UIWidgets/Common/CurrencyHeader.prefab`、`UIWidgets/EquipmentUI/EquipmentItem.prefab`、`UIWidgets/VictoryUI/RewardItem.prefab`），其根节点不挂载 `UIView`，外层界面以嵌套 PrefabInstance（GUID 引用）方式复用。
+   - **公共复用组件、列表项模板与非页面 UI 子预制体严禁放入 `Assets/Res/Prefabs/UI/`**，必须统一放置在 `UnityProj/Assets/Res/Prefabs/UIWidgets/` 下按模块分目录存放（如 `UIWidgets/Common/MainTabs.prefab`、`UIWidgets/Common/CurrencyHeader.prefab`、`UIWidgets/Common/btn_superbig.prefab`、`UIWidgets/Common/btn_large.prefab`、`UIWidgets/Common/btn_medium.prefab`、`UIWidgets/Common/btn_small.prefab`、`UIWidgets/EquipmentUI/EquipmentItem.prefab`、`UIWidgets/VictoryUI/RewardItem.prefab`），其根节点不挂载 `UIView`，外层界面以嵌套 PrefabInstance（GUID 引用）方式复用。
+   - **禁止手动生成 `.meta` 文件**：新建预制体、脚本、材质、贴图或目录等任何 Unity 资源时，**严禁手工创建 `.meta` 文件**，统一交由用户在 Unity Editor 刷新/编译时自动生成；仅在 Unity 已生成 `.meta` 后按需调整导入参数。
+   - **四档统一按钮规格**：项目内业务交互按钮统一采用 `UIWidgets/Common/` 下固定四档预制体，避免各界面按钮尺寸随意不一：
+     - `btn_superbig.prefab`（**560 × 176**，`ppu = 1.0`，主字号 `52pt` / 副行 `36pt`）：主界面超大主入口 CTA（如双行「开始战斗 + 关卡名」）。
+     - `btn_large.prefab`（**440 × 144**，`ppu = 1.18`，主字号 `44pt` / 副行 `34pt`）：全屏双列大按钮与单按钮主 CTA（如抽卡界面 `btn_Draw1`/`btn_Draw10`/`btn_FreeDraw1`/`btn_FreeDraw10`、「确认领取」「提升装备」「看视频刷新」）。
+     - `btn_medium.prefab`（**360 × 104**，`ppu = 1.55`，字号 `38pt`）：弹窗双按钮并排主操作（如「返回大厅 / 原地复活」「穿戴 / 提升装备」「退出战斗 / 继续战斗」「取消 / 确认」）。
+     - `btn_small.prefab`（**220 × 80**，`ppu = 1.95`，字号 `30pt`）：列表行内按钮、次级操作按钮、顶部/角落快捷按钮（如补给购买/看视频、重置/分解、一键穿戴/分解装备、跳过）。
+     - 四档预制体均内置 `LayoutElement` 锁定尺寸，以及居中布局下的可选 `Icon`（默认隐藏）与 `Label`（`TMP_Font.mat` + `#22100D` 粗描边 + `AutoSize`）；其中 `btn_large` 与 `btn_superbig` 额外内置默认隐藏的副行 `SubContent`（`SubIcon` + `SubLabel`），开启后即可零改结构支持双行价格/关卡按钮。
    - YooAsset 资源地址按 `Assets/Res/` 相对路径自动去扩展名生成，例如 `Prefabs/UI/HomeUI/HomeUI`。
 
 2. **标准层级与根节点组件**
@@ -96,7 +103,8 @@ AlloyFramework 的 `UIBindingGenerator` 递归扫描预制体整棵子树，凡�
 3. 预制体根节点 `<UIName>View` 组件的 YAML 序列化字段（嵌套预制体组件需同步维护 `stripped` 存根）全部指向正确 `fileID`；
 4. `<UIName>Controller.cs` 继承 `UIController<<UIName>View>`（或 `UIController<<UIName>View, TData>`）；
 5. `UIAuthoringSettings.asset` 与 `GameUI.Definitions.g.cs` / `GameUI.Properties.g.cs` 同步注册（`GameUI` 内条目按 `UIName` 字典序排列）；
-6. 回到 Unity 后执行 `★AlloyFramework★/UI/校验全部界面绑定` 确认零报错。
+6. 离线修改 `.prefab` YAML 后必须核验无空行、无同行粘连（如两条 `- component:` 写在同一行）、无悬空 `fileID`；
+7. 回到 Unity 后执行 `★AlloyFramework★/UI/校验全部界面绑定` 确认零报错。
 
 ---
 

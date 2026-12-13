@@ -110,4 +110,5 @@ description: >-
 - [ ] 所有文本共享唯一主字体 `AlibabaPuHuiTi-Medium SDF.asset` 与唯一共享材质 `TMP_Font.mat`，无私建新描边材质。
 - [ ] 需要描边/阴影的 UI 文本已挂载 `TMPVertexOutlineUGUI`，代码中未访问会克隆材质的 `fontMaterial`。
 - [ ] `Assets/Res/Fonts/` 目录保持干净，仅含静态 `.asset` 与外部 `_Atlas.png`（iOS/Android/WebGL 为 `ASTC 5×5`、`Quality = 100`、线性无 Mipmap），不含未使用的 `.ttf/.otf`。
+- [ ] 新建任何字体、材质或纹理资产均未手工生成 `.meta` 文件（交由 Unity Editor 刷新自动生成）。
 - [ ] `TMP_Font.mat` 的 `_MainTex`、`_TextureWidth/Height`、`_GradientScale` 与当前静态图集完全一致，进入/退出 Play Mode 后字体 `.asset` 与 `.mat` 不再在 Git 中变脏。

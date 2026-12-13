@@ -107,6 +107,6 @@ node ".agents/skills/codex-art-pipeline/scripts/run_codex.mjs" `
 2. **用户确认**：将新生成的美术图与 UI 效果图整理展示给用户确认，**未获确认前不推进对应界面的 Unity 预制体落地**。
 3. **迭代追改**：如有修改意见，优先使用 `--resume <threadId>` / `codex_resume` 在原会话中精修。
 4. **工程集成**：
-   - 将确认通过的图片落入规范目录（`UnityProj/Assets/Res/...`），配置 Sprite / 9-slice / 压缩设置；
+   - 将确认通过的图片落入规范目录（`UnityProj/Assets/Res/...`），**严禁手工生成 `.meta` 文件**，等待用户在 Unity 刷新/编译自动生成 `.meta` 后再按需配置 Sprite / 9-slice / 压缩设置；
    - 依据 `alloy-ui-authoring` 与 `tmp-font-standard` 搭建或更新 UI 预制体；
    - 编写 C# View/Controller 与业务逻辑，并执行 `AGENTS.md` 中的静态规范检查。
