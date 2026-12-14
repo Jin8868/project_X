@@ -238,3 +238,33 @@ MonoBehaviour:
     m_openMode: 0
     m_navigation: 0
     m_pauseCovered: 0
+  - m_prefabGuid: e7f63a4f9c8b61a4490f239ebed0fd75
+    m_uiName: SevenDayUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/SevenDayUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/SevenDayUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0
+  - m_prefabGuid: 288170afa0315c240a5ec421fcbf5c0f
+    m_uiName: WheelUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/WheelUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/WheelUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0

@@ -59,6 +59,8 @@ namespace Game.UI
                 : null;
             View.BtnStart?.onClick.AddListener(HandleStartClicked);
             View.BtnSettings?.onClick.AddListener(HandleSettingsClicked);
+            View.BtnCheckIn?.onClick.AddListener(HandleCheckInClicked);
+            View.BtnWheel?.onClick.AddListener(HandleWheelClicked);
             View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
         }
@@ -151,6 +153,8 @@ namespace Game.UI
             UnsubscribeModels();
             View.BtnStart?.onClick.RemoveListener(HandleStartClicked);
             View.BtnSettings?.onClick.RemoveListener(HandleSettingsClicked);
+            View.BtnCheckIn?.onClick.RemoveListener(HandleCheckInClicked);
+            View.BtnWheel?.onClick.RemoveListener(HandleWheelClicked);
             View.BtnTabDraw?.onClick.RemoveListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
         }
@@ -299,6 +303,60 @@ namespace Game.UI
         private void HandleSaveReset()
         {
             RefreshStageView();
+        }
+
+        private void HandleCheckInClicked()
+        {
+            OpenSevenDayAsync().Forget();
+        }
+
+        private void HandleWheelClicked()
+        {
+            OpenWheelAsync().Forget();
+        }
+
+        private async UniTaskVoid OpenSevenDayAsync()
+        {
+            if (m_isOpeningPopup || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isOpeningPopup = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.SevenDayUI);
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[HomeUI] 打开七日签到弹窗失败：{exception}");
+            }
+            finally
+            {
+                m_isOpeningPopup = false;
+            }
+        }
+
+        private async UniTaskVoid OpenWheelAsync()
+        {
+            if (m_isOpeningPopup || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isOpeningPopup = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.WheelUI);
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[HomeUI] 打开幸运转盘弹窗失败：{exception}");
+            }
+            finally
+            {
+                m_isOpeningPopup = false;
+            }
         }
 
         private void HandleStartClicked()

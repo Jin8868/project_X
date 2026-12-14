@@ -77,14 +77,14 @@ namespace Game.UI
         public TMPro.TMP_Text TmpDraw10Cost => m_tmpDraw10Cost;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnFreeDraw1;
+        private AlloyFramework.UI.UIAdButton m_adbtnFreeDraw1;
 
-        public UnityEngine.UI.Button BtnFreeDraw1 => m_btnFreeDraw1;
+        public AlloyFramework.UI.UIAdButton AdbtnFreeDraw1 => m_adbtnFreeDraw1;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnFreeDraw10;
+        private AlloyFramework.UI.UIAdButton m_adbtnFreeDraw10;
 
-        public UnityEngine.UI.Button BtnFreeDraw10 => m_btnFreeDraw10;
+        public AlloyFramework.UI.UIAdButton AdbtnFreeDraw10 => m_adbtnFreeDraw10;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.GameObject m_goCurrencyHeader;

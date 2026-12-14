@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using AlloyFramework;
+using AlloyFramework.Ads;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Battle;
@@ -38,7 +39,7 @@ namespace Game.UI
         protected override void OnCreate()
         {
             View.BtnReturn?.onClick.AddListener(HandleReturnClicked);
-            View.BtnDoubleReward?.onClick.AddListener(HandleDoubleRewardClicked);
+            View.AdbtnDoubleReward?.AddListener(HandleDoubleRewardAdFinished);
             if (View.GoRewardItemTemplate != null)
             {
                 View.GoRewardItemTemplate.SetActive(false);
@@ -129,7 +130,7 @@ namespace Game.UI
             DestroyAllRewardCards();
             m_rewardEntries.Clear();
             View.BtnReturn?.onClick.RemoveListener(HandleReturnClicked);
-            View.BtnDoubleReward?.onClick.RemoveListener(HandleDoubleRewardClicked);
+            View.AdbtnDoubleReward?.RemoveListener(HandleDoubleRewardAdFinished);
         }
 
         private void RefreshRewards()
@@ -155,11 +156,13 @@ namespace Game.UI
             }
 
             IReadOnlyList<ItemReward> rewards = BattleFlowManager.Instance.Context.PendingRewards;
+            RefreshDoubleRewardButtonState();
             if (rewards == null || rewards.Count == 0)
             {
                 return;
             }
 
+            int multiplier = BattleFlowManager.Instance.Context.HasClaimedDoubleVictoryRewards ? 2 : 1;
             InventoryModel inventoryModel = ModelManager.Instance != null
                 ? ModelManager.Instance.Get<InventoryModel>()
                 : null;
@@ -173,10 +176,11 @@ namespace Game.UI
                 }
 
                 bool isPurpleFragment = reward.ItemId == GameDefine.ItemID.PURPLEFRAGMENT;
+                int displayCount = reward.Count * multiplier;
                 RewardPopupEntry entry = new RewardPopupEntry(
                     ERewardDisplayKind.Item,
                     reward.ItemId,
-                    reward.Count,
+                    displayCount,
                     isPurpleFragment,
                     isPurpleFragment ? EEquipmentQuality.Purple : EEquipmentQuality.Green);
                 m_rewardEntries.Add(entry);
@@ -406,15 +410,65 @@ namespace Game.UI
             }
         }
 
+        private void RefreshDoubleRewardButtonState()
+        {
+            BattleContext context = BattleFlowManager.Instance.Context;
+            bool hasRewards = context.PendingRewards != null && context.PendingRewards.Count > 0;
+            bool canDouble = hasRewards && !context.HasClaimedDoubleVictoryRewards && !context.IsTrainingSandbox;
+            if (View.AdbtnDoubleReward != null)
+            {
+                View.AdbtnDoubleReward.SetVisible(canDouble);
+                View.AdbtnDoubleReward.Interactable = canDouble && !View.AdbtnDoubleReward.IsPlaying;
+            }
+        }
+
         private void HandleReturnClicked()
         {
+            if (View.AdbtnDoubleReward != null && View.AdbtnDoubleReward.IsPlaying)
+            {
+                return;
+            }
+
             BattleFlowManager.Instance.ConfirmExitResult();
         }
 
-        private void HandleDoubleRewardClicked()
+        private void HandleDoubleRewardAdFinished(bool isCompleted)
         {
-            // 暂由激励视频回调挂点占位，确认后直接按双倍结算并退出关卡。
-            BattleFlowManager.Instance.ConfirmExitResult();
+            if (isCompleted)
+            {
+                GrantDoubleRewardsAndRefresh();
+                return;
+            }
+
+            RefreshDoubleRewardButtonState();
+        }
+
+        private void GrantDoubleRewardsAndRefresh()
+        {
+            BattleContext context = BattleFlowManager.Instance.Context;
+            if (context.HasClaimedDoubleVictoryRewards)
+            {
+                RefreshDoubleRewardButtonState();
+                return;
+            }
+
+            context.HasClaimedDoubleVictoryRewards = true;
+            // 基础 1 倍已在进入结算状态时发放入包，此处看视频额外补发 1 倍（无每日次数限制）。
+            IReadOnlyList<ItemReward> rewards = context.PendingRewards;
+            if (rewards != null && ModelManager.Instance != null)
+            {
+                InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+                for (int index = 0; index < rewards.Count; index++)
+                {
+                    ItemReward reward = rewards[index];
+                    if (reward != null && reward.ItemId > 0 && reward.Count > 0)
+                    {
+                        inventoryModel.AddItem(reward.ItemId, reward.Count);
+                    }
+                }
+            }
+
+            RefreshRewards();
         }
     }
 }

@@ -7,9 +7,9 @@ namespace Game.UI
         // <alloy-generated-bindings>
         // 此区块由 AlloyFramework UI 生成器维护，请勿手动修改。
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnDoubleReward;
+        private AlloyFramework.UI.UIAdButton m_adbtnDoubleReward;
 
-        public UnityEngine.UI.Button BtnDoubleReward => m_btnDoubleReward;
+        public AlloyFramework.UI.UIAdButton AdbtnDoubleReward => m_adbtnDoubleReward;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnReturn;

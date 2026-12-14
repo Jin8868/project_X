@@ -32,7 +32,6 @@ namespace Game.UI
         private IAssetHandle<SpriteAtlas> m_skillAtlasHandle; // 三选一图集资源句柄。
         private SpriteAtlas m_skillAtlas; // 已加载的三选一图集引用。
         private bool m_hasSubmittedSelection; // 防止玩家快速双击导致重复提交选卡。
-        private bool m_isWatchingAd; // 是否正在播放刷新或全部获得的激励视频广告。
 
         /// <inheritdoc/>
         protected override void OnCreate()
@@ -40,8 +39,8 @@ namespace Game.UI
             View.BtnCard0?.onClick.AddListener(HandleCard0Clicked);
             View.BtnCard1?.onClick.AddListener(HandleCard1Clicked);
             View.BtnCard2?.onClick.AddListener(HandleCard2Clicked);
-            View.BtnRefresh?.onClick.AddListener(HandleRefreshClicked);
-            View.BtnClaimAll?.onClick.AddListener(HandleClaimAllClicked);
+            View.AdbtnRefresh?.AddListener(HandleRerollAdFinished);
+            View.AdbtnClaimAll?.AddListener(HandleClaimAllAdFinished);
         }
 
         /// <inheritdoc/>
@@ -56,7 +55,6 @@ namespace Game.UI
         protected override void OnInitData(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingAd = false;
             RefreshViewContent();
         }
 
@@ -64,7 +62,6 @@ namespace Game.UI
         protected override void OnRefresh(UIEmptyData data)
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingAd = false;
             RefreshViewContent();
         }
 
@@ -103,7 +100,6 @@ namespace Game.UI
         protected override void OnClose()
         {
             m_hasSubmittedSelection = false;
-            m_isWatchingAd = false;
         }
 
         /// <inheritdoc/>
@@ -128,8 +124,8 @@ namespace Game.UI
             View.BtnCard0?.onClick.RemoveListener(HandleCard0Clicked);
             View.BtnCard1?.onClick.RemoveListener(HandleCard1Clicked);
             View.BtnCard2?.onClick.RemoveListener(HandleCard2Clicked);
-            View.BtnRefresh?.onClick.RemoveListener(HandleRefreshClicked);
-            View.BtnClaimAll?.onClick.RemoveListener(HandleClaimAllClicked);
+            View.AdbtnRefresh?.RemoveListener(HandleRerollAdFinished);
+            View.AdbtnClaimAll?.RemoveListener(HandleClaimAllAdFinished);
 
             m_skillAtlasHandle?.Dispose();
             m_skillAtlasHandle = null;
@@ -278,11 +274,12 @@ namespace Game.UI
 
         private void RefreshActionButtons(BattleContext context)
         {
+            bool isWatchingAd = IsWatchingAnyAd();
             int remaining = context != null ? context.SkillRerollRemaining : 0;
-            bool canReroll = !m_isWatchingAd && remaining > 0;
-            if (View.BtnRefresh != null)
+            bool canReroll = !isWatchingAd && remaining > 0;
+            if (View.AdbtnRefresh != null)
             {
-                View.BtnRefresh.interactable = canReroll;
+                View.AdbtnRefresh.Interactable = canReroll;
             }
 
             if (View.TmpRefreshLabel != null)
@@ -294,16 +291,22 @@ namespace Game.UI
 
             int candidateCount = context?.CurrentSkillCandidates != null ? context.CurrentSkillCandidates.Count : 0;
             bool showClaimAll = candidateCount > 1;
-            if (View.BtnClaimAll != null)
+            if (View.AdbtnClaimAll != null)
             {
-                View.BtnClaimAll.gameObject.SetActive(showClaimAll);
-                View.BtnClaimAll.interactable = showClaimAll && !m_isWatchingAd;
+                View.AdbtnClaimAll.SetVisible(showClaimAll);
+                View.AdbtnClaimAll.Interactable = showClaimAll && !isWatchingAd;
             }
 
             if (View.TmpClaimAllLabel != null)
             {
                 View.TmpClaimAllLabel.text = "全部获得";
             }
+        }
+
+        private bool IsWatchingAnyAd()
+        {
+            return (View.AdbtnRefresh != null && View.AdbtnRefresh.IsPlaying) ||
+                (View.AdbtnClaimAll != null && View.AdbtnClaimAll.IsPlaying);
         }
 
         private void SetAllInteractive(bool interactable)
@@ -323,14 +326,14 @@ namespace Game.UI
                 View.BtnCard2.interactable = interactable;
             }
 
-            if (View.BtnRefresh != null)
+            if (View.AdbtnRefresh != null)
             {
-                View.BtnRefresh.interactable = interactable;
+                View.AdbtnRefresh.Interactable = interactable;
             }
 
-            if (View.BtnClaimAll != null)
+            if (View.AdbtnClaimAll != null)
             {
-                View.BtnClaimAll.interactable = interactable;
+                View.AdbtnClaimAll.Interactable = interactable;
             }
         }
 
@@ -434,7 +437,7 @@ namespace Game.UI
 
         private void SubmitCardSelection(int slotIndex)
         {
-            if (m_hasSubmittedSelection || m_isWatchingAd || slotIndex < 0 || slotIndex >= m_cardSkillIDs.Length)
+            if (m_hasSubmittedSelection || IsWatchingAnyAd() || slotIndex < 0 || slotIndex >= m_cardSkillIDs.Length)
             {
                 return;
             }
@@ -452,39 +455,8 @@ namespace Game.UI
             }
         }
 
-        private void HandleRefreshClicked()
-        {
-            if (m_hasSubmittedSelection || m_isWatchingAd)
-            {
-                return;
-            }
-
-            BattleContext context = BattleFlowManager.Instance.Context;
-            if (context == null || context.SkillRerollRemaining <= 0)
-            {
-                return;
-            }
-
-            if (AdManager.Instance == null)
-            {
-                if (BattleFlowManager.Instance.TryRerollSkillChoices())
-                {
-                    RefreshViewContent();
-                }
-
-                return;
-            }
-
-            m_isWatchingAd = true;
-            SetAllInteractive(false);
-            AdManager.Instance.ShowRewardedVideo(
-                GameDefine.AdPlacement.SKILLREROLL,
-                HandleRerollAdFinished);
-        }
-
         private void HandleRerollAdFinished(bool isCompleted)
         {
-            m_isWatchingAd = false;
             if (m_hasSubmittedSelection)
             {
                 return;
@@ -499,35 +471,8 @@ namespace Game.UI
             RefreshViewContent();
         }
 
-        private void HandleClaimAllClicked()
-        {
-            if (m_hasSubmittedSelection || m_isWatchingAd)
-            {
-                return;
-            }
-
-            BattleContext context = BattleFlowManager.Instance.Context;
-            if (context == null || context.CurrentSkillCandidates == null || context.CurrentSkillCandidates.Count <= 0)
-            {
-                return;
-            }
-
-            if (AdManager.Instance == null)
-            {
-                SubmitClaimAllSelection();
-                return;
-            }
-
-            m_isWatchingAd = true;
-            SetAllInteractive(false);
-            AdManager.Instance.ShowRewardedVideo(
-                GameDefine.AdPlacement.SKILLCLAIMALL,
-                HandleClaimAllAdFinished);
-        }
-
         private void HandleClaimAllAdFinished(bool isCompleted)
         {
-            m_isWatchingAd = false;
             if (m_hasSubmittedSelection)
             {
                 return;

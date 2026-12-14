@@ -10,7 +10,7 @@ namespace Game.Data
     public sealed class PlayerSaveData
     {
         /// <summary>存档结构版本号，用于后续迁移兼容。</summary>
-        public int SchemaVersion = 4;
+        public int SchemaVersion = 5;
 
         /// <summary>背景音乐是否开启。</summary>
         public bool MusicEnabled = true;
@@ -53,6 +53,27 @@ namespace Game.Data
 
         /// <summary>玩家背包内全部正式装备实例清单（含已穿戴与未穿戴装备）。</summary>
         public List<EquipmentSaveEntry> Equipments = new List<EquipmentSaveEntry>();
+
+        /// <summary>幸运转盘上次按凌晨 5:00 刷新的日期键（yyyyMMdd）。</summary>
+        public string WheelDailyResetDateKey;
+
+        /// <summary>幸运转盘当日已使用的免费抽奖次数。</summary>
+        public int WheelDailyFreeUsed;
+
+        /// <summary>幸运转盘当日已使用的看视频抽奖次数。</summary>
+        public int WheelDailyAdUsed;
+
+        /// <summary>幸运转盘历史累计抽奖次数。</summary>
+        public int WheelTotalSpins;
+
+        /// <summary>七日签到上次计入登录天数的凌晨 5:00 日期键（yyyyMMdd）。</summary>
+        public string SevenDayLastLoginDateKey;
+
+        /// <summary>七日签到累计登录天数（1~7）。</summary>
+        public int SevenDayLoginDays = 1;
+
+        /// <summary>七日签到已领取天数位掩码（bit 0~6 对应第 1~7 天）。</summary>
+        public int SevenDayClaimedMask;
     }
 
     /// <summary>

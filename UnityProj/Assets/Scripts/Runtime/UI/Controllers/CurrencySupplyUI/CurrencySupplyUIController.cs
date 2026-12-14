@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using AlloyFramework;
+using AlloyFramework.Ads;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Config;
@@ -146,6 +147,7 @@ namespace Game.UI
             ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
             ModelManager.Instance.Get<StaminaModel>().StaminaChanged += HandleStaminaChanged;
             ModelManager.Instance.Get<CurrencySupplyModel>().SupplyStateChanged += HandleSupplyStateChanged;
+            AdManager.RewardedVideoEnabledChanged += HandleRewardedVideoSwitchChanged;
             m_isSubscribed = true;
         }
 
@@ -160,7 +162,13 @@ namespace Game.UI
             ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
             ModelManager.Instance.Get<StaminaModel>().StaminaChanged -= HandleStaminaChanged;
             ModelManager.Instance.Get<CurrencySupplyModel>().SupplyStateChanged -= HandleSupplyStateChanged;
+            AdManager.RewardedVideoEnabledChanged -= HandleRewardedVideoSwitchChanged;
             m_isSubscribed = false;
+        }
+
+        private void HandleRewardedVideoSwitchChanged(bool isEnabled)
+        {
+            RefreshView(true);
         }
 
         private void RefreshView(bool reloadIcons)
@@ -227,6 +235,11 @@ namespace Game.UI
             for (int index = 0; index < m_offerSnapshots.Count; index++)
             {
                 CurrencySupplyOfferSnapshot snapshot = m_offerSnapshots[index];
+                if (snapshot.SupplyType == ECurrencySupplyType.RewardedVideo && !AdManager.IsRewardedVideoEnabled)
+                {
+                    continue;
+                }
+
                 CurrencySupplyOfferItem item = AcquireOfferItem(templateComponent);
                 item.gameObject.name = $"OfferItem_{snapshot.OfferID}";
                 item.transform.SetAsLastSibling();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using AlloyFramework;
+using AlloyFramework.Ads;
 using AlloyFramework.GM;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
@@ -253,6 +254,66 @@ namespace Game.Data
             };
             RewardPopupUIData popupData = new RewardPopupUIData(entries, "恭喜获得", "测试活动奖励发放");
             UIManager.Instance.OpenAsync(GameUI.RewardPopupUI, popupData).Forget();
+        }
+
+        /// <summary>
+        /// 立即重置今日幸运转盘的免费次数与看视频抽奖次数，便于反复验收转盘动效与音效。
+        /// </summary>
+        [Preserve]
+        [GMCommand("活动/重置转盘今日次数")]
+        public void ResetWheelToday()
+        {
+            if (ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            ModelManager.Instance.Get<WheelModel>().ResetTodayForDebug();
+            AlloyDebug.Log("[InventoryGM] 已重置今日幸运转盘次数（免费 1 次 + 看视频 1 次）。");
+        }
+
+        /// <summary>
+        /// 将七日签到累计登录天数向前推进 1 天（最高 7 天），便于快速验收 7 天全部奖励。
+        /// </summary>
+        [Preserve]
+        [GMCommand("活动/推进七日签到+1天")]
+        public void AdvanceSevenDayLogin()
+        {
+            if (ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            int days = ModelManager.Instance.Get<SevenDayModel>().AdvanceOneDayForDebug();
+            AlloyDebug.Log($"[InventoryGM] 七日签到已推进至第 {days} 天。");
+        }
+
+        /// <summary>
+        /// 重置七日签到进度回到第 1 天未领取状态。
+        /// </summary>
+        [Preserve]
+        [GMCommand("活动/重置七日签到")]
+        public void ResetSevenDayLogin()
+        {
+            if (ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            ModelManager.Instance.Get<SevenDayModel>().ResetForDebug();
+            AlloyDebug.Log("[InventoryGM] 七日签到已重置至第 1 天未领取状态。");
+        }
+
+        /// <summary>
+        /// 切换全局激励视频按钮显示开关，关闭时自动隐藏全项目所有统一视频按钮。
+        /// </summary>
+        [Preserve]
+        [GMCommand("广告/切换全局视频按钮开关")]
+        public void ToggleRewardVideoSwitch()
+        {
+            bool enabled = !AdManager.IsRewardedVideoEnabled;
+            AdManager.SetRewardedVideoEnabled(enabled);
+            AlloyDebug.Log($"[InventoryGM] 全局激励视频按钮开关已切换为：{(enabled ? "开启" : "关闭（隐藏）")}。");
         }
 
         private static void AddAndLog(int itemID, long count)

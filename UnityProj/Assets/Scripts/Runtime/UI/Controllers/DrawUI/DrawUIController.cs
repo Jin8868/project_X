@@ -43,8 +43,8 @@ namespace Game.UI
             View.AnimationEventReceived += View.PlayRevealSound;
             View.BtnDraw1?.onClick.AddListener(HandleDraw1Clicked);
             View.BtnDraw10?.onClick.AddListener(HandleDraw10Clicked);
-            View.BtnFreeDraw1?.onClick.AddListener(HandleFreeDraw1Clicked);
-            View.BtnFreeDraw10?.onClick.AddListener(HandleFreeDraw10Clicked);
+            View.AdbtnFreeDraw1?.AddListener(HandleFreeDraw1AdFinished);
+            View.AdbtnFreeDraw10?.AddListener(HandleFreeDraw10AdFinished);
             View.BtnTabHome?.onClick.AddListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
         }
@@ -150,8 +150,8 @@ namespace Game.UI
             View.AnimationEventReceived -= View.PlayRevealSound;
             View.BtnDraw1?.onClick.RemoveListener(HandleDraw1Clicked);
             View.BtnDraw10?.onClick.RemoveListener(HandleDraw10Clicked);
-            View.BtnFreeDraw1?.onClick.RemoveListener(HandleFreeDraw1Clicked);
-            View.BtnFreeDraw10?.onClick.RemoveListener(HandleFreeDraw10Clicked);
+            View.AdbtnFreeDraw1?.RemoveListener(HandleFreeDraw1AdFinished);
+            View.AdbtnFreeDraw10?.RemoveListener(HandleFreeDraw10AdFinished);
             View.BtnTabHome?.onClick.RemoveListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
         }
@@ -334,14 +334,14 @@ namespace Game.UI
                 View.BtnDraw10.interactable = interactable;
             }
 
-            if (View.BtnFreeDraw1 != null)
+            if (View.AdbtnFreeDraw1 != null)
             {
-                View.BtnFreeDraw1.interactable = freeSingleInteractable;
+                View.AdbtnFreeDraw1.Interactable = freeSingleInteractable;
             }
 
-            if (View.BtnFreeDraw10 != null)
+            if (View.AdbtnFreeDraw10 != null)
             {
-                View.BtnFreeDraw10.interactable = interactable;
+                View.AdbtnFreeDraw10.Interactable = interactable;
             }
         }
 
@@ -399,33 +399,30 @@ namespace Game.UI
             PlayDrawRewardsAsync(result.Rewards).Forget();
         }
 
-        private void HandleFreeDraw1Clicked()
+        private void HandleFreeDraw1AdFinished(bool isCompleted)
         {
-            if (IsDrawBusy())
+            if (!isCompleted || IsDrawBusy())
             {
+                RefreshBannerView(false);
                 return;
             }
 
-            // 先加锁并禁用按钮，再调起激励视频（兼容同步模拟广告与异步真机广告回调）。
-            m_isProcessingDraw = true;
-            RefreshBannerView(false);
-            ModelManager.Instance.Get<GachaModel>().TryStartFreeAdSingle(
-                GameDefine.GachaBannerID.DEFAULT,
-                HandleAdDrawCompleted);
+            GachaDrawExecuteResult result = ModelManager.Instance.Get<GachaModel>()
+                .CompleteFreeAdSingle(GameDefine.GachaBannerID.DEFAULT);
+            HandleAdDrawCompleted(result);
         }
 
-        private void HandleFreeDraw10Clicked()
+        private void HandleFreeDraw10AdFinished(bool isCompleted)
         {
-            if (IsDrawBusy())
+            if (!isCompleted || IsDrawBusy())
             {
+                RefreshBannerView(false);
                 return;
             }
 
-            m_isProcessingDraw = true;
-            RefreshBannerView(false);
-            ModelManager.Instance.Get<GachaModel>().TryStartFreeAdTen(
-                GameDefine.GachaBannerID.DEFAULT,
-                HandleAdDrawCompleted);
+            GachaDrawExecuteResult result = ModelManager.Instance.Get<GachaModel>()
+                .CompleteFreeAdTen(GameDefine.GachaBannerID.DEFAULT);
+            HandleAdDrawCompleted(result);
         }
 
         private void HandleAdDrawCompleted(GachaDrawExecuteResult result)

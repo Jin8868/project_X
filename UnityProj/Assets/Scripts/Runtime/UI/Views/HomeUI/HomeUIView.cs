@@ -72,6 +72,11 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnSettings => m_btnSettings;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnWheel;
+
+        public UnityEngine.UI.Button BtnWheel => m_btnWheel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.GameObject m_goCurrencyHeader;
 
         public UnityEngine.GameObject GoCurrencyHeader => m_goCurrencyHeader;

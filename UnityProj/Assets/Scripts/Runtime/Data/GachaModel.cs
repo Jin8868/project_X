@@ -537,6 +537,68 @@ namespace Game.Data
             return true;
         }
 
+        /// <summary>
+        /// 在 UIAdButton 完整观看激励视频后结算一次今日免费单抽。
+        /// </summary>
+        /// <param name="bannerID">卡池配置 ID。</param>
+        /// <returns>本次免费单抽的执行结果。</returns>
+        public GachaDrawExecuteResult CompleteFreeAdSingle(int bannerID)
+        {
+            GachaBannerConfig banner = ResolveBannerConfig(bannerID);
+            if (banner == null)
+            {
+                return CreateFailure(EGachaDrawFailureReason.ConfigMissing, "卡池配置缺失");
+            }
+
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            GachaBannerSaveEntry state = saveModel.GetOrCreateGachaBannerEntry(banner.Id);
+            if (banner.DailyAdSingleLimit > 0 && state.DailyAdSingleUsed >= banner.DailyAdSingleLimit)
+            {
+                BannerStateChanged?.Invoke(banner.Id);
+                return CreateFailure(EGachaDrawFailureReason.DailyAdLimitReached, "今日免费单抽次数已用完");
+            }
+
+            state.DailyAdSingleUsed++;
+            return RollAndGrantSingle(banner);
+        }
+
+        /// <summary>
+        /// 在 UIAdButton 完整观看激励视频后推进一次免费十连累计进度，集满目标立即结算十连。
+        /// </summary>
+        /// <param name="bannerID">卡池配置 ID。</param>
+        /// <returns>进度推进或免费十连的执行结果。</returns>
+        public GachaDrawExecuteResult CompleteFreeAdTen(int bannerID)
+        {
+            GachaBannerConfig banner = ResolveBannerConfig(bannerID);
+            if (banner == null)
+            {
+                return CreateFailure(EGachaDrawFailureReason.ConfigMissing, "卡池配置缺失");
+            }
+
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            GachaBannerSaveEntry state = saveModel.GetOrCreateGachaBannerEntry(banner.Id);
+            int target = banner.AdTenProgressTarget > 0 ? banner.AdTenProgressTarget : 1;
+            state.AdTenProgress++;
+            if (state.AdTenProgress >= target)
+            {
+                state.AdTenProgress = 0;
+                return RollAndGrantTen(banner);
+            }
+
+            saveModel.RequestSave();
+            BannerStateChanged?.Invoke(banner.Id);
+            return new GachaDrawExecuteResult(
+                true,
+                EGachaDrawFailureReason.None,
+                false,
+                0,
+                true,
+                state.AdTenProgress,
+                target,
+                Array.Empty<GachaRewardEntry>(),
+                $"免费十连进度 {state.AdTenProgress}/{target}");
+        }
+
         protected override void OnReset()
         {
             m_pendingAdMode = EPendingAdDrawMode.None;

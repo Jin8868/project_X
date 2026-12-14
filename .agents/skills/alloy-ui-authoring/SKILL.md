@@ -25,6 +25,7 @@ description: >-
      - `btn_medium.prefab`（**360 × 104**，`ppu = 1.55`，字号 `38pt`）：弹窗双按钮并排主操作（如「返回大厅 / 原地复活」「穿戴 / 提升装备」「退出战斗 / 继续战斗」「取消 / 确认」）。
      - `btn_small.prefab`（**220 × 80**，`ppu = 1.95`，字号 `30pt`）：列表行内按钮、次级操作按钮、顶部/角落快捷按钮（如补给购买/看视频、重置/分解、一键穿戴/分解装备、跳过）。
      - 四档预制体均内置 `LayoutElement` 锁定尺寸，以及居中布局下的可选 `Icon`（默认隐藏）与 `Label`（`TMP_Font.mat` + `#22100D` 粗描边 + `AutoSize`）；其中 `btn_large` 与 `btn_superbig` 额外内置默认隐藏的副行 `SubContent`（`SubIcon` + `SubLabel`），开启后即可零改结构支持双行价格/关卡按钮。
+     - **统一激励视频按钮与关闭按钮预制体**：所有看视频领奖按钮统一使用 `UIWidgets/Common/` 下的 `btn_video_large.prefab` / `btn_video_medium.prefab` / `btn_video_small.prefab`（内置视频图标并挂载框架组件 `AlloyFramework.UI.UIAdButton`，可在 Inspector 配置 `Short15s` / `Long30s` 时长档位，节点命名使用 `adbtn_` 前缀并在 Controller 通过 `AdbtnXxx.AddListener(Action<bool>)` 监听观看结果）；所有弹窗关闭按钮统一复用 `UIWidgets/Common/btn_close.prefab`（100×100，`ppu = 1.8`）。
    - YooAsset 资源地址按 `Assets/Res/` 相对路径自动去扩展名生成，例如 `Prefabs/UI/HomeUI/HomeUI`。
 
 2. **标准层级与根节点组件**
@@ -44,6 +45,7 @@ AlloyFramework 的 `UIBindingGenerator` 递归扫描预制体整棵子树，凡�
 
 | 节点前缀 | 绑定组件类型 | 节点命名示例 | 生成私有字段 | 生成公开属性 |
 | --- | --- | --- | --- | --- |
+| `adbtn_` | `AlloyFramework.UI.UIAdButton` | `adbtn_AdSpin` | `m_adbtnAdSpin` | `AdbtnAdSpin` |
 | `btn_` | `UnityEngine.UI.Button` | `btn_Start` | `m_btnStart` | `BtnStart` |
 | `txt_` | `UnityEngine.UI.Text` | `txt_Title` | `m_txtTitle` | `TxtTitle` |
 | `tmp_` | `TMPro.TMP_Text`（兼容 `TextMeshProUGUI`） | `tmp_Level` | `m_tmpLevel` | `TmpLevel` |

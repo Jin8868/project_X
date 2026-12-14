@@ -137,6 +137,16 @@ namespace Game.Battle
         public IReadOnlyList<ItemReward> PendingRewards { get; internal set; }
 
         /// <summary>
+        /// 获取本局胜利基础奖励是否已发放进玩家背包（防重复发放）。
+        /// </summary>
+        public bool HasGrantedVictoryRewards { get; internal set; }
+
+        /// <summary>
+        /// 获取本局胜利是否已通过看视频领取过双倍奖励。
+        /// </summary>
+        public bool HasClaimedDoubleVictoryRewards { get; internal set; }
+
+        /// <summary>
         /// 获取或设置玩家是否已确认离开结算界面。
         /// </summary>
         public bool IsExitConfirmed { get; internal set; }
@@ -313,6 +323,8 @@ namespace Game.Battle
             WaveEndReason = EBattleWaveEndReason.None;
             Result = EBattleResult.None;
             PendingRewards = null;
+            HasGrantedVictoryRewards = false;
+            HasClaimedDoubleVictoryRewards = false;
             IsExitConfirmed = false;
             ReviveCount = 0;
             IsSurrendered = false;
@@ -376,6 +388,8 @@ namespace Game.Battle
             Result = EBattleResult.None;
             WaveEndReason = EBattleWaveEndReason.None;
             PendingRewards = null;
+            HasGrantedVictoryRewards = false;
+            HasClaimedDoubleVictoryRewards = false;
             IsExitConfirmed = false;
             IsReviveConfirmed = false;
             IsRevivingInPlace = true;
@@ -576,6 +590,8 @@ namespace Game.Battle
             WaveEndReason = EBattleWaveEndReason.None;
             Result = EBattleResult.None;
             PendingRewards = null;
+            HasGrantedVictoryRewards = false;
+            HasClaimedDoubleVictoryRewards = false;
             IsExitConfirmed = false;
             ReviveCount = 0;
             IsSurrendered = false;

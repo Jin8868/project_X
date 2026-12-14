@@ -15,7 +15,8 @@ namespace Game.Data
     /// </summary>
     public sealed class PlayerSaveModel : ModelBase
     {
-        private const int CURRENTSCHEMAVERSION = 4; // 当前存档结构版本号。
+        private const int CURRENTSCHEMAVERSION = 5; // 当前存档结构版本号。
+        private const int DAILYRESETFIVEAMHOUR = 5; // 活动与转盘每日刷新时刻（凌晨 5:00）。
         private const int DEFAULTTARGETFRAMERATE = 60; // 默认目标渲染帧率。
         private const long INITIALGOLD = 1500; // 新建存档初始金币数量。
         private const long INITIALGEM = 200; // 新建存档初始钻石数量。
@@ -108,16 +109,79 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 获取以本地凌晨 5:00 为分界线的活动日期键（yyyyMMdd）。
+        /// </summary>
+        /// <returns>凌晨 5:00 偏移后的本地日期键。</returns>
+        public static string GetFiveAmDateKey()
+        {
+            return DateTime.Now.AddHours(-DAILYRESETFIVEAMHOUR).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 检查幸运转盘是否已跨过凌晨 5:00，若已跨日则重置当日免费与看视频抽奖次数。
+        /// </summary>
+        /// <returns>发生重置时返回 true，否则返回 false。</returns>
+        public bool EnsureWheelDailyReset()
+        {
+            EnsureInitializedInMemory();
+            string fiveAmKey = GetFiveAmDateKey();
+            if (string.Equals(m_data.WheelDailyResetDateKey, fiveAmKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            m_data.WheelDailyResetDateKey = fiveAmKey;
+            m_data.WheelDailyFreeUsed = 0;
+            m_data.WheelDailyAdUsed = 0;
+            return true;
+        }
+
+        /// <summary>
+        /// 检查七日签到是否跨过新的一天（凌晨 5:00），若已跨天则累计登录天数加 1（上限 7 天）。
+        /// </summary>
+        /// <returns>登录天数发生增长时返回 true，否则返回 false。</returns>
+        public bool EnsureSevenDayLoginProgress()
+        {
+            EnsureInitializedInMemory();
+            string fiveAmKey = GetFiveAmDateKey();
+            if (m_data.SevenDayLoginDays < 1)
+            {
+                m_data.SevenDayLoginDays = 1;
+                m_data.SevenDayLastLoginDateKey = fiveAmKey;
+                return true;
+            }
+
+            if (string.Equals(m_data.SevenDayLastLoginDateKey, fiveAmKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            m_data.SevenDayLastLoginDateKey = fiveAmKey;
+            if (m_data.SevenDayLoginDays < 7)
+            {
+                m_data.SevenDayLoginDays++;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// 检查本地日期是否跨天，若已跨天则重置每日计数。
         /// </summary>
         /// <returns>发生跨天重置时返回 true，否则返回 false。</returns>
         public bool EnsureDailyReset()
         {
             EnsureInitializedInMemory();
+            bool changed = EnsureWheelDailyReset();
+            if (EnsureSevenDayLoginProgress())
+            {
+                changed = true;
+            }
+
             string todayKey = GetTodayDateKey();
             if (string.Equals(m_data.DailyResetDateKey, todayKey, StringComparison.Ordinal))
             {
-                return false;
+                return changed;
             }
 
             m_data.DailyResetDateKey = todayKey;
@@ -388,6 +452,13 @@ namespace Game.Data
                 CurrentStamina = staminaMax,
                 LastStaminaRegenUtcSeconds = utcNow,
                 DailyResetDateKey = GetTodayDateKey(),
+                WheelDailyResetDateKey = GetFiveAmDateKey(),
+                WheelDailyFreeUsed = 0,
+                WheelDailyAdUsed = 0,
+                WheelTotalSpins = 0,
+                SevenDayLastLoginDateKey = GetFiveAmDateKey(),
+                SevenDayLoginDays = 1,
+                SevenDayClaimedMask = 0,
             };
 
             // 写入首启默认货币与测试用初始道具。
@@ -469,10 +540,46 @@ namespace Game.Data
                 data.SfxVolume = data.SfxEnabled ? 1f : 0f;
                 data.SchemaVersion = CURRENTSCHEMAVERSION;
             }
-            else if (data.SchemaVersion < 4)
+            else if (data.SchemaVersion < 5)
             {
                 data.SchemaVersion = CURRENTSCHEMAVERSION;
             }
+
+            if (string.IsNullOrEmpty(data.WheelDailyResetDateKey))
+            {
+                data.WheelDailyResetDateKey = GetFiveAmDateKey();
+            }
+
+            if (data.WheelDailyFreeUsed < 0)
+            {
+                data.WheelDailyFreeUsed = 0;
+            }
+
+            if (data.WheelDailyAdUsed < 0)
+            {
+                data.WheelDailyAdUsed = 0;
+            }
+
+            if (data.WheelTotalSpins < 0)
+            {
+                data.WheelTotalSpins = 0;
+            }
+
+            if (string.IsNullOrEmpty(data.SevenDayLastLoginDateKey))
+            {
+                data.SevenDayLastLoginDateKey = GetFiveAmDateKey();
+            }
+
+            if (data.SevenDayLoginDays < 1)
+            {
+                data.SevenDayLoginDays = 1;
+            }
+            else if (data.SevenDayLoginDays > 7)
+            {
+                data.SevenDayLoginDays = 7;
+            }
+
+            data.SevenDayClaimedMask &= 0x7F;
 
             if (data.TargetFrameRate != 30 && data.TargetFrameRate != 60)
             {

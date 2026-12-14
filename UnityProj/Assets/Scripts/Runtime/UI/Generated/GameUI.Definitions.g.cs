@@ -17,7 +17,7 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(15);
+            var definitions = new Dictionary<string, UIDefinition>(17);
             AddDefinitions0(definitions);
             return definitions;
         }
@@ -219,6 +219,21 @@ namespace Game.UI
                     .PauseCovered(false)
                     .Build());
 
+            // 注册 SevenDayUI 的静态界面定义。
+            definitions.Add(
+                "SevenDayUI",
+                new UIDefinitionBuilder<SevenDayUIView, SevenDayUIController>("SevenDayUI")
+                    .Location("Prefabs/UI/SevenDayUI/SevenDayUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
             // 注册 SkillChoiceUI 的静态界面定义。
             definitions.Add(
                 "SkillChoiceUI",
@@ -239,6 +254,21 @@ namespace Game.UI
                 "VictoryUI",
                 new UIDefinitionBuilder<VictoryUIView, VictoryUIController>("VictoryUI")
                     .Location("Prefabs/UI/VictoryUI/VictoryUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 WheelUI 的静态界面定义。
+            definitions.Add(
+                "WheelUI",
+                new UIDefinitionBuilder<WheelUIView, WheelUIController>("WheelUI")
+                    .Location("Prefabs/UI/WheelUI/WheelUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
                     .Background(UIBackgroundMode.None)

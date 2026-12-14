@@ -11,12 +11,11 @@ namespace Game.UI
     /// </summary>
     public sealed class DefeatUIController : UIController<DefeatUIView>
     {
-        private bool m_isWatchingReviveAd; // 是否正在播放原地复活激励视频广告。
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
         {
             View.BtnReturn?.onClick.AddListener(HandleReturnClicked);
-            View.BtnRevive?.onClick.AddListener(HandleReviveClicked);
+            View.AdbtnRevive?.AddListener(HandleReviveAdFinished);
         }
 
         // 每次打开前调用，可以异步准备数据和资源。
@@ -96,23 +95,22 @@ namespace Game.UI
         protected override void OnDispose()
         {
             View.BtnReturn?.onClick.RemoveListener(HandleReturnClicked);
-            View.BtnRevive?.onClick.RemoveListener(HandleReviveClicked);
+            View.AdbtnRevive?.RemoveListener(HandleReviveAdFinished);
         }
 
         private void RefreshReviveState()
         {
-            m_isWatchingReviveAd = false;
             bool canRevive = BattleFlowManager.Instance.Context.CanRevive;
-            if (View.BtnRevive != null)
+            if (View.AdbtnRevive != null)
             {
-                View.BtnRevive.gameObject.SetActive(canRevive);
-                View.BtnRevive.interactable = canRevive;
+                View.AdbtnRevive.SetVisible(canRevive);
+                View.AdbtnRevive.Interactable = canRevive;
             }
         }
 
         private void HandleReturnClicked()
         {
-            if (m_isWatchingReviveAd)
+            if (View.AdbtnRevive != null && View.AdbtnRevive.IsPlaying)
             {
                 return;
             }
@@ -120,34 +118,9 @@ namespace Game.UI
             BattleFlowManager.Instance.ConfirmExitResult();
         }
 
-        private void HandleReviveClicked()
-        {
-            if (m_isWatchingReviveAd || !BattleFlowManager.Instance.Context.CanRevive)
-            {
-                return;
-            }
-
-            if (AdManager.Instance == null)
-            {
-                BattleFlowManager.Instance.TryReviveByVideo();
-                return;
-            }
-
-            m_isWatchingReviveAd = true;
-            if (View.BtnRevive != null)
-            {
-                View.BtnRevive.interactable = false;
-            }
-
-            AdManager.Instance.ShowRewardedVideo(
-                GameDefine.AdPlacement.BATTLEREVIVE,
-                HandleReviveAdFinished);
-        }
-
         private void HandleReviveAdFinished(bool isCompleted)
         {
-            m_isWatchingReviveAd = false;
-            if (isCompleted)
+            if (isCompleted && BattleFlowManager.Instance.Context.CanRevive)
             {
                 BattleFlowManager.Instance.TryReviveByVideo();
                 return;

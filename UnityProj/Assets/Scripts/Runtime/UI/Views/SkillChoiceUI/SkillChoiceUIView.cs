@@ -107,24 +107,24 @@ namespace Game.UI
         public TMPro.TMP_Text TmpCardDesc2 => m_tmpCardDesc2;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnRefresh;
+        private AlloyFramework.UI.UIAdButton m_adbtnClaimAll;
 
-        public UnityEngine.UI.Button BtnRefresh => m_btnRefresh;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpRefreshLabel;
-
-        public TMPro.TMP_Text TmpRefreshLabel => m_tmpRefreshLabel;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnClaimAll;
-
-        public UnityEngine.UI.Button BtnClaimAll => m_btnClaimAll;
+        public AlloyFramework.UI.UIAdButton AdbtnClaimAll => m_adbtnClaimAll;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private TMPro.TMP_Text m_tmpClaimAllLabel;
 
         public TMPro.TMP_Text TmpClaimAllLabel => m_tmpClaimAllLabel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private AlloyFramework.UI.UIAdButton m_adbtnRefresh;
+
+        public AlloyFramework.UI.UIAdButton AdbtnRefresh => m_adbtnRefresh;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private TMPro.TMP_Text m_tmpRefreshLabel;
+
+        public TMPro.TMP_Text TmpRefreshLabel => m_tmpRefreshLabel;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>

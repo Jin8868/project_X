@@ -122,6 +122,12 @@ namespace Game
 
             /// <summary>战斗失败看视频原地复活激励视频广告位。</summary>
             public const string BATTLEREVIVE = "reward_battle_revive";
+
+            /// <summary>战斗胜利看视频双倍领取奖励激励视频广告位（不限次数）。</summary>
+            public const string BATTLEDOUBLE = "reward_battle_double";
+
+            /// <summary>幸运转盘看视频额外抽奖激励视频广告位。</summary>
+            public const string WHEELSPIN = "reward_wheel_spin";
         }
 
         /// <summary>
@@ -143,6 +149,21 @@ namespace Game
 
             /// <summary>激励视频图标精灵地址。</summary>
             public const string REWARDVIDEOICON = "Atlas/UI/Common/RewardVideo";
+
+            /// <summary>转盘高速拨钉音效地址。</summary>
+            public const string WHEELTICKSFX = "Audio/WheelUI/WheelTick";
+
+            /// <summary>转盘尾段悬念拨钉音效地址。</summary>
+            public const string WHEELTICKSLOWSFX = "Audio/WheelUI/WheelTickSlow";
+
+            /// <summary>转盘常规中奖音效地址。</summary>
+            public const string WHEELWINSFX = "Audio/WheelUI/WheelWin";
+
+            /// <summary>蓝色大奖揭晓音效地址。</summary>
+            public const string REVEALBLUESFX = "Audio/DrawUI/RevealBlue";
+
+            /// <summary>紫色头奖揭晓音效地址。</summary>
+            public const string REVEALPURPLESFX = "Audio/DrawUI/RevealPurple";
         }
     }
 }

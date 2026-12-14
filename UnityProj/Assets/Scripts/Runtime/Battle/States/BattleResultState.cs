@@ -5,6 +5,7 @@ using AlloyFramework;
 using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Config;
+using Game.Data;
 using Game.UI;
 
 namespace Game.Battle
@@ -22,14 +23,15 @@ namespace Game.Battle
 
             if (Context.Result == EBattleResult.Victory)
             {
-                // 根据是否首通确定本次应发放的关卡奖励列表，并打开胜利结算弹窗。
+                // 根据是否首通确定本次应发放的关卡奖励列表，立即记录通关进度并落盘基础奖励，防止中途杀进程丢奖。
                 IReadOnlyList<ItemReward> rewards = ResolveVictoryRewards();
                 Context.PendingRewards = rewards;
+                GrantVictoryBaseRewardsIfNeeded(rewards);
                 int rewardCount = rewards != null ? rewards.Count : 0;
 
                 AlloyDebug.Log(
                     $"[BattleFSM] 关卡 {Context.LevelID} 胜利（首通={Context.IsFirstClear}），" +
-                    $"待发放奖励种类数={rewardCount}，等待玩家确认退出。");
+                    $"已发放基础奖励种类数={rewardCount}，等待玩家确认双倍或退出。");
                 OpenVictoryUIAsync(StateCancellationToken).Forget();
                 return;
             }
@@ -76,6 +78,32 @@ namespace Game.Battle
             if (Context.IsExitConfirmed)
             {
                 ChangeState<BattleCleanupState>();
+            }
+        }
+
+        private void GrantVictoryBaseRewardsIfNeeded(IReadOnlyList<ItemReward> rewards)
+        {
+            if (Context.HasGrantedVictoryRewards || Context.IsTrainingSandbox || ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            Context.HasGrantedVictoryRewards = true;
+            ModelManager.Instance.Get<PlayerSaveModel>().RecordClearedLevel(Context.LevelID);
+
+            if (rewards == null || rewards.Count == 0)
+            {
+                return;
+            }
+
+            InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            for (int index = 0; index < rewards.Count; index++)
+            {
+                ItemReward reward = rewards[index];
+                if (reward != null && reward.ItemId > 0 && reward.Count > 0)
+                {
+                    inventoryModel.AddItem(reward.ItemId, reward.Count);
+                }
             }
         }
 

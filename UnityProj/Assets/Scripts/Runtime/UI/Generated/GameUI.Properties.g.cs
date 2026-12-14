@@ -86,6 +86,12 @@ namespace Game.UI
             (UIDefinition<SettingsUIView, SettingsUIController>)m_definitions["SettingsUI"];
 
         /// <summary>
+        /// SevenDayUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<SevenDayUIView, SevenDayUIController> SevenDayUI =>
+            (UIDefinition<SevenDayUIView, SevenDayUIController>)m_definitions["SevenDayUI"];
+
+        /// <summary>
         /// SkillChoiceUI 的静态界面定义。
         /// </summary>
         public static UIDefinition<SkillChoiceUIView, SkillChoiceUIController> SkillChoiceUI =>
@@ -96,5 +102,11 @@ namespace Game.UI
         /// </summary>
         public static UIDefinition<VictoryUIView, VictoryUIController> VictoryUI =>
             (UIDefinition<VictoryUIView, VictoryUIController>)m_definitions["VictoryUI"];
+
+        /// <summary>
+        /// WheelUI 的静态界面定义。
+        /// </summary>
+        public static UIDefinition<WheelUIView, WheelUIController> WheelUI =>
+            (UIDefinition<WheelUIView, WheelUIController>)m_definitions["WheelUI"];
     }
 }
