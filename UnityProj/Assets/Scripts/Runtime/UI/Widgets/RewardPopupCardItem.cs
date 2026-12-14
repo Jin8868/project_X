@@ -10,6 +10,9 @@ namespace Game.UI
     /// </summary>
     public sealed class RewardPopupCardItem : MonoBehaviour
     {
+        private static readonly Color m_grayedTint = new Color(0.56f, 0.56f, 0.58f, 1f); // 置灰态统一着色。
+        private static readonly Color m_defaultNameColor = new Color(1f, 0.96f, 0.88f, 1f); // 默认物品名称文字色。
+
         [SerializeField]
         private Image m_frameImage; // 卡片外圈品质底框图片。
 
@@ -25,6 +28,7 @@ namespace Game.UI
         private Button m_clickButton; // 卡片点击交互按钮（运行时自动挂载并复用）。
         private RewardPopupEntry m_boundEntry; // 当前卡片绑定的奖励条目数据。
         private bool m_hasEntry; // 当前卡片是否已绑定有效条目。
+        private bool m_isGrayed; // 当前卡片是否处于已领取置灰显示状态。
 
         /// <summary>
         /// 玩家点击该奖励卡片查看详情时触发（参数：当前绑定的奖励条目）。
@@ -77,7 +81,53 @@ namespace Game.UI
                 m_iconImage.sprite = sprite;
             }
 
-            m_iconImage.color = isFallback ? new Color(0.85f, 0.92f, 1f, 1f) : Color.white;
+            if (m_isGrayed)
+            {
+                m_iconImage.color = m_grayedTint;
+            }
+            else
+            {
+                m_iconImage.color = isFallback ? new Color(0.85f, 0.92f, 1f, 1f) : Color.white;
+            }
+        }
+
+        /// <summary>
+        /// 设置卡片整体是否处于已领取置灰状态。
+        /// </summary>
+        /// <param name="isGrayed">true 为置灰，false 为恢复正常色彩。</param>
+        public void SetGrayed(bool isGrayed)
+        {
+            m_isGrayed = isGrayed;
+            Color tint = isGrayed ? m_grayedTint : Color.white;
+            if (m_frameImage != null)
+            {
+                m_frameImage.color = tint;
+            }
+
+            if (m_iconImage != null)
+            {
+                m_iconImage.color = tint;
+            }
+        }
+
+        /// <summary>
+        /// 设置卡片底部名称文本颜色（用于区分品质色或恢复默认色）。
+        /// </summary>
+        /// <param name="color">目标文字颜色。</param>
+        public void SetNameColor(Color color)
+        {
+            if (m_nameText != null)
+            {
+                m_nameText.color = color;
+            }
+        }
+
+        /// <summary>
+        /// 重置底部名称文本颜色为默认暖白色。
+        /// </summary>
+        public void ResetNameColor()
+        {
+            SetNameColor(m_defaultNameColor);
         }
 
         private void OnDestroy()

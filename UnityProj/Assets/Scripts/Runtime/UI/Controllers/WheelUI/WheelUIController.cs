@@ -251,26 +251,34 @@ namespace Game.UI
                 viewItem.BindText(label, slot.IsPurpleJackpot);
                 LoadSlotIconAsync(viewItem, slot, token).Forget();
             }
+
+            SyncSlotUprightRotations(m_currentWheelAngle);
         }
 
         private static string FormatSlotLabel(WheelSlotSnapshot slot, InventoryModel inventoryModel)
         {
-            if (slot.IsPurpleJackpot)
-            {
-                return "紫武";
-            }
-
             if (slot.RewardType == EGachaRewardType.Equipment)
             {
                 return slot.TargetID > 0 && inventoryModel != null
                     ? inventoryModel.GetEquipmentDisplayName(slot.TargetID)
-                    : "装备×1";
+                    : "装备";
             }
 
-            string itemName = inventoryModel != null
-                ? inventoryModel.GetDisplayName(slot.TargetID)
-                : "道具";
-            return $"{itemName}\n×{slot.Count}";
+            return $"×{slot.Count}";
+        }
+
+        private void SyncSlotUprightRotations(float wheelAngleZ)
+        {
+            // 反向抵消轮盘旋转角度，确保全部 10 格图标与文字在任意角度均保持正向不倒立。
+            Vector3 counterEuler = new Vector3(0f, 0f, -wheelAngleZ);
+            for (int index = 0; index < m_slotViews.Count; index++)
+            {
+                WheelSlotViewItem slotView = m_slotViews[index];
+                if (slotView != null)
+                {
+                    slotView.transform.localEulerAngles = counterEuler;
+                }
+            }
         }
 
         private async UniTaskVoid LoadSlotIconAsync(
@@ -455,6 +463,8 @@ namespace Game.UI
                         View.RtWheelDisc.localEulerAngles = new Vector3(0f, 0f, m_currentWheelAngle);
                     }
 
+                    SyncSlotUprightRotations(m_currentWheelAngle);
+
                     // 检测每一个扇区分隔钉经过 12 点钟顶部指针，触发指针物理拨动与同步拨钉音效。
                     int currentPegIndex = Mathf.FloorToInt(((-m_currentWheelAngle) + 18f) / DEGREESPERSECTOR);
                     if (currentPegIndex > lastPegIndex)
@@ -501,6 +511,7 @@ namespace Game.UI
                     View.RtWheelDisc.localEulerAngles = new Vector3(0f, 0f, m_currentWheelAngle);
                 }
 
+                SyncSlotUprightRotations(m_currentWheelAngle);
                 ResetPointerRotation();
                 PlayWinSound(result);
 

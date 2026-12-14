@@ -1542,8 +1542,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
+  m_outlineWidth: 0.19
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -1878,8 +1878,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.28
-  m_outlineDirection: 1
+  m_outlineWidth: 0.18
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -2593,8 +2593,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
+  m_outlineWidth: 0.19
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -3409,8 +3409,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
+  m_outlineWidth: 0.19
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -3484,8 +3484,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
+  m_outlineWidth: 0.19
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -3554,8 +3554,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.135, g: 0.063, b: 0.052, a: 1}
-  m_outlineWidth: 0.29
-  m_outlineDirection: 1
+  m_outlineWidth: 0.19
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6

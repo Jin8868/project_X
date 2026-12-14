@@ -20,9 +20,14 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnClose => m_btnClose;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.GameObject m_goDay7Card;
+        private UnityEngine.GameObject m_goRewardItemTemplate;
 
-        public UnityEngine.GameObject GoDay7Card => m_goDay7Card;
+        public UnityEngine.GameObject GoRewardItemTemplate => m_goRewardItemTemplate;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Image m_imgTimelineFill;
+
+        public UnityEngine.UI.Image ImgTimelineFill => m_imgTimelineFill;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.RectTransform m_rtDayGrid;

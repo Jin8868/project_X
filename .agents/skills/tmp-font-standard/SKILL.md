@@ -45,10 +45,10 @@ description: >-
      - `OutlineColor` / `OutlineWidth` / `OutlineDirection`（`Outer` 或 `Inner`）
      - `ShadowColor` / `ShadowOffset` / `ShadowStrength`
      - `EnableBend` / `BendStrength` / `BendCurve`
-   - **本项目玩具画风默认粗描边标准参数**：
+   - **本项目玩具画风默认描边标准参数**：
      - 描边色：`#22100D`（`new Color(0.135f, 0.063f, 0.052f, 1f)`）
-     - 描边粗细：`0.29`
-     - 描边方向：`ETMPVertexOutlineDirection.Outer`
+     - 描边粗细：`0.18`~`0.20`（默认 `0.19`；小号次级字 `0.14`~`0.16`，大标题/加粗数字 `0.20`~`0.22`）
+     - 描边方向：`ETMPVertexOutlineDirection.Inner`（避免 `Outer` 溢出 SDF padding 导致边缘发脏）
    - `TMPVertexOutlineUGUI` 在启用时会自动为所在 Canvas 与 Root Canvas 开启 `AdditionalCanvasShaderChannels.TexCoord2`，无需手工设置。
 
 ---
@@ -59,7 +59,7 @@ description: >-
 - 如需描边效果，不得新建独立描边材质，应复用 `TMP_SDF_VertexOutline.shader` 的 `UV3` 顶点编码协议（参考 `UnityProj/Assets/Scripts/Runtime/Battle/View/BattleDamageTextPlayer.cs`）：
   - 监听 `TMPro_EventManager.TEXT_CHANGED_EVENT`（使用具名方法，遵守运行时零闭包规范）；
   - 复用预分配 `List<Vector4>` 缓冲写入 `mesh.SetUVs(2, buffer)` 并调用 `label.UpdateGeometry(mesh, materialIndex)`；
-  - 打包规则：`x = color.r`，`y = color.g`，`z = ((round(color.b * 255) << 8) | round(width * 255)) / 65535f`，`w = 1.1f`（`1.0` 表示 `Outline` 模式，`+0.1` 表示 `Outer` 外描边）。
+  - 打包规则：`x = color.r`，`y = color.g`，`z = ((round(color.b * 255) << 8) | round(width * 255)) / 65535f`，`w = 1.0f`（`1.0` 表示 `Outline` 模式 + `Inner` 内描边）。
 
 ---
 

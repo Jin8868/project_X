@@ -41,8 +41,8 @@ namespace Game.Battle
         private const int CRITSORTINGORDER = 28; // 暴击红字置顶渲染层级，防止被普通白字遮挡。
         private const float CRITSHAKEDURATION = 0.14f; // 暴击命中初始微震持续秒数。
         private const float CRITSHAKEAMPLITUDE = 0.085f; // 暴击命中初始微震世界幅度。
-        private const float NORMALOUTLINEWIDTH = 0.26f; // 常规飘字顶点外描边粗细。
-        private const float CRITOUTLINEWIDTH = 0.31f; // 暴击红字加强版顶点外描边粗细。
+        private const float NORMALOUTLINEWIDTH = 0.17f; // 常规飘字顶点内描边粗细。
+        private const float CRITOUTLINEWIDTH = 0.20f; // 暴击红字加强版顶点内描边粗细。
         private const double THOUSANDUNIT = 1000.0; // 千级缩写阈值。
         private const double MILLIONUNIT = 1000000.0; // 百万级缩写阈值。
         private const double BILLIONUNIT = 1000000000.0; // 十亿级缩写阈值。
@@ -50,9 +50,9 @@ namespace Game.Battle
 
         private static readonly Color m_outlineColor = new Color(0.135f, 0.063f, 0.052f, 1f); // 玩具风深棕描边色。
         private static readonly Vector4 m_normalOutlineUv3 =
-            PackOuterOutlineData(m_outlineColor, NORMALOUTLINEWIDTH); // 常规飘字打包后的 UV3 描边向量。
+            PackInnerOutlineData(m_outlineColor, NORMALOUTLINEWIDTH); // 常规飘字打包后的 UV3 描边向量。
         private static readonly Vector4 m_critOutlineUv3 =
-            PackOuterOutlineData(m_outlineColor, CRITOUTLINEWIDTH); // 暴击飘字打包后的 UV3 描边向量。
+            PackInnerOutlineData(m_outlineColor, CRITOUTLINEWIDTH); // 暴击飘字打包后的 UV3 描边向量。
 
         private static readonly Color m_normalTopColor = new Color(1f, 1f, 1f, 1f); // 普通白字顶部纯白。
         private static readonly Color m_normalBottomColor = new Color(0.89f, 0.93f, 0.97f, 1f); // 普通白字底部柔和浅白。
@@ -547,14 +547,14 @@ namespace Game.Battle
             label.colorGradient = new VertexGradient(top, top, bottom, bottom);
         }
 
-        private static Vector4 PackOuterOutlineData(Color color, float width)
+        private static Vector4 PackInnerOutlineData(Color color, float width)
         {
             // 与 TMPVertexOutlineUGUI.PackOutlineData 保持完全一致：
-            // x/y=描边 R/G，z=高8位B+低8位粗细，w=1.1（Outline 模式 + Outer 外描边方向）。
+            // x/y=描边 R/G，z=高8位B+低8位粗细，w=1.0（Outline 模式 + Inner 内描边方向）。
             int highByte = Mathf.RoundToInt(Mathf.Clamp01(color.b) * 255f);
             int lowByte = Mathf.RoundToInt(Mathf.Clamp01(width) * 255f);
             float packedBlueAndWidth = ((highByte << 8) | lowByte) / 65535f;
-            return new Vector4(color.r, color.g, packedBlueAndWidth, 1.1f);
+            return new Vector4(color.r, color.g, packedBlueAndWidth, 1.0f);
         }
 
         private static float EvaluateScaleCurve(EDamagePopupType popupType, float progress)

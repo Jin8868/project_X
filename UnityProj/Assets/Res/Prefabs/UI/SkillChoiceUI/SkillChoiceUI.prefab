@@ -534,8 +534,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
-  m_outlineWidth: 0.3
-  m_outlineDirection: 1
+  m_outlineWidth: 0.2
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -723,8 +723,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
-  m_outlineWidth: 0.24
-  m_outlineDirection: 1
+  m_outlineWidth: 0.16
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -1138,8 +1138,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
-  m_outlineWidth: 0.16
-  m_outlineDirection: 1
+  m_outlineWidth: 0.12
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -1403,7 +1403,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -1592,7 +1592,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -2016,8 +2016,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
-  m_outlineWidth: 0.16
-  m_outlineDirection: 1
+  m_outlineWidth: 0.12
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -2281,7 +2281,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -2470,7 +2470,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -2894,8 +2894,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_effectMode: 1
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
-  m_outlineWidth: 0.16
-  m_outlineDirection: 1
+  m_outlineWidth: 0.12
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -3159,7 +3159,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
@@ -3348,7 +3348,7 @@ MonoBehaviour:
   m_effectMode: 0
   m_outlineColor: {r: 0.169, g: 0.078, b: 0.031, a: 1}
   m_outlineWidth: 0
-  m_outlineDirection: 1
+  m_outlineDirection: 0
   m_shadowColor: {r: 0, g: 0, b: 0, a: 1}
   m_shadowOffset: {x: 0.6, y: -0.6}
   m_shadowStrength: 0.6
