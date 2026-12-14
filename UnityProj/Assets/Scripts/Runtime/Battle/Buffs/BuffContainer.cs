@@ -76,7 +76,7 @@ namespace Game.Battle
         /// <returns>挂载、刷新或叠层成功返回 true，被 affectTags 拒绝或 Once 忽略返回 false。</returns>
         public bool AddBuff(BuffDefinition definition, CombatUnitBase source, int stackCount = 1)
         {
-            if (definition == null || !m_owner.IsAlive)
+            if (definition == null || !definition.IsOnline || !m_owner.IsAlive)
             {
                 return false;
             }
@@ -107,6 +107,7 @@ namespace Game.Battle
                             existing.RemainingDuration = definition.Duration;
                         }
 
+                        ApplyInstantHealIfNeeded(definition);
                         return true;
 
                     case EBuffStackRule.Stack:
@@ -129,6 +130,7 @@ namespace Game.Battle
                             OnBuffStackChanged?.Invoke(m_owner, existing, oldStack, newStack);
                         }
 
+                        ApplyInstantHealIfNeeded(definition);
                         return true;
                 }
             }
@@ -145,6 +147,7 @@ namespace Game.Battle
                 m_owner.Attr.SyncCurrentHpWithMaxHpDelta(previousMaxHp);
             }
 
+            ApplyInstantHealIfNeeded(definition);
             OnBuffAdded?.Invoke(m_owner, created);
             return true;
         }
@@ -440,6 +443,31 @@ namespace Game.Battle
                 : CombatBalanceCaps.Default.DamageBonusCap;
             float ratio = Mathf.Clamp(ComputeAdditiveRatioSum(EBuffAttr.IncomingDamage), -0.8f, cap);
             return Mathf.Max(0f, (damage + add) * (1f + ratio));
+        }
+
+        private void ApplyInstantHealIfNeeded(BuffDefinition definition)
+        {
+            // 当周期秒数为 0 且配置了正数 tick_value 时，作为挂载/升级瞬时回复（0~1 按已损生命比例，>1 按固定值）。
+            if (definition == null || definition.TickInterval > 0f || definition.TickValue <= 0f || !m_owner.IsAlive)
+            {
+                return;
+            }
+
+            float healAmount;
+            if (definition.TickValue <= 1f)
+            {
+                float missingHp = Mathf.Max(0f, m_owner.Attr.Get(EAttrType.MaxHp) - m_owner.Attr.CurrentHp);
+                healAmount = missingHp * definition.TickValue;
+            }
+            else
+            {
+                healAmount = definition.TickValue;
+            }
+
+            if (healAmount > 0f)
+            {
+                m_owner.Heal(healAmount);
+            }
         }
 
         private static float ResolveTickAmount(BuffDefinition def, BuffInstance instance)

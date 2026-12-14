@@ -13,6 +13,7 @@
     <var name="art_id" type="int#ref=ArtConfigTable"/>
     <var name="lifetime" type="float"/>
     <var name="untargetable" type="bool"/>
+    <var name="is_online" type="bool"/>
   </bean>
   <table name="UnitConfigTable" value="UnitConfig" input="UnitConfig.xlsx" index="id" group="c"/>
 </module>

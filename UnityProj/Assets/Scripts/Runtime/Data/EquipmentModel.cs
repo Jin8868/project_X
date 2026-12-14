@@ -262,7 +262,7 @@ namespace Game.Data
     }
 
     /// <summary>
-    /// 装备背包与养成业务模型：负责装备入库、6 槽穿戴、一键最强、升级、每 10 级升阶、无损重置、有损分解及战力合成。
+    /// 装备背包与养成业务模型：负责装备入库、6 槽穿戴、一键最强、升级、按阶梯升阶、无损重置、有损分解及战力合成。
     /// </summary>
     public sealed class EquipmentModel : ModelBase
     {
@@ -276,7 +276,7 @@ namespace Game.Data
         private const float DEFAULTBASEATTACKSPEED = 1f; // 裸装主角默认攻速倍率。
         private const float DEFAULTBASEDEFENSE = 2f; // 裸装主角默认防御力。
         private const float DEFAULTBASECRITRATE = 0.05f; // 裸装主角默认基础暴击率。
-        private const float DEFAULTBASECRITDAMAGE = 1.5f; // 裸装主角默认基础暴击倍率。
+        private const float DEFAULTBASECRITDAMAGE = 1.8f; // 裸装主角默认基础暴击倍率（与设计方案及入局兜底对齐）。
         private const int PLAYERUNITCONFIGID = 100; // 主角基础单位配置 ID。
 
         private readonly EquipmentSnapshotComparer m_snapshotComparer =
@@ -652,7 +652,7 @@ namespace Game.Data
         }
 
         /// <summary>
-        /// 当装备达到每 10 级升阶节点时，消耗 1 件未穿戴同名同品质装备及金币/零件完成升阶突破。
+        /// 当装备达到配置表规定的升阶等级节点（如每 30 级）时，消耗 1 件未穿戴同名同品质装备及金币/零件完成升阶突破。
         /// </summary>
         /// <param name="uid">目标装备 Uid。</param>
         /// <returns>升阶执行结果。</returns>
@@ -1207,7 +1207,7 @@ namespace Game.Data
             for (int index = 0; index < allEquipments.Count; index++)
             {
                 EquipmentConfig config = allEquipments[index];
-                if (config == null || config.Id <= 0 || config.Slot != EEquipmentSlot.Weapon)
+                if (config == null || config.Id <= 0 || !config.IsOnline || config.Slot != EEquipmentSlot.Weapon)
                 {
                     continue;
                 }

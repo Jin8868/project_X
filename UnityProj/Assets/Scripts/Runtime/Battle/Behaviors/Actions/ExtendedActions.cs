@@ -306,8 +306,27 @@ namespace Game.Battle
             {
                 float offsetX = (index - halfOffset) * m_spread;
                 Vector2 spawnPosition = unit.Position + new Vector2(offsetX, 0f);
-                unit.Simulation.SpawnConfiguredUnit(m_monsterID, spawnPosition);
+                CombatUnitBase spawned = unit.Simulation.SpawnConfiguredUnit(m_monsterID, spawnPosition);
+                ScalePlayerSummonAtkIfNeeded(unit, spawned);
             }
+        }
+
+        private static void ScalePlayerSummonAtkIfNeeded(CombatUnitBase summoner, CombatUnitBase spawned)
+        {
+            // 玩家召唤的攻击型生成物（如自动玩具炮台）随玩家面板攻击动态成长，确保中后期 200 关不贬值。
+            if (spawned == null || !(summoner is PlayerUnit) || spawned.Faction != EBattleFaction.Player)
+            {
+                return;
+            }
+
+            float baseAtk = spawned.Attr.GetBase(EAttrType.Atk);
+            if (baseAtk <= 0f)
+            {
+                return;
+            }
+
+            float scaledAtk = Mathf.Max(baseAtk, summoner.Attr.Get(EAttrType.Atk) * 0.36f);
+            spawned.Attr.SetBaseValue(EAttrType.Atk, scaledAtk);
         }
     }
 

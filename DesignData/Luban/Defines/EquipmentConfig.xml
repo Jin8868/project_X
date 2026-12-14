@@ -18,6 +18,7 @@
     <var name="icon_path" type="string"/>
     <var name="purple_glow_vfx" type="string"/>
     <var name="awakening_desc_key" type="string"/>
+    <var name="is_online" type="bool"/>
   </bean>
   <table name="EquipmentConfigTable" value="EquipmentConfig" input="EquipmentConfig.xlsx" index="id" group="c"/>
 </module>

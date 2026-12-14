@@ -531,9 +531,10 @@ namespace Game.Data
             int totalWeight = 0;
             for (int index = 0; index < slots.Count; index++)
             {
-                if (slots[index].Weight > 0)
+                WheelSlotSnapshot slot = slots[index];
+                if (slot.Weight > 0 && IsSlotOnline(slot))
                 {
-                    totalWeight += slots[index].Weight;
+                    totalWeight += slot.Weight;
                 }
             }
 
@@ -546,8 +547,9 @@ namespace Game.Data
             int accumulated = 0;
             for (int index = 0; index < slots.Count; index++)
             {
-                int weight = slots[index].Weight;
-                if (weight <= 0)
+                WheelSlotSnapshot slot = slots[index];
+                int weight = slot.Weight;
+                if (weight <= 0 || !IsSlotOnline(slot))
                 {
                     continue;
                 }
@@ -560,6 +562,22 @@ namespace Game.Data
             }
 
             return slots.Count - 1;
+        }
+
+        private static bool IsSlotOnline(WheelSlotSnapshot slot)
+        {
+            if (slot.RewardType != EGachaRewardType.Equipment || slot.TargetID <= 0)
+            {
+                return true;
+            }
+
+            if (!GameConfig.IsStartupLoaded || GameConfig.StartupTables == null)
+            {
+                return true;
+            }
+
+            EquipmentConfig equipment = GameConfig.StartupTables.EquipmentConfigTable.GetOrDefault(slot.TargetID);
+            return equipment != null && equipment.IsOnline;
         }
 
         private int ResolveAndGrantReward(WheelSlotSnapshot slot)
@@ -594,7 +612,7 @@ namespace Game.Data
             for (int index = 0; index < all.Count; index++)
             {
                 EquipmentConfig cfg = all[index];
-                if (cfg != null && cfg.Quality == quality)
+                if (cfg != null && cfg.IsOnline && cfg.Quality == quality)
                 {
                     m_randomEquipCandidates.Add(cfg.Id);
                 }

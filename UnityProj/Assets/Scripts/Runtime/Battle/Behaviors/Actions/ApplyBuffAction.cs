@@ -69,6 +69,10 @@ namespace Game.Battle
                     if (UnitTagRegistry.Matches(unit.Tags, m_requiredTags, m_excludedTags))
                     {
                         unit.Buffs.AddBuff(m_buffID, unit, m_stackCount);
+                        if (unit is PlayerUnit auraPlayer && auraPlayer.Simulation != null)
+                        {
+                            auraPlayer.Simulation.SyncPlayerGlobalAurasToAllEnemies(auraPlayer);
+                        }
                     }
 
                     break;

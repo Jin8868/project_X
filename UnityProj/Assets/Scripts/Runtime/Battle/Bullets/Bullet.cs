@@ -19,13 +19,21 @@ namespace Game.Battle
         private const int ARMORBREAKFXARTID = 3008; // 局内破甲酸液特效美术 ID。
         private const int SLOWFXARTID = 3009; // 局内粘液迟缓特效美术 ID。
         private const int VULNFXARTID = 3004; // 局内弱点易伤特效美术 ID。
-        private const int BURNBUFFID = 301; // 灼烧目标 Buff ID。
-        private const int ARMORBREAKLV1BUFFID = 302; // 破甲 1 级 Buff ID。
-        private const int ARMORBREAKLV2BUFFID = 303; // 破甲 2 级 Buff ID。
-        private const int ARMORBREAKLV3BUFFID = 304; // 破甲 3 级 Buff ID。
-        private const int VULNBUFFID = 305; // 弱点易伤目标 Buff ID。
-        private const int SLOWBUFFID = 306; // 粘液迟缓目标 Buff ID。
-        private const int FREEZEBUFFID = 307; // 极寒冰冻目标 Buff ID。
+        private const int BURNBUFFID = 301; // 灼烧 1 级目标 Buff ID（20% 攻/秒）。
+        private const int BURNLV2BUFFID = 330; // 灼烧 2 级目标 Buff ID（30% 攻/秒）。
+        private const int BURNLV3BUFFID = 331; // 灼烧 3 级目标 Buff ID（40% 攻/秒）。
+        private const int ARMORBREAKLV1BUFFID = 302; // 破甲 1 级 Buff ID（-30% 防）。
+        private const int ARMORBREAKLV2BUFFID = 303; // 破甲 2 级 Buff ID（-45% 防）。
+        private const int ARMORBREAKLV3BUFFID = 304; // 破甲 3 级 Buff ID（-60% 防）。
+        private const int VULNBUFFID = 305; // 弱点易伤 1 级目标 Buff ID（+20% 易伤）。
+        private const int VULNLV2BUFFID = 332; // 弱点易伤 2 级目标 Buff ID（+30% 易伤）。
+        private const int VULNLV3BUFFID = 333; // 弱点易伤 3 级目标 Buff ID（+40% 易伤）。
+        private const int SLOWBUFFID = 306; // 粘液迟缓 1 级目标 Buff ID（-20% 移速）。
+        private const int SLOWLV2BUFFID = 334; // 粘液迟缓 2 级目标 Buff ID（-30% 移速）。
+        private const int SLOWLV3BUFFID = 335; // 粘液迟缓 3 级目标 Buff ID（-40% 移速）。
+        private const int FREEZEBUFFID = 307; // 极寒冰冻 1 级目标 Buff ID（1.5 秒）。
+        private const int FREEZELV2BUFFID = 336; // 极寒冰冻 2 级目标 Buff ID（1.8 秒）。
+        private const int FREEZELV3BUFFID = 337; // 极寒冰冻 3 级目标 Buff ID（2.0 秒）。
         private const int BOSSFREEZESLOWBUFFID = 105; // Boss 免疫硬控时的强力减速回退 Buff ID。
 
         private readonly List<CombatUnitBase> m_extraPierceVisited =
@@ -439,7 +447,7 @@ namespace Game.Battle
                 return;
             }
 
-            // 3. 极寒冰冻：(20%/30%/40%) * 武器 proc_rate 概率触发冰冻；Boss 免疫冰冻转为强力减速。
+            // 3. 极寒冰冻：(20%/30%/40%) * 武器 proc_rate 概率触发冰冻 1.5s/1.8s/2.0s；Boss 免疫冰冻转为强力减速。
             int freezeLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitFreezeLevel));
             if (freezeLevel > 0)
             {
@@ -453,7 +461,12 @@ namespace Game.Battle
                     }
                     else
                     {
-                        hitTarget.Buffs.AddBuff(FREEZEBUFFID, m_owner, 1);
+                        int freezeBuffID = ResolveTieredBuffID(
+                            freezeLevel,
+                            FREEZEBUFFID,
+                            FREEZELV2BUFFID,
+                            FREEZELV3BUFFID);
+                        hitTarget.Buffs.AddBuff(freezeBuffID, m_owner, 1);
                     }
 
                     NotifyEffectTriggered(FREEZEFXARTID, hitTarget.Position);
@@ -464,44 +477,58 @@ namespace Game.Battle
                 }
             }
 
-            // 4. 烈焰燃烧：命中附加按施法者攻击力结算的灼烧 DoT（最高 3 层）。
+            // 4. 烈焰燃烧：按等级挂 20%/30%/40% 攻击灼烧 DoT（最高 3 层，升级时替换低级避免重复叠加）。
             int burnLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitBurnLevel));
             if (burnLevel > 0)
             {
-                if (hitTarget.Buffs.AddBuff(BURNBUFFID, m_owner, Mathf.Min(burnLevel, 3)))
+                int burnBuffID = ResolveTieredBuffID(burnLevel, BURNBUFFID, BURNLV2BUFFID, BURNLV3BUFFID);
+                RemoveOtherTierBuffs(hitTarget, burnBuffID, BURNBUFFID, BURNLV2BUFFID, BURNLV3BUFFID);
+                if (hitTarget.Buffs.AddBuff(burnBuffID, m_owner, 1))
                 {
                     NotifyEffectTriggered(BURNFXARTID, hitTarget.Position);
                 }
             }
 
-            // 5. 破甲酸液：按等级挂 30%/45%/60% 护甲削减 Buff。
+            // 5. 破甲酸液：按等级挂 30%/45%/60% 护甲削减 Buff（替换低级破甲）。
             int armorBreakLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitArmorBreakLevel));
             if (armorBreakLevel > 0)
             {
-                int armorBuffID = armorBreakLevel >= 3
-                    ? ARMORBREAKLV3BUFFID
-                    : (armorBreakLevel == 2 ? ARMORBREAKLV2BUFFID : ARMORBREAKLV1BUFFID);
+                int armorBuffID = ResolveTieredBuffID(
+                    armorBreakLevel,
+                    ARMORBREAKLV1BUFFID,
+                    ARMORBREAKLV2BUFFID,
+                    ARMORBREAKLV3BUFFID);
+                RemoveOtherTierBuffs(
+                    hitTarget,
+                    armorBuffID,
+                    ARMORBREAKLV1BUFFID,
+                    ARMORBREAKLV2BUFFID,
+                    ARMORBREAKLV3BUFFID);
                 if (hitTarget.Buffs.AddBuff(armorBuffID, m_owner, 1))
                 {
                     NotifyEffectTriggered(ARMORBREAKFXARTID, hitTarget.Position);
                 }
             }
 
-            // 6. 弱点易伤：命中挂易伤（汇入乘区 4 合并加法池）。
+            // 6. 弱点易伤：按等级挂 +20%/+30%/+40% 易伤（汇入乘区 4 合并加法池）。
             int vulnLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitVulnerableLevel));
             if (vulnLevel > 0)
             {
-                if (hitTarget.Buffs.AddBuff(VULNBUFFID, m_owner, Mathf.Min(vulnLevel, 2)))
+                int vulnBuffID = ResolveTieredBuffID(vulnLevel, VULNBUFFID, VULNLV2BUFFID, VULNLV3BUFFID);
+                RemoveOtherTierBuffs(hitTarget, vulnBuffID, VULNBUFFID, VULNLV2BUFFID, VULNLV3BUFFID);
+                if (hitTarget.Buffs.AddBuff(vulnBuffID, m_owner, 1))
                 {
                     NotifyEffectTriggered(VULNFXARTID, hitTarget.Position);
                 }
             }
 
-            // 7. 粘液迟缓：命中挂减速延长怪物到墙行军时间。
+            // 7. 粘液迟缓：按等级挂 -20%/-30%/-40% 减速延长怪物到墙行军时间。
             int slowLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitSlowLevel));
             if (slowLevel > 0)
             {
-                if (hitTarget.Buffs.AddBuff(SLOWBUFFID, m_owner, Mathf.Min(slowLevel, 2)))
+                int slowBuffID = ResolveTieredBuffID(slowLevel, SLOWBUFFID, SLOWLV2BUFFID, SLOWLV3BUFFID);
+                RemoveOtherTierBuffs(hitTarget, slowBuffID, SLOWBUFFID, SLOWLV2BUFFID, SLOWLV3BUFFID);
+                if (hitTarget.Buffs.AddBuff(slowBuffID, m_owner, 1))
                 {
                     NotifyEffectTriggered(SLOWFXARTID, hitTarget.Position);
                 }
@@ -598,6 +625,39 @@ namespace Game.Battle
 
             m_augmentTargetBuffer.Clear();
             m_chainVisitedBuffer.Clear();
+        }
+
+        private static int ResolveTieredBuffID(int level, int lv1ID, int lv2ID, int lv3ID)
+        {
+            if (level >= 3)
+            {
+                return lv3ID;
+            }
+
+            return level == 2 ? lv2ID : lv1ID;
+        }
+
+        private static void RemoveOtherTierBuffs(
+            CombatUnitBase target,
+            int activeID,
+            int lv1ID,
+            int lv2ID,
+            int lv3ID)
+        {
+            if (lv1ID != activeID)
+            {
+                target.Buffs.RemoveBuff(lv1ID);
+            }
+
+            if (lv2ID != activeID)
+            {
+                target.Buffs.RemoveBuff(lv2ID);
+            }
+
+            if (lv3ID != activeID)
+            {
+                target.Buffs.RemoveBuff(lv3ID);
+            }
         }
 
         private static float ResolvePrimaryDamageRatio(IBulletEffect[] effects)

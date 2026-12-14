@@ -34,6 +34,7 @@ namespace Game.Config
         OnHitArmorBreakLevel = 18,
         OnHitVulnerableLevel = 19,
         OnHitSlowLevel = 20,
+        EnemyWeakenLevel = 21,
     }
 
 } 

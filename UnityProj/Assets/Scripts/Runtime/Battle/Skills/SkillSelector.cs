@@ -121,7 +121,7 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除满级、互斥组、未在关卡波次范围内及已拥有紫武体验卡）。
+        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除未上线、满级、互斥组、未在关卡波次范围内及已拥有紫武体验卡）。
         /// </summary>
         /// <param name="count">期望抽取数量（默认 3）。</param>
         /// <param name="results">外部传入的结果接收列表（调用前自动清空）。</param>
@@ -142,12 +142,12 @@ namespace Game.Battle
                 return 0;
             }
 
-            // 1. 过滤出未满级、不互斥、满足关卡波次解锁条件且未拥有体验紫武的合法候选池。
+            // 1. 过滤出已上线、未满级、不互斥、满足关卡波次解锁条件且未拥有体验紫武的合法候选池。
             m_poolBuffer.Clear();
             foreach (KeyValuePair<int, SkillConfig> pair in m_repository.Skills)
             {
                 SkillConfig skill = pair.Value;
-                if (skill == null || skill.Weight <= 0)
+                if (skill == null || !skill.IsOnline || skill.Weight <= 0)
                 {
                     continue;
                 }

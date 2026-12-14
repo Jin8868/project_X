@@ -1,6 +1,9 @@
+using System.Collections.Generic;
 using System.Globalization;
 using AlloyFramework;
 using AlloyFramework.GM;
+using Game.Config;
+using Game.Data;
 using UnityEngine.Scripting;
 
 namespace Game.Battle
@@ -56,6 +59,61 @@ namespace Game.Battle
         public void StartDefaultLevel()
         {
             BattleFlowManager.Instance.StartLevel(DEFAULTGMLEVELID);
+        }
+
+        /// <summary>
+        /// 直接跳关到第 N 关（支持输入关序 1~200 或关卡配置 ID 1001~1200）：同步更新存档进度，未在战斗中时立即进入该关。
+        /// </summary>
+        /// <param name="stageText">目标关序（如 50）或关卡 ID（如 1050）。</param>
+        [Preserve]
+        [GMCommand("战斗/跳关到第N关(1-200)")]
+        public void JumpToStage(string stageText)
+        {
+            int rawNumber;
+            if (string.IsNullOrWhiteSpace(stageText) ||
+                !int.TryParse(stageText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out rawNumber) ||
+                rawNumber <= 0)
+            {
+                AlloyDebug.Warning($"[BattleGM] 跳关参数无效：{stageText}，请输入正整数关序（如 1~200）或关卡 ID（如 1001~1200）。");
+                return;
+            }
+
+            // 兼容两种输入：小于 FIRST（1001）按 1 基关序换算，大于等于 FIRST 按关卡配置 ID 直接定位。
+            int targetLevelID = rawNumber >= GameDefine.LevelID.FIRST
+                ? rawNumber
+                : GameDefine.LevelID.FIRST + rawNumber - 1;
+            int displayIndex = targetLevelID - GameDefine.LevelID.FIRST + 1;
+
+            // 若配置表已加载，则校验目标关卡是否存在并提示有效范围。
+            if (GameConfig.IsStartupLoaded && GameConfig.StartupTables != null)
+            {
+                LevelConfigTable table = GameConfig.StartupTables.LevelConfigTable;
+                if (table.GetOrDefault(targetLevelID) == null)
+                {
+                    IReadOnlyList<LevelConfig> allLevels = table.DataList;
+                    int maxStage = allLevels != null ? allLevels.Count : 0;
+                    AlloyDebug.Warning(
+                        $"[BattleGM] 未找到第 {displayIndex} 关（ID={targetLevelID}），当前有效范围：1~{maxStage}。");
+                    return;
+                }
+            }
+
+            // 同步存档进度到目标关卡，确保大厅与结算均按第 N 关显示与推进。
+            if (ModelManager.Instance != null)
+            {
+                ModelManager.Instance.Get<PlayerSaveModel>().SetCurrentStageForDebug(targetLevelID);
+            }
+
+            if (BattleFlowManager.Instance.IsRunning)
+            {
+                AlloyDebug.Log(
+                    $"[BattleGM] 已将关卡进度切换至第 {displayIndex} 关（ID={targetLevelID}），" +
+                    "当前正处于战斗中，退出本局后即可直接挑战。");
+                return;
+            }
+
+            BattleFlowManager.Instance.StartLevel(targetLevelID, isFirstClear: true);
+            AlloyDebug.Log($"[BattleGM] 已直接跳关并进入第 {displayIndex} 关（ID={targetLevelID}）。");
         }
 
         /// <summary>

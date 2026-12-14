@@ -34,6 +34,7 @@ public sealed partial class EquipmentConfig : Luban.BeanBase
         IconPath = _buf.ReadString();
         PurpleGlowVfx = _buf.ReadString();
         AwakeningDescKey = _buf.ReadString();
+        IsOnline = _buf.ReadBool();
     }
 
     public static EquipmentConfig DeserializeEquipmentConfig(ByteBuf _buf)
@@ -59,6 +60,7 @@ public sealed partial class EquipmentConfig : Luban.BeanBase
     public readonly string IconPath;
     public readonly string PurpleGlowVfx;
     public readonly string AwakeningDescKey;
+    public readonly bool IsOnline;
    
     public const int __ID__ = -824956336;
     public override int GetTypeId() => __ID__;
@@ -88,6 +90,7 @@ public sealed partial class EquipmentConfig : Luban.BeanBase
         + "iconPath:" + IconPath + ","
         + "purpleGlowVfx:" + PurpleGlowVfx + ","
         + "awakeningDescKey:" + AwakeningDescKey + ","
+        + "isOnline:" + IsOnline + ","
         + "}";
     }
 }

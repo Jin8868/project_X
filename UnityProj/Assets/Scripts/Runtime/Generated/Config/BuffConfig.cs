@@ -30,6 +30,7 @@ public sealed partial class BuffConfig : Luban.BeanBase
         TickAtkRatio = _buf.ReadFloat();
         VfxArtId = _buf.ReadInt();
         StatusTag = _buf.ReadString();
+        IsOnline = _buf.ReadBool();
     }
 
     public static BuffConfig DeserializeBuffConfig(ByteBuf _buf)
@@ -51,6 +52,7 @@ public sealed partial class BuffConfig : Luban.BeanBase
     public readonly float TickAtkRatio;
     public readonly int VfxArtId;
     public readonly string StatusTag;
+    public readonly bool IsOnline;
    
     public const int __ID__ = -1370631787;
     public override int GetTypeId() => __ID__;
@@ -76,6 +78,7 @@ public sealed partial class BuffConfig : Luban.BeanBase
         + "tickAtkRatio:" + TickAtkRatio + ","
         + "vfxArtId:" + VfxArtId + ","
         + "statusTag:" + StatusTag + ","
+        + "isOnline:" + IsOnline + ","
         + "}";
     }
 }

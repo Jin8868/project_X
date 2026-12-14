@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Config;
 using UnityEngine;
 
 namespace Game.Battle
@@ -23,6 +24,10 @@ namespace Game.Battle
     /// </summary>
     public sealed class BattleSimulation
     {
+        private const int WEAKENLV1BUFFID = 308; // 瘟疫弱化 1 级敌方降攻 Buff ID（-15%）。
+        private const int WEAKENLV2BUFFID = 338; // 瘟疫弱化 2 级敌方降攻 Buff ID（-25%）。
+        private const int WEAKENLV3BUFFID = 339; // 瘟疫弱化 3 级敌方降攻 Buff ID（-35%）。
+
         private readonly CombatUnitManager m_unitManager; // 战斗单位调度与索敌管理器。
         private readonly BulletManager m_bulletManager; // 子弹对象池与碰撞调度管理器。
         private readonly BattleAwakeningSystem m_awakeningSystem; // 紫装 3 阶觉醒与焦土区域调度系统。
@@ -132,12 +137,47 @@ namespace Game.Battle
             }
 
             bool registered = m_unitManager.Register(unit);
-            if (registered && unit.Faction == Game.Config.EBattleFaction.Enemy)
+            if (registered && unit.Faction == EBattleFaction.Enemy)
             {
-                m_lastAliveEnemyCount = m_unitManager.CountAlive(Game.Config.EBattleFaction.Enemy);
+                ApplyPlayerGlobalAurasToEnemy(unit);
+                m_lastAliveEnemyCount = m_unitManager.CountAlive(EBattleFaction.Enemy);
             }
 
             return registered;
+        }
+
+        /// <summary>
+        /// 将玩家已获得的全局敌方光环（如瘟疫弱化）同步施加到当前场上所有存活敌人。
+        /// </summary>
+        /// <param name="player">拥有全局光环的玩家单位。</param>
+        public void SyncPlayerGlobalAurasToAllEnemies(PlayerUnit player)
+        {
+            if (player == null || !player.IsAlive)
+            {
+                return;
+            }
+
+            int weakenLevel = Mathf.RoundToInt(player.Buffs.GetAdditiveBonus(EBuffAttr.EnemyWeakenLevel));
+            if (weakenLevel <= 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<CombatUnitBase> enemies = m_unitManager.GetFactionBucket(EBattleFaction.Enemy);
+            if (enemies == null || enemies.Count == 0)
+            {
+                return;
+            }
+
+            int targetBuffID = ResolveWeakenBuffID(weakenLevel);
+            for (int index = 0; index < enemies.Count; index++)
+            {
+                CombatUnitBase enemy = enemies[index];
+                if (enemy != null && enemy.IsAlive)
+                {
+                    ApplyWeakenBuffToEnemy(enemy, player, targetBuffID);
+                }
+            }
         }
 
         /// <summary>
@@ -296,6 +336,68 @@ namespace Game.Battle
             m_unitSpawner = null;
             m_configRepository = null;
             m_lastAliveEnemyCount = 0;
+        }
+
+        private void ApplyPlayerGlobalAurasToEnemy(CombatUnitBase enemy)
+        {
+            if (enemy == null || !enemy.IsAlive)
+            {
+                return;
+            }
+
+            IReadOnlyList<CombatUnitBase> allies = m_unitManager.GetFactionBucket(EBattleFaction.Player);
+            if (allies == null || allies.Count == 0)
+            {
+                return;
+            }
+
+            for (int index = 0; index < allies.Count; index++)
+            {
+                PlayerUnit player = allies[index] as PlayerUnit;
+                if (player == null || !player.IsAlive)
+                {
+                    continue;
+                }
+
+                int weakenLevel = Mathf.RoundToInt(player.Buffs.GetAdditiveBonus(EBuffAttr.EnemyWeakenLevel));
+                if (weakenLevel > 0)
+                {
+                    int targetBuffID = ResolveWeakenBuffID(weakenLevel);
+                    ApplyWeakenBuffToEnemy(enemy, player, targetBuffID);
+                }
+
+                break;
+            }
+        }
+
+        private static int ResolveWeakenBuffID(int weakenLevel)
+        {
+            if (weakenLevel >= 3)
+            {
+                return WEAKENLV3BUFFID;
+            }
+
+            return weakenLevel == 2 ? WEAKENLV2BUFFID : WEAKENLV1BUFFID;
+        }
+
+        private static void ApplyWeakenBuffToEnemy(CombatUnitBase enemy, PlayerUnit source, int activeBuffID)
+        {
+            if (activeBuffID != WEAKENLV1BUFFID)
+            {
+                enemy.Buffs.RemoveBuff(WEAKENLV1BUFFID);
+            }
+
+            if (activeBuffID != WEAKENLV2BUFFID)
+            {
+                enemy.Buffs.RemoveBuff(WEAKENLV2BUFFID);
+            }
+
+            if (activeBuffID != WEAKENLV3BUFFID)
+            {
+                enemy.Buffs.RemoveBuff(WEAKENLV3BUFFID);
+            }
+
+            enemy.Buffs.AddBuff(activeBuffID, source, 1);
         }
     }
 }

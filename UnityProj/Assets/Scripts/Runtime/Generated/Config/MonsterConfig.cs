@@ -22,6 +22,7 @@ public sealed partial class MonsterConfig : Luban.BeanBase
         AttackSpeed = _buf.ReadFloat();
         AttackRange = _buf.ReadFloat();
         Hp = _buf.ReadInt();
+        IsOnline = _buf.ReadBool();
     }
 
     public static MonsterConfig DeserializeMonsterConfig(ByteBuf _buf)
@@ -35,6 +36,7 @@ public sealed partial class MonsterConfig : Luban.BeanBase
     public readonly float AttackSpeed;
     public readonly float AttackRange;
     public readonly int Hp;
+    public readonly bool IsOnline;
    
     public const int __ID__ = -55174244;
     public override int GetTypeId() => __ID__;
@@ -52,6 +54,7 @@ public sealed partial class MonsterConfig : Luban.BeanBase
         + "attackSpeed:" + AttackSpeed + ","
         + "attackRange:" + AttackRange + ","
         + "hp:" + Hp + ","
+        + "isOnline:" + IsOnline + ","
         + "}";
     }
 }

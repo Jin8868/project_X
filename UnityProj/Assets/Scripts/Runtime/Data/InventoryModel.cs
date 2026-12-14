@@ -401,7 +401,7 @@ namespace Game.Data
             for (int index = 0; index < allConfigs.Count; index++)
             {
                 EquipmentConfig config = allConfigs[index];
-                if (config != null && config.Quality == EEquipmentQuality.Purple)
+                if (config != null && config.IsOnline && config.Quality == EEquipmentQuality.Purple)
                 {
                     results.Add(config);
                 }

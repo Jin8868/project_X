@@ -31,6 +31,7 @@ public sealed partial class SkillConfig : Luban.BeanBase
         MinWave = _buf.ReadInt();
         TrialWeaponId = _buf.ReadInt();
         MaxLevelId = _buf.ReadInt();
+        IsOnline = _buf.ReadBool();
     }
 
     public static SkillConfig DeserializeSkillConfig(ByteBuf _buf)
@@ -53,6 +54,7 @@ public sealed partial class SkillConfig : Luban.BeanBase
     public readonly int MinWave;
     public readonly int TrialWeaponId;
     public readonly int MaxLevelId;
+    public readonly bool IsOnline;
    
     public const int __ID__ = -844226349;
     public override int GetTypeId() => __ID__;
@@ -79,6 +81,7 @@ public sealed partial class SkillConfig : Luban.BeanBase
         + "minWave:" + MinWave + ","
         + "trialWeaponId:" + TrialWeaponId + ","
         + "maxLevelId:" + MaxLevelId + ","
+        + "isOnline:" + IsOnline + ","
         + "}";
     }
 }

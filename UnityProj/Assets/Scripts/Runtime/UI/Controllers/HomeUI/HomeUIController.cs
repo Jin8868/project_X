@@ -166,7 +166,9 @@ namespace Game.UI
                 return;
             }
 
-            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleSaveReset;
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            saveModel.SaveReset += HandleSaveReset;
+            saveModel.StageProgressChanged += HandleStageProgressChanged;
             m_isSubscribed = true;
         }
 
@@ -178,7 +180,9 @@ namespace Game.UI
                 return;
             }
 
-            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleSaveReset;
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            saveModel.SaveReset -= HandleSaveReset;
+            saveModel.StageProgressChanged -= HandleStageProgressChanged;
             m_isSubscribed = false;
         }
 
@@ -301,6 +305,11 @@ namespace Game.UI
         }
 
         private void HandleSaveReset()
+        {
+            RefreshStageView();
+        }
+
+        private void HandleStageProgressChanged()
         {
             RefreshStageView();
         }

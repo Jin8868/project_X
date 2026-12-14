@@ -37,6 +37,11 @@ namespace Game.Data
         public event Action SaveReset;
 
         /// <summary>
+        /// 玩家当前关卡进度发生变化（含 GM 跳关或通关推进）时触发，通知首页同步刷新关卡显示。
+        /// </summary>
+        public event Action StageProgressChanged;
+
+        /// <summary>
         /// 获取当前内存中的玩家存档对象；若尚未异步加载则先返回默认内存存档。
         /// </summary>
         public PlayerSaveData Data
@@ -221,6 +226,24 @@ namespace Game.Data
 
             m_data.HighestClearedLevelID = levelID;
             RequestSave();
+            StageProgressChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 调试专用：将当前可挑战关卡进度直接跳转到目标关卡 ID（可往前跳也可回退，自动持久化）。
+        /// </summary>
+        /// <param name="targetLevelID">目标可挑战关卡配置 ID（如 1001~1200）。</param>
+        public void SetCurrentStageForDebug(int targetLevelID)
+        {
+            EnsureInitializedInMemory();
+            int safeTarget = targetLevelID < GameDefine.LevelID.FIRST
+                ? GameDefine.LevelID.FIRST
+                : targetLevelID;
+            m_data.HighestClearedLevelID = safeTarget > GameDefine.LevelID.FIRST
+                ? safeTarget - 1
+                : 0;
+            RequestSave();
+            StageProgressChanged?.Invoke();
         }
 
         /// <summary>
@@ -412,6 +435,7 @@ namespace Game.Data
             m_hasPendingSave = false;
             m_isSaving = false;
             SaveReset = null;
+            StageProgressChanged = null;
         }
 
         private void EnsureInitializedInMemory()

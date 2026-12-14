@@ -238,7 +238,7 @@ namespace Game.Battle
                 ValidateTagList(row.AffectTags, $"{source}.affect_tags", errors);
                 ValidateTagList(row.ImmuneTags, $"{source}.immune_tags", errors);
 
-                // 同 ID 多行必须保持 duration / stack_rule / max_stack / tick 一致。
+                // 同 ID 多行必须保持 duration / stack_rule / max_stack / tick / is_online 一致。
                 BuffConfig firstRow;
                 if (!firstRowByID.TryGetValue(row.Id, out firstRow))
                 {
@@ -252,9 +252,11 @@ namespace Game.Battle
                         !UnityEngine.Mathf.Approximately(firstRow.TickInterval, row.TickInterval) ||
                         !UnityEngine.Mathf.Approximately(firstRow.TickValue, row.TickValue) ||
                         !UnityEngine.Mathf.Approximately(firstRow.TickAtkRatio, row.TickAtkRatio) ||
-                        firstRow.VfxArtId != row.VfxArtId)
+                        firstRow.VfxArtId != row.VfxArtId ||
+                        firstRow.IsOnline != row.IsOnline)
                     {
-                        errors.Add($"{source}: 同 ID 多行的 duration / stack_rule / max_stack / tick / vfx 字段不一致。");
+                        errors.Add(
+                            $"{source}: 同 ID 多行的 duration / stack_rule / max_stack / tick / vfx / is_online 字段不一致。");
                     }
                 }
             }

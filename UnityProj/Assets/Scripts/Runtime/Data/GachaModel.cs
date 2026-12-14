@@ -822,7 +822,7 @@ namespace Game.Data
             for (int index = 0; index < entries.Count; index++)
             {
                 GachaPoolConfig entry = entries[index];
-                if (entry != null && entry.PoolId == poolID && entry.Weight > 0)
+                if (entry != null && entry.PoolId == poolID && entry.Weight > 0 && IsPoolEntryOnline(entry))
                 {
                     m_poolCandidateBuffer.Add(entry);
                     totalWeight += entry.Weight;
@@ -886,6 +886,27 @@ namespace Game.Data
             }
 
             return GameConfig.StartupTables.GachaPoolConfigTable;
+        }
+
+        private static bool IsPoolEntryOnline(GachaPoolConfig entry)
+        {
+            if (entry == null)
+            {
+                return false;
+            }
+
+            if (entry.RewardType != EGachaRewardType.Equipment)
+            {
+                return true;
+            }
+
+            if (!GameConfig.IsStartupLoaded || GameConfig.StartupTables == null)
+            {
+                return true;
+            }
+
+            EquipmentConfig equipment = GameConfig.StartupTables.EquipmentConfigTable.GetOrDefault(entry.TargetId);
+            return equipment != null && equipment.IsOnline;
         }
 
         private static GachaDrawExecuteResult CreateFailure(EGachaDrawFailureReason reason, string message)

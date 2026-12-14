@@ -30,6 +30,7 @@ public sealed partial class UnitConfig : Luban.BeanBase
         ArtId_Ref = null;
         Lifetime = _buf.ReadFloat();
         Untargetable = _buf.ReadBool();
+        IsOnline = _buf.ReadBool();
     }
 
     public static UnitConfig DeserializeUnitConfig(ByteBuf _buf)
@@ -52,6 +53,7 @@ public sealed partial class UnitConfig : Luban.BeanBase
     public ArtConfig ArtId_Ref;
     public readonly float Lifetime;
     public readonly bool Untargetable;
+    public readonly bool IsOnline;
    
     public const int __ID__ = -568528378;
     public override int GetTypeId() => __ID__;
@@ -80,6 +82,7 @@ public sealed partial class UnitConfig : Luban.BeanBase
         + "artId:" + ArtId + ","
         + "lifetime:" + Lifetime + ","
         + "untargetable:" + Untargetable + ","
+        + "isOnline:" + IsOnline + ","
         + "}";
     }
 }

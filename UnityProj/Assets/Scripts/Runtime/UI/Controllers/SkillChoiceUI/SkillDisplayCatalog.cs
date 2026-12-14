@@ -26,7 +26,7 @@ namespace Game.UI
             {
                 { "skill_throw_bomb", new SkillTextEntry("高爆玩具炸弹", "周期向怪堆投掷玩具炸弹，造成范围爆裂伤害") },
                 { "skill_slow_field", new SkillTextEntry("粘液减速场", "在战场布置玩具粘液场，持续减速范围内敌人") },
-                { "skill_auto_turret", new SkillTextEntry("自动玩具炮台", "部署一台自动索敌的玩具炮台协助射击") },
+                { "skill_auto_turret", new SkillTextEntry("自动玩具炮台", "定时部署自动索敌的玩具炮台协助射击，持续 10 秒") },
                 { "skill_summon_haste", new SkillTextEntry("炮台超频", "所有召唤炮台与辅助装置攻击速度大幅提升") },
                 { "skill_enemy_vuln", new SkillTextEntry("全体易伤", "削弱全场敌方玩具护体，使其受到额外伤害") },
                 { "skill_self_haste", new SkillTextEntry("疾风装填", "永久提升玩具士兵自身射击速度") },

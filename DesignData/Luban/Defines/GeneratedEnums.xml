@@ -46,6 +46,7 @@
     <var name="OnHitArmorBreakLevel" value="18" />
     <var name="OnHitVulnerableLevel" value="19" />
     <var name="OnHitSlowLevel" value="20" />
+    <var name="EnemyWeakenLevel" value="21" />
   </enum>
   <enum name="EBulletMoverType">
     <var name="Line" value="0" />

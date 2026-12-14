@@ -27,6 +27,7 @@ namespace Game.Battle
         /// <param name="tickAtkRatio">按施法者攻击力比例结算的周期跳伤系数（负数伤害，0 时回退固定 tickValue）。</param>
         /// <param name="vfxArtID">挂载在目标身上的状态常驻特效美术 ID（0 表示无）。</param>
         /// <param name="statusTag">语义状态标签（如 burn / freeze / slow / armor_break / vuln）。</param>
+        /// <param name="isOnline">是否已上线（false 时战斗中不允许挂载生效）。</param>
         public BuffDefinition(
             int id,
             float duration,
@@ -39,7 +40,8 @@ namespace Game.Battle
             List<ModifierData> modifiers,
             float tickAtkRatio = 0f,
             int vfxArtID = 0,
-            string statusTag = "")
+            string statusTag = "",
+            bool isOnline = true)
         {
             Id = id;
             Duration = duration;
@@ -52,6 +54,7 @@ namespace Game.Battle
             TickAtkRatio = tickAtkRatio;
             VfxArtID = vfxArtID;
             StatusTag = statusTag ?? string.Empty;
+            IsOnline = isOnline;
             m_modifiers = modifiers ?? new List<ModifierData>();
 
             for (int index = 0; index < m_modifiers.Count; index++)
@@ -99,6 +102,9 @@ namespace Game.Battle
 
         /// <summary>获取语义状态标签（如 burn / freeze / slow）。</summary>
         public string StatusTag { get; }
+
+        /// <summary>获取该 Buff 是否已上线。</summary>
+        public bool IsOnline { get; }
 
         /// <summary>获取是否包含 MaxHp 修正。</summary>
         public bool AffectsMaxHp => m_affectsMaxHp;

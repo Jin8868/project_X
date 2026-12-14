@@ -139,7 +139,7 @@ namespace Game.Data
             for (int index = 0; index < allEquipments.Count; index++)
             {
                 EquipmentConfig config = allEquipments[index];
-                if (config == null || config.Id <= 0)
+                if (config == null || config.Id <= 0 || !config.IsOnline)
                 {
                     continue;
                 }

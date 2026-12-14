@@ -394,7 +394,8 @@ namespace Game.Battle
                     modifiers,
                     first.TickAtkRatio,
                     first.VfxArtId,
-                    first.StatusTag);
+                    first.StatusTag,
+                    first.IsOnline);
             }
         }
 

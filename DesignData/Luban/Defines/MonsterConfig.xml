@@ -6,6 +6,7 @@
     <var name="attack_speed" type="float"/>
     <var name="attack_range" type="float"/>
     <var name="hp" type="int"/>
+    <var name="is_online" type="bool"/>
   </bean>
   <table name="MonsterConfigTable" value="MonsterConfig" input="MonsterConfig.xlsx" index="id" group="c"/>
 </module>

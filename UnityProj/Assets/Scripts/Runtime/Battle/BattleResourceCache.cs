@@ -172,7 +172,9 @@ namespace Game.Battle
                         AlloyConfig.Instance.TryGet(entry.MonsterId, out monsterConfig);
                     }
 
-                    if (monsterConfig != null && !string.IsNullOrWhiteSpace(monsterConfig.SpinePath))
+                    if (monsterConfig != null &&
+                        monsterConfig.IsOnline &&
+                        !string.IsNullOrWhiteSpace(monsterConfig.SpinePath))
                     {
                         m_uniqueSpinePaths.Add(monsterConfig.SpinePath);
                     }

@@ -285,6 +285,7 @@ namespace Game.Battle
                 return;
             }
 
+            // 按波次配置展开刷怪队列，跳过未上线的怪物或单位配置。
             for (int entryIndex = 0; entryIndex < wave.Monsters.Count; entryIndex++)
             {
                 WaveMonsterEntry entry = wave.Monsters[entryIndex];
@@ -293,11 +294,42 @@ namespace Game.Battle
                     continue;
                 }
 
+                if (!IsMonsterOnline(entry))
+                {
+                    AlloyDebug.Warning(
+                        $"[BattleWaveFightState] 怪物或单位未上线(is_online=false)，已跳过刷怪: MonsterId={entry.MonsterId}");
+                    continue;
+                }
+
                 for (int countIndex = 0; countIndex < entry.Count; countIndex++)
                 {
                     m_pendingMonsterIds.Add(entry.MonsterId);
                 }
             }
+        }
+
+        private bool IsMonsterOnline(WaveMonsterEntry entry)
+        {
+            MonsterConfig monsterConfig = entry.MonsterId_Ref;
+            if (monsterConfig == null && AlloyConfig.Instance != null)
+            {
+                AlloyConfig.Instance.TryGet(entry.MonsterId, out monsterConfig);
+            }
+
+            if (monsterConfig != null && !monsterConfig.IsOnline)
+            {
+                return false;
+            }
+
+            if (Context.ConfigRepository != null &&
+                Context.ConfigRepository.TryGetUnit(entry.MonsterId, out UnitConfig unitConfig) &&
+                unitConfig != null &&
+                !unitConfig.IsOnline)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private void TickWaveSpawner(float stepDelta)
@@ -375,6 +407,8 @@ namespace Game.Battle
             {
                 case 1006:
                     return "齿轮霸王龙";
+                case 1008:
+                    return "齿轮暴龙幼体";
                 default:
                     return "巨型玩具首领";
             }
