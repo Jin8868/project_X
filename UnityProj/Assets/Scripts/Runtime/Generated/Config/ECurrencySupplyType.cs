@@ -16,6 +16,7 @@ namespace Game.Config
         RewardedVideo = 0,
         ItemExchange = 1,
         UseConsumable = 2,
+        DailyFree = 3,
     }
 
 } 

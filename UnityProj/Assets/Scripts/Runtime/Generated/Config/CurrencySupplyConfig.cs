@@ -32,6 +32,7 @@ public abstract partial class CurrencySupplyConfig : Luban.BeanBase
             case AdCurrencySupplyConfig.__ID__: return new AdCurrencySupplyConfig(_buf);
             case ExchangeCurrencySupplyConfig.__ID__: return new ExchangeCurrencySupplyConfig(_buf);
             case ConsumableCurrencySupplyConfig.__ID__: return new ConsumableCurrencySupplyConfig(_buf);
+            case FreeCurrencySupplyConfig.__ID__: return new FreeCurrencySupplyConfig(_buf);
             default: throw new SerializationException();
         }
     }

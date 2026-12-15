@@ -65,6 +65,9 @@ namespace Game.Data
         /// <summary>当前是否可点击执行。</summary>
         public readonly ECurrencySupplyOfferState State;
 
+        /// <summary>激励视频广告位 ID，非视频补给档位为空字符串。</summary>
+        public readonly string AdPlacementID;
+
         /// <summary>
         /// 构造货币补给档位快照。
         /// </summary>
@@ -80,6 +83,7 @@ namespace Game.Data
         /// <param name="usedToday">当日已用次数。</param>
         /// <param name="remainingToday">当日剩余次数。</param>
         /// <param name="state">当前可用状态。</param>
+        /// <param name="adPlacementID">激励视频广告位 ID。</param>
         public CurrencySupplyOfferSnapshot(
             int offerID,
             int currencyID,
@@ -92,7 +96,8 @@ namespace Game.Data
             int dailyLimit,
             int usedToday,
             int remainingToday,
-            ECurrencySupplyOfferState state)
+            ECurrencySupplyOfferState state,
+            string adPlacementID = "")
         {
             OfferID = offerID;
             CurrencyID = currencyID;
@@ -106,6 +111,7 @@ namespace Game.Data
             UsedToday = usedToday;
             RemainingToday = remainingToday;
             State = state;
+            AdPlacementID = adPlacementID ?? string.Empty;
         }
     }
 
@@ -239,6 +245,104 @@ namespace Game.Data
         }
 
         /// <summary>
+        /// 收集全部配置了每日免费领取类型的补给档位快照，供红点系统汇总各货币免费领取红点。
+        /// </summary>
+        /// <param name="results">用于接收结果的复用列表。</param>
+        public void CollectDailyFreeSnapshots(List<CurrencySupplyOfferSnapshot> results)
+        {
+            if (results == null)
+            {
+                return;
+            }
+
+            results.Clear();
+            CurrencySupplyConfigTable table = ResolveSupplyTable();
+            if (table == null)
+            {
+                return;
+            }
+
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            saveModel.EnsureDailyReset();
+            int currentBatch = saveModel.GetCurrentStageBatch();
+
+            IReadOnlyList<CurrencySupplyConfig> list = table.DataList;
+            for (int index = 0; index < list.Count; index++)
+            {
+                if (!(list[index] is FreeCurrencySupplyConfig freeConfig))
+                {
+                    continue;
+                }
+
+                if (!freeConfig.IsEnabled)
+                {
+                    results.Add(new CurrencySupplyOfferSnapshot(
+                        freeConfig.Id,
+                        freeConfig.CurrencyId,
+                        freeConfig.SortOrder,
+                        ECurrencySupplyType.DailyFree,
+                        freeConfig.Title,
+                        0,
+                        0,
+                        0,
+                        freeConfig.DailyLimit,
+                        freeConfig.DailyLimit,
+                        0,
+                        ECurrencySupplyOfferState.DailyLimitReached));
+                    continue;
+                }
+
+                results.Add(BuildSnapshot(freeConfig, saveModel, inventoryModel, currentBatch));
+            }
+        }
+
+        /// <summary>
+        /// 统一激励视频按钮观看完成后的结算入口（不重复拉起广告，直接校验限次并发放奖励）。
+        /// </summary>
+        /// <param name="offerID">货币补给档位 ID。</param>
+        /// <returns>本次激励视频补给结算结果。</returns>
+        public CurrencySupplyExecuteResult CompleteRewardedVideoOffer(int offerID)
+        {
+            CurrencySupplyConfigTable table = ResolveSupplyTable();
+            AdCurrencySupplyConfig adConfig =
+                table != null ? table.GetOrDefault(offerID) as AdCurrencySupplyConfig : null;
+            if (adConfig == null || !adConfig.IsEnabled)
+            {
+                return new CurrencySupplyExecuteResult(false, offerID, 0, 0, "该补给档位暂不可用");
+            }
+
+            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            InventoryModel inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            saveModel.EnsureDailyReset();
+            if (IsDailyLimitReached(adConfig, saveModel))
+            {
+                SupplyStateChanged?.Invoke(adConfig.CurrencyId);
+                return new CurrencySupplyExecuteResult(
+                    false,
+                    offerID,
+                    adConfig.CurrencyId,
+                    0,
+                    "今日次数已用完");
+            }
+
+            int rewardAmount = CalculateBatchRewardAmount(
+                adConfig.RewardBase,
+                adConfig.RewardPerBatch,
+                saveModel.GetCurrentStageBatch());
+            saveModel.IncrementDailySupplyUsedCount(offerID);
+            inventoryModel.AddItem(adConfig.CurrencyId, rewardAmount);
+            string currencyName = inventoryModel.GetDisplayName(adConfig.CurrencyId);
+            SupplyStateChanged?.Invoke(adConfig.CurrencyId);
+            return new CurrencySupplyExecuteResult(
+                true,
+                offerID,
+                adConfig.CurrencyId,
+                rewardAmount,
+                $"已获得 {currencyName} +{rewardAmount}");
+        }
+
+        /// <summary>
         /// 执行指定补给档位（看激励视频、钻石兑换或使用背包消耗品）。
         /// </summary>
         /// <param name="offerID">货币补给档位 ID。</param>
@@ -271,6 +375,11 @@ namespace Game.Data
             if (config is AdCurrencySupplyConfig adConfig)
             {
                 return StartRewardedVideoOffer(adConfig, onCompleted);
+            }
+
+            if (config is FreeCurrencySupplyConfig freeConfig)
+            {
+                return ExecuteFreeOffer(freeConfig, saveModel, inventoryModel, onCompleted);
             }
 
             if (config is ExchangeCurrencySupplyConfig exchangeConfig)
@@ -316,11 +425,24 @@ namespace Game.Data
             int rewardAmount = 0;
             int costItemID = 0;
             int costCount = 0;
+            string adPlacementID = string.Empty;
 
             if (config is AdCurrencySupplyConfig adConfig)
             {
                 supplyType = ECurrencySupplyType.RewardedVideo;
-                rewardAmount = CalculateAdRewardAmount(adConfig, currentBatch);
+                rewardAmount = CalculateBatchRewardAmount(
+                    adConfig.RewardBase,
+                    adConfig.RewardPerBatch,
+                    currentBatch);
+                adPlacementID = adConfig.AdPlacementId ?? string.Empty;
+            }
+            else if (config is FreeCurrencySupplyConfig freeConfig)
+            {
+                supplyType = ECurrencySupplyType.DailyFree;
+                rewardAmount = CalculateBatchRewardAmount(
+                    freeConfig.RewardBase,
+                    freeConfig.RewardPerBatch,
+                    currentBatch);
             }
             else if (config is ExchangeCurrencySupplyConfig exchangeConfig)
             {
@@ -363,7 +485,8 @@ namespace Game.Data
                 config.DailyLimit,
                 usedToday,
                 remainingToday,
-                state);
+                state,
+                adPlacementID);
         }
 
         private bool StartRewardedVideoOffer(
@@ -447,7 +570,10 @@ namespace Game.Data
                 return;
             }
 
-            int rewardAmount = CalculateAdRewardAmount(adConfig, saveModel.GetCurrentStageBatch());
+            int rewardAmount = CalculateBatchRewardAmount(
+                adConfig.RewardBase,
+                adConfig.RewardPerBatch,
+                saveModel.GetCurrentStageBatch());
             saveModel.IncrementDailySupplyUsedCount(offerID);
             inventoryModel.AddItem(adConfig.CurrencyId, rewardAmount);
             string currencyName = inventoryModel.GetDisplayName(adConfig.CurrencyId);
@@ -460,6 +586,35 @@ namespace Game.Data
                     adConfig.CurrencyId,
                     rewardAmount,
                     $"已获得 {currencyName} +{rewardAmount}"));
+        }
+
+        private bool ExecuteFreeOffer(
+            FreeCurrencySupplyConfig freeConfig,
+            PlayerSaveModel saveModel,
+            InventoryModel inventoryModel,
+            Action<CurrencySupplyExecuteResult> onCompleted)
+        {
+            int rewardAmount = CalculateBatchRewardAmount(
+                freeConfig.RewardBase,
+                freeConfig.RewardPerBatch,
+                saveModel.GetCurrentStageBatch());
+            if (freeConfig.DailyLimit > 0)
+            {
+                saveModel.IncrementDailySupplyUsedCount(freeConfig.Id);
+            }
+
+            inventoryModel.AddItem(freeConfig.CurrencyId, rewardAmount);
+            string currencyName = inventoryModel.GetDisplayName(freeConfig.CurrencyId);
+            SupplyStateChanged?.Invoke(freeConfig.CurrencyId);
+            InvokeCompleted(
+                onCompleted,
+                new CurrencySupplyExecuteResult(
+                    true,
+                    freeConfig.Id,
+                    freeConfig.CurrencyId,
+                    rewardAmount,
+                    $"领取成功，获得 {currencyName} +{rewardAmount}"));
+            return true;
         }
 
         private bool ExecuteItemExchangeOffer(
@@ -550,10 +705,10 @@ namespace Game.Data
             return saveModel.GetDailySupplyUsedCount(config.Id) >= config.DailyLimit;
         }
 
-        private static int CalculateAdRewardAmount(AdCurrencySupplyConfig config, int currentBatch)
+        private static int CalculateBatchRewardAmount(int rewardBase, int rewardPerBatch, int currentBatch)
         {
             int batchOffset = currentBatch > 1 ? currentBatch - 1 : 0;
-            return config.RewardBase + (config.RewardPerBatch * batchOffset);
+            return rewardBase + (rewardPerBatch * batchOffset);
         }
 
         private static CurrencySupplyConfigTable ResolveSupplyTable()

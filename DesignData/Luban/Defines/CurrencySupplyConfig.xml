@@ -21,6 +21,10 @@
       <var name="consume_count" type="int"/>
       <var name="reward_count" type="int"/>
     </bean>
+    <bean name="FreeCurrencySupplyConfig" alias="DailyFree">
+      <var name="reward_base" type="int"/>
+      <var name="reward_per_batch" type="int"/>
+    </bean>
   </bean>
   <table name="CurrencySupplyConfigTable" value="CurrencySupplyConfig" input="CurrencySupplyConfig.xlsx" index="id" group="c"/>
 </module>
