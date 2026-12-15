@@ -152,7 +152,7 @@ namespace Game.Data
 
         private readonly List<SevenDayEntrySnapshot> m_entriesBuffer =
             new List<SevenDayEntrySnapshot>(MAXSIGNINDAYS); // 7 日展示条目缓存。
-        private bool m_isSubscribedSaveReset; // 是否已订阅存档重置事件。
+        private PlayerSaveModel m_subscribedSaveModel; // 已订阅重置事件的玩家存档模型缓存。
 
         /// <summary>
         /// 签到登录天数或领取状态变化时触发（供首页红点与七日界面同步刷新）。
@@ -365,22 +365,22 @@ namespace Game.Data
         /// <inheritdoc/>
         protected override void OnDispose()
         {
-            if (m_isSubscribedSaveReset && ModelManager.Instance != null)
+            if (m_subscribedSaveModel != null)
             {
-                ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleSaveReset;
+                m_subscribedSaveModel.SaveReset -= HandleSaveReset;
+                m_subscribedSaveModel = null;
             }
 
-            m_isSubscribedSaveReset = false;
             m_entriesBuffer.Clear();
             StateChanged = null;
         }
 
         private void EnsureSaveAndProgress()
         {
-            if (!m_isSubscribedSaveReset && ModelManager.Instance != null)
+            if (m_subscribedSaveModel == null && ModelManager.Instance != null)
             {
-                ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleSaveReset;
-                m_isSubscribedSaveReset = true;
+                m_subscribedSaveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+                m_subscribedSaveModel.SaveReset += HandleSaveReset;
             }
 
             if (ModelManager.Instance == null)

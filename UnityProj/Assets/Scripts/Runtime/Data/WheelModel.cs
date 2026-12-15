@@ -254,7 +254,7 @@ namespace Game.Data
 
         private bool m_isWatchingAd; // 是否正处于转盘激励视频广告播放中。
         private Action<WheelSpinResult> m_pendingAdCallback; // 当前激励视频结束后的业务回调。
-        private bool m_isSubscribedSaveReset; // 是否已订阅存档重置事件。
+        private PlayerSaveModel m_subscribedSaveModel; // 已订阅重置事件的玩家存档模型缓存。
 
         /// <summary>
         /// 转盘可用次数或状态发生变化时触发（供首页红点与转盘界面同步刷新）。
@@ -453,12 +453,12 @@ namespace Game.Data
         /// <inheritdoc/>
         protected override void OnDispose()
         {
-            if (m_isSubscribedSaveReset && ModelManager.Instance != null)
+            if (m_subscribedSaveModel != null)
             {
-                ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleSaveReset;
+                m_subscribedSaveModel.SaveReset -= HandleSaveReset;
+                m_subscribedSaveModel = null;
             }
 
-            m_isSubscribedSaveReset = false;
             m_isWatchingAd = false;
             m_pendingAdCallback = null;
             m_slotBuffer.Clear();
@@ -646,13 +646,13 @@ namespace Game.Data
 
         private void EnsureSaveResetSubscribed()
         {
-            if (m_isSubscribedSaveReset || ModelManager.Instance == null)
+            if (m_subscribedSaveModel != null || ModelManager.Instance == null)
             {
                 return;
             }
 
-            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleSaveReset;
-            m_isSubscribedSaveReset = true;
+            m_subscribedSaveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            m_subscribedSaveModel.SaveReset += HandleSaveReset;
         }
 
         private void HandleSaveReset()
