@@ -35,7 +35,6 @@ namespace Game.UI
         [SerializeField] private GameObject m_dayPillRoot; // 行内右侧未解锁状态胶囊节点。
         [SerializeField] private TMP_Text m_dayTitleText; // 左侧「第N天」标题文本。
         [SerializeField] private RectTransform m_rewardContainer; // 中间区动态实例化通用 RewardItem 的容器节点。
-        [SerializeField] private GameObject m_claimableGlow; // 今日可领金色外框高亮节点。
         [SerializeField] private GameObject m_grandHighlightGlow; // 第 7 天终极豪礼常驻流金外光环节点。
         [SerializeField] private GameObject m_claimedOverlay; // 已领取整行圆角置灰遮罩与居中红章根节点。
         [SerializeField] private Image m_timelineNodeImage; // 左侧时间轴圆形天数节点背景图。
@@ -126,11 +125,6 @@ namespace Game.UI
             if (m_dayPillRoot != null)
             {
                 m_dayPillRoot.SetActive(!isClaimable);
-            }
-
-            if (m_claimableGlow != null)
-            {
-                m_claimableGlow.SetActive(isClaimable);
             }
 
             if (m_grandHighlightGlow != null)
