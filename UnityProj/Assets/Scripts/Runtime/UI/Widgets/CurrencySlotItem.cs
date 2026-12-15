@@ -1,4 +1,5 @@
 using System;
+using Game.RedDot;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -34,9 +35,13 @@ namespace Game.UI
         [SerializeField]
         private LayoutElement m_layoutElement; // 用于按当前展示货币数量动态调整槽位宽度。
 
+        [SerializeField]
+        private RectTransform m_redDotMount; // 槽位右上角补给红点挂载点。
+
         private int m_currencyID; // 当前槽位绑定的货币配置 ID。
         private bool m_showAddButton; // 当前槽位是否显示右侧补给加号按钮。
         private float m_pulseElapsed = PULSEDURATION; // 当前脉冲动画已经过时间。
+        private RedDotViewHandle m_redDotHandle; // 当前货币槽位挂载的补给红点视图句柄。
 
         /// <summary>
         /// 点击该槽位加号按钮时触发（参数：货币配置 ID）。
@@ -52,6 +57,11 @@ namespace Game.UI
         /// 获取当前槽位绑定的货币配置 ID。
         /// </summary>
         public int CurrencyID => m_currencyID;
+
+        /// <summary>
+        /// 获取槽位右上角红点挂载点。
+        /// </summary>
+        public Transform RedDotMount => m_redDotMount;
 
         /// <summary>
         /// 绑定槽位目标货币、加号显隐与统一紧凑布局宽度。
@@ -77,6 +87,19 @@ namespace Game.UI
             ApplyAmountTextInsets();
             SetCountdown(string.Empty, false);
             ResetPulse();
+            RefreshRedDot(currencyID, showAddButton);
+        }
+
+        /// <summary>
+        /// 主动解绑当前槽位的补给红点视图（在槽位回收到对象池或销毁时调用）。
+        /// </summary>
+        public void UnbindRedDot()
+        {
+            if (m_redDotHandle.IsValid)
+            {
+                GameRedDot.Instance.DeleteRedDotView(m_redDotHandle);
+                m_redDotHandle = RedDotViewHandle.Invalid;
+            }
         }
 
         /// <summary>
@@ -174,6 +197,8 @@ namespace Game.UI
 
         private void OnDestroy()
         {
+            UnbindRedDot();
+
             if (m_addButton != null)
             {
                 m_addButton.onClick.RemoveListener(HandleAddButtonClicked);
@@ -196,6 +221,24 @@ namespace Game.UI
         private void HandleSlotButtonClicked()
         {
             SlotClicked?.Invoke(m_currencyID);
+        }
+
+        private void RefreshRedDot(int currencyID, bool showAddButton)
+        {
+            UnbindRedDot();
+            if (!showAddButton)
+            {
+                return;
+            }
+
+            string redDotPath = RedDotPaths.GetCurrencySupplyPath(currencyID);
+            if (string.IsNullOrEmpty(redDotPath))
+            {
+                return;
+            }
+
+            Transform mount = m_redDotMount != null ? m_redDotMount : transform.Find("RedDotMount");
+            m_redDotHandle = GameRedDot.Instance.CreateRedDotView(redDotPath, mount, ERedDotStyle.Dot);
         }
 
         private void ApplyAmountTextInsets()

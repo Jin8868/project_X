@@ -19,12 +19,18 @@ namespace Game.UI
         private readonly List<CurrencySupplyOfferSnapshot> m_offerSnapshots =
             new List<CurrencySupplyOfferSnapshot>(); // 当前货币对应的补给档位快照复用列表。
 
+        private readonly List<CurrencySupplyOfferSnapshot> m_displayedSnapshots =
+            new List<CurrencySupplyOfferSnapshot>(); // 与当前已展示卡片一一对应的快照列表，避免视频开关隐藏时错位。
+
         private readonly List<CurrencySupplyOfferItem> m_activeOfferItems =
             new List<CurrencySupplyOfferItem>(); // 当前已展示的补给档位卡片列表。
 
         private readonly Stack<CurrencySupplyOfferItem> m_pooledOfferItems =
             new Stack<CurrencySupplyOfferItem>(); // 回收复用的补给档位卡片对象池。
 
+        private InventoryModel m_inventoryModel; // 已订阅的背包模型缓存引用。
+        private StaminaModel m_staminaModel; // 已订阅的体力模型缓存引用。
+        private CurrencySupplyModel m_supplyModel; // 已订阅的货币补给模型缓存引用。
         private int m_currencyID = GameDefine.ItemID.GOLD; // 当前弹窗正在展示的目标货币 ID。
         private bool m_isSubscribed; // 是否已订阅底层资产与补给变更事件。
         private int m_iconLoadVersion; // 图标异步加载版本号，防止切换货币时串图。
@@ -144,24 +150,42 @@ namespace Game.UI
                 return;
             }
 
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
-            ModelManager.Instance.Get<StaminaModel>().StaminaChanged += HandleStaminaChanged;
-            ModelManager.Instance.Get<CurrencySupplyModel>().SupplyStateChanged += HandleSupplyStateChanged;
+            m_inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            m_staminaModel = ModelManager.Instance.Get<StaminaModel>();
+            m_supplyModel = ModelManager.Instance.Get<CurrencySupplyModel>();
+
+            m_inventoryModel.ItemChanged += HandleItemChanged;
+            m_staminaModel.StaminaChanged += HandleStaminaChanged;
+            m_supplyModel.SupplyStateChanged += HandleSupplyStateChanged;
             AdManager.RewardedVideoEnabledChanged += HandleRewardedVideoSwitchChanged;
             m_isSubscribed = true;
         }
 
         private void UnsubscribeModels()
         {
-            if (!m_isSubscribed || ModelManager.Instance == null)
+            if (!m_isSubscribed)
             {
-                m_isSubscribed = false;
                 return;
             }
 
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
-            ModelManager.Instance.Get<StaminaModel>().StaminaChanged -= HandleStaminaChanged;
-            ModelManager.Instance.Get<CurrencySupplyModel>().SupplyStateChanged -= HandleSupplyStateChanged;
+            if (m_inventoryModel != null)
+            {
+                m_inventoryModel.ItemChanged -= HandleItemChanged;
+                m_inventoryModel = null;
+            }
+
+            if (m_staminaModel != null)
+            {
+                m_staminaModel.StaminaChanged -= HandleStaminaChanged;
+                m_staminaModel = null;
+            }
+
+            if (m_supplyModel != null)
+            {
+                m_supplyModel.SupplyStateChanged -= HandleSupplyStateChanged;
+                m_supplyModel = null;
+            }
+
             AdManager.RewardedVideoEnabledChanged -= HandleRewardedVideoSwitchChanged;
             m_isSubscribed = false;
         }
@@ -252,6 +276,7 @@ namespace Game.UI
                 item.Bind(snapshot, currencyName, costName, ownedCost);
                 item.gameObject.SetActive(true);
                 m_activeOfferItems.Add(item);
+                m_displayedSnapshots.Add(snapshot);
             }
         }
 
@@ -264,6 +289,7 @@ namespace Game.UI
 
             CurrencySupplyOfferItem instance = UnityEngine.Object.Instantiate(template, View.RtOfferList);
             instance.ActionClicked += HandleOfferActionClicked;
+            instance.AdCompleted += HandleOfferAdCompleted;
             return instance;
         }
 
@@ -274,12 +300,14 @@ namespace Game.UI
                 CurrencySupplyOfferItem item = m_activeOfferItems[index];
                 if (item != null)
                 {
+                    item.UnbindRedDot();
                     item.gameObject.SetActive(false);
                     m_pooledOfferItems.Push(item);
                 }
             }
 
             m_activeOfferItems.Clear();
+            m_displayedSnapshots.Clear();
         }
 
         private void DetachAllOfferItems()
@@ -289,19 +317,24 @@ namespace Game.UI
                 CurrencySupplyOfferItem item = m_activeOfferItems[index];
                 if (item != null)
                 {
+                    item.UnbindRedDot();
                     item.ActionClicked -= HandleOfferActionClicked;
+                    item.AdCompleted -= HandleOfferAdCompleted;
                     UnityEngine.Object.Destroy(item.gameObject);
                 }
             }
 
             m_activeOfferItems.Clear();
+            m_displayedSnapshots.Clear();
 
             while (m_pooledOfferItems.Count > 0)
             {
                 CurrencySupplyOfferItem item = m_pooledOfferItems.Pop();
                 if (item != null)
                 {
+                    item.UnbindRedDot();
                     item.ActionClicked -= HandleOfferActionClicked;
+                    item.AdCompleted -= HandleOfferAdCompleted;
                     UnityEngine.Object.Destroy(item.gameObject);
                 }
             }
@@ -316,9 +349,10 @@ namespace Game.UI
             CancellationToken token = m_iconLoadCts.Token;
 
             LoadHeaderIconAsync(m_currencyID, version, token).Forget();
-            for (int index = 0; index < m_offerSnapshots.Count && index < m_activeOfferItems.Count; index++)
+            int count = Math.Min(m_displayedSnapshots.Count, m_activeOfferItems.Count);
+            for (int index = 0; index < count; index++)
             {
-                LoadOfferIconAsync(m_activeOfferItems[index], m_offerSnapshots[index], version, token).Forget();
+                LoadOfferIconAsync(m_activeOfferItems[index], m_displayedSnapshots[index], version, token).Forget();
             }
         }
 
@@ -377,20 +411,8 @@ namespace Game.UI
 
                 item.SetIconSprite(leftResult.Sprite, leftResult.IsFallback);
 
-                if (snapshot.SupplyType == ECurrencySupplyType.RewardedVideo)
-                {
-                    Sprite videoSprite = await CurrencyIconCache.TryLoadSpriteAsync(
-                        GameDefine.AssetPath.REWARDVIDEOICON,
-                        cancellationToken);
-                    if (!cancellationToken.IsCancellationRequested && version == m_iconLoadVersion && item != null)
-                    {
-                        item.SetActionIconSprite(videoSprite);
-                    }
-
-                    return;
-                }
-
-                if (snapshot.SupplyType != ECurrencySupplyType.UseConsumable && snapshot.CostItemID > 0)
+                // 激励视频已使用统一视频按钮内置图标，仅货币兑换档位动态加载消耗货币图标。
+                if (snapshot.SupplyType == ECurrencySupplyType.ItemExchange && snapshot.CostItemID > 0)
                 {
                     CurrencyIconLoadResult costResult = await CurrencyIconCache.LoadItemIconAsync(
                         snapshot.CostItemID,
@@ -433,10 +455,46 @@ namespace Game.UI
             RefreshView(false);
         }
 
+        private void HandleOfferAdCompleted(int offerID, bool isCompleted)
+        {
+            if (ModelManager.Instance == null)
+            {
+                return;
+            }
+
+            if (!isCompleted)
+            {
+                ShowFeedbackMessage("未完整观看视频，未获得奖励");
+                RefreshView(false);
+                return;
+            }
+
+            CurrencySupplyModel supplyModel = ModelManager.Instance.Get<CurrencySupplyModel>();
+            CurrencySupplyExecuteResult result = supplyModel.CompleteRewardedVideoOffer(offerID);
+            HandleOfferExecuted(result);
+        }
+
         private void HandleOfferExecuted(CurrencySupplyExecuteResult result)
         {
-            SetStatusTip(result.Message);
+            ShowFeedbackMessage(result.Message);
             RefreshView(false);
+        }
+
+        private void ShowFeedbackMessage(string message)
+        {
+            if (string.IsNullOrEmpty(message))
+            {
+                return;
+            }
+
+            if (UIManager.Instance != null)
+            {
+                UIManager.Instance.ShowTips(message);
+                SetStatusTip(string.Empty);
+                return;
+            }
+
+            SetStatusTip(message);
         }
 
         private void HandleItemChanged(int itemID, long oldCount, long newCount)

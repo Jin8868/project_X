@@ -34,6 +34,9 @@ namespace Game.UI
         private readonly List<int> m_currencyIDs =
             new List<int>(); // 当前展示的货币配置 ID 列表。
 
+        private InventoryModel m_inventoryModel; // 已订阅的背包模型缓存引用。
+        private StaminaModel m_staminaModel; // 已订阅的体力模型缓存引用。
+        private PlayerSaveModel m_playerSaveModel; // 已订阅的玩家存档模型缓存引用。
         private bool m_isSubscribed; // 是否已订阅背包与体力模型变更事件。
         private bool m_hasStaminaSlot; // 当前展示列表中是否包含体力槽位。
         private bool m_isOpeningSupply; // 是否正在异步打开货币补给弹窗，防止连点重复打开。
@@ -216,6 +219,7 @@ namespace Game.UI
                 CurrencySlotItem slot = m_activeSlots[index];
                 if (slot != null)
                 {
+                    slot.UnbindRedDot();
                     slot.gameObject.SetActive(false);
                     m_pooledSlots.Push(slot);
                 }
@@ -231,6 +235,7 @@ namespace Game.UI
                 CurrencySlotItem slot = m_activeSlots[index];
                 if (slot != null)
                 {
+                    slot.UnbindRedDot();
                     slot.AddClicked -= HandleSlotAddClicked;
                     slot.SlotClicked -= HandleSlotBodyClicked;
                 }
@@ -240,6 +245,7 @@ namespace Game.UI
             {
                 if (slot != null)
                 {
+                    slot.UnbindRedDot();
                     slot.AddClicked -= HandleSlotAddClicked;
                     slot.SlotClicked -= HandleSlotBodyClicked;
                 }
@@ -253,23 +259,41 @@ namespace Game.UI
                 return;
             }
 
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
-            ModelManager.Instance.Get<StaminaModel>().StaminaChanged += HandleStaminaChanged;
-            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleSaveReset;
+            m_inventoryModel = ModelManager.Instance.Get<InventoryModel>();
+            m_staminaModel = ModelManager.Instance.Get<StaminaModel>();
+            m_playerSaveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+
+            m_inventoryModel.ItemChanged += HandleItemChanged;
+            m_staminaModel.StaminaChanged += HandleStaminaChanged;
+            m_playerSaveModel.SaveReset += HandleSaveReset;
             m_isSubscribed = true;
         }
 
         private void UnsubscribeModels()
         {
-            if (!m_isSubscribed || ModelManager.Instance == null)
+            if (!m_isSubscribed)
             {
-                m_isSubscribed = false;
                 return;
             }
 
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
-            ModelManager.Instance.Get<StaminaModel>().StaminaChanged -= HandleStaminaChanged;
-            ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleSaveReset;
+            if (m_inventoryModel != null)
+            {
+                m_inventoryModel.ItemChanged -= HandleItemChanged;
+                m_inventoryModel = null;
+            }
+
+            if (m_staminaModel != null)
+            {
+                m_staminaModel.StaminaChanged -= HandleStaminaChanged;
+                m_staminaModel = null;
+            }
+
+            if (m_playerSaveModel != null)
+            {
+                m_playerSaveModel.SaveReset -= HandleSaveReset;
+                m_playerSaveModel = null;
+            }
+
             m_isSubscribed = false;
         }
 
