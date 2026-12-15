@@ -61,19 +61,17 @@ namespace Game.Battle
             if (m_shouldSkip)
             {
                 m_shouldSkip = false;
-                Context.AdvanceToNextWave();
-                ChangeState<BattleWaveCountdownState>();
+                CompleteChoiceAndTransition();
                 return;
             }
 
             if (Context.IsClaimAllSkillsRequested)
             {
-                // 看视频全部获得：依次挂载/升级当前所有有效候选技能，再进入下一波倒计时。
+                // 看视频全部获得：依次挂载/升级当前所有有效候选技能，随后按来源恢复战斗或切波。
                 Context.IsClaimAllSkillsRequested = false;
                 Context.PendingSelectedSkillID = 0;
                 ApplyAllCandidateSkills();
-                Context.AdvanceToNextWave();
-                ChangeState<BattleWaveCountdownState>();
+                CompleteChoiceAndTransition();
                 return;
             }
 
@@ -82,12 +80,46 @@ namespace Game.Battle
                 return;
             }
 
-            // 玩家确认选择后，挂载/升级技能行为并派发 OnPickup，随后关闭选择进入下一波倒计时。
+            // 玩家确认选择后，挂载/升级技能行为并派发 OnPickup，随后无倒计时原地恢复战斗或切波。
             int selectedSkillID = Context.PendingSelectedSkillID;
             Context.PendingSelectedSkillID = 0;
             Context.SkillSelector?.ApplySkill(Context.PlayerUnit, selectedSkillID);
-            Context.AdvanceToNextWave();
-            ChangeState<BattleWaveCountdownState>();
+            CompleteChoiceAndTransition();
+        }
+
+        private void CompleteChoiceAndTransition()
+        {
+            if (!Context.IsLevelUpRewardChoice)
+            {
+                Context.AdvanceToNextWave();
+                ChangeState<BattleWaveCountdownState>();
+                return;
+            }
+
+            Context.ConsumePendingLevelUpChoice();
+            if (Context.PendingLevelUpChoices > 0 && TryRollNextQueuedLevelUp())
+            {
+                return;
+            }
+
+            Context.MarkResumingFromLevelUp();
+            ChangeState<BattleWaveFightState>();
+        }
+
+        private bool TryRollNextQueuedLevelUp()
+        {
+            Context.IsClaimAllSkillsRequested = false;
+            Context.SkillRerollRemaining = DEFAULTREROLLCOUNT;
+            int rolled = Context.RollSkillCandidates(CANDIDATECOUNT);
+            if (rolled <= 0)
+            {
+                return false;
+            }
+
+            BattleFlowManager.Instance.NotifySkillChoiceOpened(Context.CurrentSkillCandidates);
+            AlloyDebug.Log(
+                $"[BattleFSM] 连升多级接续三选一：剩余待选 {Context.PendingLevelUpChoices} 次，已重抽 {rolled} 项。");
+            return true;
         }
 
         private void ApplyAllCandidateSkills()

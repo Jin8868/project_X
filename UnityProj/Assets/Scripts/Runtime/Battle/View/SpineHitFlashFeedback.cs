@@ -5,32 +5,39 @@ using UnityEngine;
 namespace Game.Battle
 {
     /// <summary>
-    /// 玩具房卡通画风受击视觉反馈实现：结合 Spine/Skeleton Fill 材质属性块高光闪白（暴击暖金）
-    /// 与 Q 弹受击挤压回弹及轻微震颤，不打断移动动画、不克隆材质。
+    /// 玩具房卡通画风受击视觉反馈实现：结合 Spine/Skeleton Fill 两段式“瞬时爆白 -> 炽红痛感”闪光
+    /// 与强 Q 弹挤压回弹、短促后仰顿挫震颤，不打断移动动画、不克隆材质，且与红体怪物不冲突。
     /// </summary>
     public sealed class SpineHitFlashFeedback : IUnitHitFeedback
     {
-        private const float NORMALFLASHDURATION = 0.18f; // 普通受击高光闪白持续秒数。
-        private const float CRITFLASHDURATION = 0.23f; // 暴击受击暖金高光持续秒数。
-        private const float NORMALFLASHPEAK = 0.86f; // 普通受击最高闪白权重。
-        private const float CRITFLASHPEAK = 0.96f; // 暴击受击最高暖金权重。
-        private const float NORMALSQUASHDURATION = 0.17f; // 普通受击 Q 弹挤压回弹总时长。
-        private const float CRITSQUASHDURATION = 0.22f; // 暴击受击 Q 弹挤压回弹总时长。
-        private const float NORMALSQUASHX = 0.13f; // 普通受击横向鼓胀幅度。
-        private const float NORMALSQUASHY = 0.12f; // 普通受击纵向压扁幅度。
-        private const float CRITSQUASHX = 0.20f; // 暴击受击横向鼓胀幅度。
-        private const float CRITSQUASHY = 0.18f; // 暴击受击纵向压扁幅度。
-        private const float CRITJITTERDURATION = 0.08f; // 暴击受击短促水平震颤时长。
-        private const float CRITJITTERAMPLITUDE = 0.06f; // 暴击受击水平震颤幅度。
+        private const float NORMALFLASHDURATION = 0.20f; // 普通受击闪光持续秒数。
+        private const float CRITFLASHDURATION = 0.25f; // 暴击受击闪光持续秒数。
+        private const float WHITESNAPDURATION = 0.045f; // 受击首段纯白高光帧时长（确保红体小怪同样极清晰）。
+        private const float NORMALREDPEAK = 0.88f; // 普通受击第二段炽红闪烁峰值强度。
+        private const float CRITREDPEAK = 0.96f; // 暴击受击第二段炽红闪烁峰值强度。
+        private const float NORMALSQUASHDURATION = 0.20f; // 普通受击 Q 弹挤压回弹总时长。
+        private const float CRITSQUASHDURATION = 0.25f; // 暴击受击 Q 弹挤压回弹总时长。
+        private const float NORMALSQUASHX = 0.22f; // 普通受击横向鼓胀幅度。
+        private const float NORMALSQUASHY = 0.20f; // 普通受击纵向压扁幅度。
+        private const float CRITSQUASHX = 0.30f; // 暴击受击横向鼓胀幅度。
+        private const float CRITSQUASHY = 0.26f; // 暴击受击纵向压扁幅度。
+        private const float NORMALJITTERDURATION = 0.08f; // 普通受击短促震颤与后仰时长。
+        private const float NORMALJITTERAMPLITUDE = 0.045f; // 普通受击水平微震幅度。
+        private const float NORMALRECOILY = 0.09f; // 普通受击轻微向上后仰位移。
+        private const float CRITJITTERDURATION = 0.12f; // 暴击受击短促水平震颤时长。
+        private const float CRITJITTERAMPLITUDE = 0.085f; // 暴击受击水平震颤幅度。
+        private const float CRITRECOILY = 0.14f; // 暴击受击向上后仰位移。
 
         private static readonly int m_fillColorPropertyID =
             Shader.PropertyToID("_FillColor"); // Spine/Skeleton Fill 填充颜色属性 ID。
         private static readonly int m_fillPhasePropertyID =
             Shader.PropertyToID("_FillPhase"); // Spine/Skeleton Fill 填充强度属性 ID。
+        private static readonly Color m_whiteSnapColor =
+            new Color(1f, 0.99f, 0.96f, 1f); // 受击首段爆白高光色（适配含红色小怪在内的全部怪种）。
         private static readonly Color m_normalFlashColor =
-            new Color(1f, 0.99f, 0.94f, 1f); // 普通受击暖白高光。
+            new Color(1f, 0.16f, 0.12f, 1f); // 普通受击第二段高饱和炽红痛感色。
         private static readonly Color m_critFlashColor =
-            new Color(1f, 0.91f, 0.56f, 1f); // 暴击受击玩具暖金高光。
+            new Color(1f, 0.34f, 0.08f, 1f); // 暴击受击第二段炽烈橘红高光色。
 
         private readonly List<HitEntry> m_activeEntries =
             new List<HitEntry>(32); // 当前处于受击反馈中的单位列表。
@@ -49,7 +56,7 @@ namespace Game.Battle
 
             Color flashColor = isCrit ? m_critFlashColor : m_normalFlashColor;
             float flashDuration = isCrit ? CRITFLASHDURATION : NORMALFLASHDURATION;
-            float flashPeak = isCrit ? CRITFLASHPEAK : NORMALFLASHPEAK;
+            float flashPeak = isCrit ? CRITREDPEAK : NORMALREDPEAK;
             float squashDuration = isCrit ? CRITSQUASHDURATION : NORMALSQUASHDURATION;
             float squashX = isCrit ? CRITSQUASHX : NORMALSQUASHX;
             float squashY = isCrit ? CRITSQUASHY : NORMALSQUASHY;
@@ -162,16 +169,27 @@ namespace Game.Battle
 
         private void ApplyFeedbackState(HitEntry entry, float elapsed)
         {
-            // 1. 通过 MaterialPropertyBlock 驱动 Spine/Skeleton Fill 闪白/闪金，不克隆材质。
+            // 1. 两段式闪烁：前 0.045s 瞬时爆白（打破红怪同色干扰），随后切入炽红痛感平滑淡出。
+            Color activeColor = entry.FlashColor;
             float flashPhase = 0f;
             if (elapsed < entry.FlashDuration && entry.FlashDuration > 0f)
             {
-                float progress = elapsed / entry.FlashDuration;
-                float envelope = progress < 0.45f ? 1f : 1f - (progress - 0.45f) / 0.55f;
-                flashPhase = entry.FlashPeak * Mathf.Clamp01(envelope);
+                if (elapsed < WHITESNAPDURATION)
+                {
+                    activeColor = m_whiteSnapColor;
+                    flashPhase = 1f;
+                }
+                else
+                {
+                    float redDuration = Mathf.Max(0.01f, entry.FlashDuration - WHITESNAPDURATION);
+                    float redProgress = (elapsed - WHITESNAPDURATION) / redDuration;
+                    float envelope = redProgress < 0.25f ? 1f : 1f - (redProgress - 0.25f) / 0.75f;
+                    activeColor = entry.FlashColor;
+                    flashPhase = entry.FlashPeak * Mathf.Clamp01(envelope);
+                }
             }
 
-            ApplyFillBlock(entry.Renderer, entry.FlashColor, flashPhase);
+            ApplyFillBlock(entry.Renderer, activeColor, flashPhase);
 
             // 2. Q 弹受击挤压回弹：受击瞬间横向鼓胀压扁 -> 弹性拉高回弹 -> 平滑回正。
             if (entry.Transform != null)
@@ -191,17 +209,22 @@ namespace Game.Battle
                     entry.BaseLocalScale.y * (1f + scaleOffsetY),
                     entry.BaseLocalScale.z);
 
-                // 暴击时叠加短促水平微震，强化玩具受击打击感。
+                // 普通与暴击受击均叠加短促水平微震与轻微后仰顿挫，强化打击手感。
+                float jitterDuration = entry.IsCrit ? CRITJITTERDURATION : NORMALJITTERDURATION;
+                float jitterAmp = entry.IsCrit ? CRITJITTERAMPLITUDE : NORMALJITTERAMPLITUDE;
+                float recoilY = entry.IsCrit ? CRITRECOILY : NORMALRECOILY;
                 float jitterX = 0f;
-                if (entry.IsCrit && elapsed < CRITJITTERDURATION)
+                float offsetY = 0f;
+                if (elapsed < jitterDuration && jitterDuration > 0f)
                 {
-                    float decay = 1f - elapsed / CRITJITTERDURATION;
-                    jitterX = Mathf.Sin(elapsed * 95f) * CRITJITTERAMPLITUDE * decay * entry.JitterDirection;
+                    float decay = 1f - elapsed / jitterDuration;
+                    jitterX = Mathf.Sin(elapsed * 95f) * jitterAmp * decay * entry.JitterDirection;
+                    offsetY = Mathf.Sin((elapsed / jitterDuration) * Mathf.PI) * recoilY;
                 }
 
                 entry.Transform.localPosition = new Vector3(
                     entry.BaseLocalPosition.x + jitterX,
-                    entry.BaseLocalPosition.y,
+                    entry.BaseLocalPosition.y + offsetY,
                     entry.BaseLocalPosition.z);
             }
         }

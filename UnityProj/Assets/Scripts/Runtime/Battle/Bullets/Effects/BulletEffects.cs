@@ -236,12 +236,16 @@ namespace Game.Battle
     {
         private const int FREEZEBUFFID = 307; // 极寒冰冻 Buff ID（Boss 免疫时转强力减速）。
         private const int BOSSSLOWFALLBACKBUFFID = 105; // Boss 免疫硬控时的强力减速回退 Buff ID。
+        private const int SLOWLV1BUFFID = 306; // 霜寒蔓延 1 级周围减速 Buff ID。
+        private const int SLOWLV2BUFFID = 334; // 霜寒蔓延 2 级周围减速 Buff ID。
 
         private readonly int m_buffID; // 目标 Buff ID。
         private readonly int m_stackCount; // 施加层数。
         private readonly float m_chance; // 基础触发概率（0~1）。
         private readonly bool m_useProcRate; // 是否乘以武器触发系数 proc_rate。
         private readonly int m_artID; // 特效美术配置 ID。
+        private readonly List<CombatUnitBase> m_spreadBuffer =
+            new List<CombatUnitBase>(16); // 霜寒蔓延范围减速复用缓冲。
 
         /// <summary>
         /// 构造命中挂 Buff 效果。
@@ -279,6 +283,7 @@ namespace Game.Battle
             float effectiveChance = m_useProcRate ? Mathf.Clamp01(m_chance * bullet.ProcRate) : m_chance;
             int effectiveStacks = m_stackCount;
             PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
+            int frostSpreadLevel = 0;
             if (playerOwner != null)
             {
                 // 紫·寒霜水晶炮(Weapon 7 / Bullet 107) 2阶+：冰冻触发概率提升 60%（20% → 32%）。
@@ -286,6 +291,18 @@ namespace Game.Battle
                     playerOwner.GetActiveWeaponAscendTier(7) >= 2)
                 {
                     effectiveChance = Mathf.Clamp01(effectiveChance * 1.6f);
+                }
+
+                // 霜寒蔓延：同步放大紫·寒霜水晶炮与冰霜十字弩自身的冰冻触发率，加速 3 阶全屏冰环充能。
+                if (m_buffID == FREEZEBUFFID)
+                {
+                    frostSpreadLevel = Mathf.RoundToInt(
+                        playerOwner.Buffs.GetAdditiveBonus(EBuffAttr.FrostSpreadLevel));
+                    if (frostSpreadLevel > 0)
+                    {
+                        effectiveChance = Mathf.Clamp01(
+                            effectiveChance + Mathf.Min(frostSpreadLevel, 2) * 0.08f);
+                    }
                 }
 
                 // 紫·烈焰榴弹炮(Weapon 6 / Bullet 106) 2阶+：灼烧层数 +1。
@@ -317,9 +334,39 @@ namespace Game.Battle
                 bullet.NotifyEffectTriggered(m_artID, hitTarget.Position);
                 if (m_buffID == FREEZEBUFFID && playerOwner != null && bullet.Simulation != null)
                 {
+                    if (frostSpreadLevel > 0)
+                    {
+                        ApplyFrostSpreadSlow(bullet, hitTarget, frostSpreadLevel);
+                    }
+
                     bullet.Simulation.AwakeningSystem.NotifyEnemyFrozen(playerOwner);
                 }
             }
+        }
+
+        private void ApplyFrostSpreadSlow(Bullet bullet, CombatUnitBase centerTarget, int spreadLevel)
+        {
+            float spreadRadius = 2.2f + Mathf.Min(spreadLevel, 2) * 0.4f;
+            int slowID = spreadLevel >= 2 ? SLOWLV2BUFFID : SLOWLV1BUFFID;
+            m_spreadBuffer.Clear();
+            bullet.Simulation.UnitManager.QueryEnemiesInRadius(
+                bullet.Owner,
+                centerTarget.Position,
+                spreadRadius,
+                EUnitTag.None,
+                EUnitTag.None,
+                m_spreadBuffer);
+
+            for (int index = 0; index < m_spreadBuffer.Count; index++)
+            {
+                CombatUnitBase nearby = m_spreadBuffer[index];
+                if (nearby != null && nearby != centerTarget && nearby.IsAlive)
+                {
+                    nearby.Buffs.AddBuff(slowID, bullet.Owner, 1);
+                }
+            }
+
+            m_spreadBuffer.Clear();
         }
     }
 
@@ -328,6 +375,9 @@ namespace Game.Battle
     /// </summary>
     public sealed class ChainLightningBulletEffect : IBulletEffect
     {
+        private const int VULNLV1BUFFID = 305; // 感电易伤 1 级 Buff ID。
+        private const int VULNLV2BUFFID = 332; // 感电易伤 2 级 Buff ID。
+
         private readonly int m_maxTargets; // 命中后最大额外弹射目标数。
         private readonly float m_chainRadius; // 单次弹射搜索半径。
         private readonly float m_atkRatio; // 首跳伤害倍率。
@@ -389,22 +439,38 @@ namespace Game.Battle
                 m_visitedBuffer.Add(hitTarget);
             }
 
-            // 紫·电磁脉冲炮(Weapon 5 / Bullet 105) 升阶机制强化：1阶电弧跳数+1，2阶电弧伤害+20%。
+            // 紫·电磁脉冲炮(Weapon 5 / Bullet 105) 升阶强化，并同步叠加高压传导跳数与感电易伤联动。
             int effectiveMaxTargets = m_maxTargets;
+            float effectiveRadius = m_chainRadius;
             float tierArcScale = 1f;
+            int lightningVulnLevel = 0;
             PlayerUnit playerOwner = bullet.Owner as PlayerUnit;
-            if (playerOwner != null && bullet.BulletConfigID == 105)
+            if (playerOwner != null)
             {
-                int emTier = playerOwner.GetActiveWeaponAscendTier(5);
-                if (emTier >= 1)
+                if (bullet.BulletConfigID == 105)
                 {
-                    effectiveMaxTargets += 1;
+                    int emTier = playerOwner.GetActiveWeaponAscendTier(5);
+                    if (emTier >= 1)
+                    {
+                        effectiveMaxTargets += 1;
+                    }
+
+                    if (emTier >= 2)
+                    {
+                        tierArcScale = 1.20f;
+                    }
                 }
 
-                if (emTier >= 2)
+                int bonusJumps = Mathf.RoundToInt(
+                    playerOwner.Buffs.GetAdditiveBonus(EBuffAttr.LightningBonusJumps));
+                if (bonusJumps > 0)
                 {
-                    tierArcScale = 1.20f;
+                    effectiveMaxTargets += bonusJumps;
+                    effectiveRadius += 0.8f;
                 }
+
+                lightningVulnLevel = Mathf.RoundToInt(
+                    playerOwner.Buffs.GetAdditiveBonus(EBuffAttr.LightningVulnLevel));
             }
 
             float bulletFactor = m_scaleByBulletRatio ? bullet.PrimaryDamageRatio : 1f;
@@ -418,7 +484,7 @@ namespace Game.Battle
                 bullet.Simulation.UnitManager.QueryEnemiesInRadius(
                     bullet.Owner,
                     currentOrigin,
-                    m_chainRadius,
+                    effectiveRadius,
                     m_requiredTags,
                     m_excludedTags,
                     m_queryBuffer);
@@ -448,6 +514,12 @@ namespace Game.Battle
 
                 m_visitedBuffer.Add(nextTarget);
                 nextTarget.TakeDamage(bullet.Owner, currentDamage);
+                if (lightningVulnLevel > 0 && nextTarget.IsAlive)
+                {
+                    int vulnID = lightningVulnLevel >= 2 ? VULNLV2BUFFID : VULNLV1BUFFID;
+                    nextTarget.Buffs.AddBuff(vulnID, bullet.Owner, 1);
+                }
+
                 bullet.NotifyChainLightningArc(currentOrigin, nextTarget.Position);
                 bullet.NotifyEffectTriggered(m_artID, nextTarget.Position);
                 currentOrigin = nextTarget.Position;

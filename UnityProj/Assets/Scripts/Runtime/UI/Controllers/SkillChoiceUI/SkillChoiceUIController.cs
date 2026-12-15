@@ -84,6 +84,7 @@ namespace Game.UI
         /// <inheritdoc/>
         protected override void OnOpen()
         {
+            BattleFlowManager.Instance.SkillChoiceOpened += HandleSkillChoiceOpened;
         }
 
         /// <inheritdoc/>
@@ -99,6 +100,7 @@ namespace Game.UI
         /// <inheritdoc/>
         protected override void OnClose()
         {
+            BattleFlowManager.Instance.SkillChoiceOpened -= HandleSkillChoiceOpened;
             m_hasSubmittedSelection = false;
         }
 
@@ -121,6 +123,7 @@ namespace Game.UI
         /// <inheritdoc/>
         protected override void OnDispose()
         {
+            BattleFlowManager.Instance.SkillChoiceOpened -= HandleSkillChoiceOpened;
             View.BtnCard0?.onClick.RemoveListener(HandleCard0Clicked);
             View.BtnCard1?.onClick.RemoveListener(HandleCard1Clicked);
             View.BtnCard2?.onClick.RemoveListener(HandleCard2Clicked);
@@ -162,6 +165,12 @@ namespace Game.UI
             }
         }
 
+        private void HandleSkillChoiceOpened(IReadOnlyList<SkillCandidate> candidates)
+        {
+            m_hasSubmittedSelection = false;
+            RefreshViewContent();
+        }
+
         private void RefreshViewContent()
         {
             BattleContext context = BattleFlowManager.Instance.Context;
@@ -172,8 +181,15 @@ namespace Game.UI
 
             if (View.TmpSubtitle != null)
             {
-                int clearedWave = context.CurrentWaveIndex + 1;
-                View.TmpSubtitle.text = $"第 {clearedWave} 波完成 · 请选择一项能力强化";
+                if (context.IsLevelUpRewardChoice)
+                {
+                    View.TmpSubtitle.text = $"局内升至 Lv.{context.BattleLevel} · 请选择一项能力强化";
+                }
+                else
+                {
+                    int clearedWave = context.CurrentWaveIndex + 1;
+                    View.TmpSubtitle.text = $"第 {clearedWave} 波完成 · 请选择一项能力强化";
+                }
             }
 
             IReadOnlyList<SkillCandidate> candidates = context.CurrentSkillCandidates;

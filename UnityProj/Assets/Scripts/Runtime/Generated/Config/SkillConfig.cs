@@ -32,6 +32,8 @@ public sealed partial class SkillConfig : Luban.BeanBase
         TrialWeaponId = _buf.ReadInt();
         MaxLevelId = _buf.ReadInt();
         IsOnline = _buf.ReadBool();
+        Archetype = (ESkillArchetype)_buf.ReadInt();
+        PrereqSkillId = _buf.ReadInt();
     }
 
     public static SkillConfig DeserializeSkillConfig(ByteBuf _buf)
@@ -55,6 +57,8 @@ public sealed partial class SkillConfig : Luban.BeanBase
     public readonly int TrialWeaponId;
     public readonly int MaxLevelId;
     public readonly bool IsOnline;
+    public readonly ESkillArchetype Archetype;
+    public readonly int PrereqSkillId;
    
     public const int __ID__ = -844226349;
     public override int GetTypeId() => __ID__;
@@ -82,6 +86,8 @@ public sealed partial class SkillConfig : Luban.BeanBase
         + "trialWeaponId:" + TrialWeaponId + ","
         + "maxLevelId:" + MaxLevelId + ","
         + "isOnline:" + IsOnline + ","
+        + "archetype:" + Archetype + ","
+        + "prereqSkillId:" + PrereqSkillId + ","
         + "}";
     }
 }

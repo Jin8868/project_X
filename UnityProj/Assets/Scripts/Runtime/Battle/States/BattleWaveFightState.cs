@@ -15,15 +15,20 @@ namespace Game.Battle
     /// </summary>
     public sealed class BattleWaveFightState : BattleStateBase
     {
-        private const float DEFAULTSPAWNINTERVAL = 1.5f; // 波次未配置间隔时的默认刷怪间隔（秒）。
+        private const float DEFAULTSPAWNINTERVAL = 0.55f; // 波次未配置间隔时的默认刷怪间隔（秒）。
         private const float REVIVEPUSHBACKY = 3.5f; // 原地复活时将存活怪物向后击退的纵向距离。
         private const float DOORWAYWIDTHRATIO = 0.90f; // 怪物在宽双开门处的横向展开系数。
-        private const float DOORWAYDEPTHSTEPY = 0.16f; // 门内纵深错位步长（避免同行重叠）。
+        private const int MAXALIVEENEMIES = 42; // 同屏存活敌方怪物上限，保证高密度割草同时稳定帧率。
+        private const float WAVEOVERLAPDELAY = 3.2f; // 本波刷完后衔接下一波怪潮的重叠等待秒数。
+        private const int WAVEOVERLAPMAXALIVE = 28; // 触发波次无缝叠加时允许的场上存活怪物上限。
+        private const int FODDERCLUSTERMAX = 4; // 单次自然怪群最多同时涌出的炮灰数量。
+        private const float SPAWNHALFWIDTHX = 2.05f; // 门口横向随机刷怪半宽。
+        private const float CLUSTERCLOUDRADIUSX = 0.72f; // 同簇怪群横向随机散落半宽。
+        private const float CLUSTERCLOUDDEPTHY = 0.95f; // 同簇怪群纵向随机散落纵深。
+        private const float MINCLUSTERMEMBERDIST = 0.42f; // 同簇怪群成员间的最小防重叠间距。
         private const int SANDBOXDUMMYCOUNT = 5; // 木桩测试关固定同屏怪物数量。
         private const float SANDBOXRESPAWNDELAY = 0.50f; // 木桩怪物击杀后自动复活的延迟秒数。
 
-        private static readonly float[] m_laneOffsets =
-            new float[] { 0f, -1.50f, 1.50f, -0.75f, 0.75f, -2.10f, 2.10f }; // 怪物从宽双开门横向铺开的 7 路分道偏移。
         private static readonly Vector2[] m_sandboxPositions = new Vector2[]
         {
             new Vector2(-2.1f, -0.4f),
@@ -38,13 +43,18 @@ namespace Game.Battle
             new float[] { 6f, 6f, 3f, 6f, 6f }; // 木桩测试关 5 个点位的血量倍率（承伤清晰且击杀节奏明快）。
 
         private readonly List<int> m_pendingMonsterIds = new List<int>(); // 当前波次待刷出的怪物 ID 队列。
+        private readonly List<int> m_bossMonsterIds = new List<int>(); // 队列洗牌时临时分离的 Boss 单位缓冲。
+        private readonly List<Vector2> m_clusterOffsetsBuffer =
+            new List<Vector2>(FODDERCLUSTERMAX); // 单簇怪群成员的防重叠相对偏移复用缓冲。
         private readonly CombatUnitBase[] m_sandboxDummies =
             new CombatUnitBase[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位当前存活怪物引用。
         private readonly float[] m_sandboxRespawnTimers =
             new float[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位击杀后的复活倒计时。
         private int m_spawnCursor; // 当前刷怪队列已执行到的索引。
         private float m_spawnTimer; // 距离下一次刷怪的剩余计时（秒）。
-        private float m_spawnInterval; // 本波刷怪时间间隔（秒）。
+        private float m_spawnInterval; // 本波平均单怪刷怪间隔（秒）。
+        private float m_waveOverlapTimer; // 当前波次全部刷出后的累计等待秒数（用于无缝衔接下一波）。
+        private float m_lastClusterCenterX; // 上一簇怪群的横向中心坐标（用于防连续同点扎堆）。
 
         /// <inheritdoc/>
         protected override bool UsesBattleClock => true;
@@ -54,15 +64,20 @@ namespace Game.Battle
         {
             WaveConfig wave = Context.CurrentWave;
             int waveID = wave != null ? wave.Id : 0;
-            float interval = wave != null && wave.SpawnInterval > 0f
-                ? wave.SpawnInterval
-                : DEFAULTSPAWNINTERVAL;
 
-            // 从暂停恢复时直接解除战场暂停，不重置刷怪队列与场上实体状态。
+            // 从暂停恢复或升级三选一返回时直接解除战场冻结，不重置刷怪队列与场上实体状态。
             if (Context.IsResumingFromPause)
             {
                 AlloyDebug.Log($"[BattleFSM] 暂停恢复继续战斗：波次 ID={waveID}。");
                 Context.ClearResumeFromPauseFlag();
+                return;
+            }
+
+            if (Context.IsResumingFromLevelUp)
+            {
+                AlloyDebug.Log(
+                    $"[BattleFSM] 升级强化完成原地解冻续战：当前 Lv.{Context.BattleLevel}，波次 ID={waveID}。");
+                Context.ClearResumeFromLevelUpFlag();
                 return;
             }
 
@@ -89,27 +104,20 @@ namespace Game.Battle
                 return;
             }
 
-            // 正常新开本波，按 WaveConfig.Monsters 展开刷怪队列并立即刷出首只怪物。
-            BuildSpawnQueue(wave);
-            m_spawnCursor = 0;
-            m_spawnTimer = 0f;
-            m_spawnInterval = interval;
-            Context.CurrentWaveTotalEnemyCount = m_pendingMonsterIds.Count;
-            Context.CurrentWavePendingSpawnCount = m_pendingMonsterIds.Count;
-            DetectAndTriggerBossWarning();
-            AlloyDebug.Log(
-                $"[BattleFSM] 波次开战：ID={waveID}，待刷怪物数={m_pendingMonsterIds.Count}，" +
-                $"刷怪间隔={m_spawnInterval:F2}s。");
+            // 正常新开本波，按 WaveConfig.Monsters 展开并自然打散刷怪队列，立即刷出首簇怪群。
+            m_lastClusterCenterX = 0f;
+            LoadWaveSpawnQueue(wave, isInitialWave: true);
         }
 
         /// <inheritdoc/>
         protected override void OnBattleLeave()
         {
-            // 暂停或防守失败离开时保留战场现场，便于继续游戏或原地复活直接续战。
+            // 暂停、升级三选一或防守失败离开时保留战场现场，便于直接原地续战或复活。
             if (Context.PauseReturnTarget == EBattlePauseReturnTarget.WaveFight ||
+                Context.IsLevelUpRewardChoice ||
                 Context.WaveEndReason == EBattleWaveEndReason.Defeat)
             {
-                AlloyDebug.Log("[BattleFSM] 已暂停战场现场，保留所有实体当前状态。");
+                AlloyDebug.Log("[BattleFSM] 已冻结战场现场，保留所有怪物、子弹与刷怪进度。");
             }
         }
 
@@ -146,6 +154,14 @@ namespace Game.Battle
             if (Context.WaveEndReason != EBattleWaveEndReason.None)
             {
                 ChangeState<BattleWaveEndState>();
+                return;
+            }
+
+            // 局内击杀经验满条触发升级：立即冻结现场切入三选一，不清除怪物与在途子弹。
+            if (Context.PendingLevelUpChoices > 0 && !Context.IsTrainingSandbox)
+            {
+                Context.EnterLevelUpChoice();
+                ChangeState<BattleRewardChoiceState>();
             }
         }
 
@@ -174,17 +190,80 @@ namespace Game.Battle
             // 3. 限制怪物纵向位置不得穿透城墙接触线。
             ClampEnemiesAboveWall(simulation);
 
-            // 4. 判定本波胜负：己方主控单位死亡即失败，全部刷完且敌方清空即本波胜利。
+            // 4. 判定本波胜负与无缝波次衔接：主控死亡即失败；非末波刷完后无缝叠加下一波，末波全清即整关胜利。
             if (Context.PlayerUnit != null && !Context.PlayerUnit.IsAlive)
             {
                 Context.WaveEndReason = EBattleWaveEndReason.Defeat;
                 return;
             }
 
-            if (m_spawnCursor >= m_pendingMonsterIds.Count &&
-                simulation.UnitManager.CountAlive(EBattleFaction.Enemy) == 0)
+            if (m_spawnCursor >= m_pendingMonsterIds.Count)
             {
-                Context.WaveEndReason = EBattleWaveEndReason.WaveCleared;
+                int aliveEnemies = simulation.UnitManager.CountAlive(EBattleFaction.Enemy);
+                if (Context.HasNextWave)
+                {
+                    m_waveOverlapTimer += stepDelta;
+                    if (aliveEnemies == 0 ||
+                        (m_waveOverlapTimer >= WAVEOVERLAPDELAY && aliveEnemies <= WAVEOVERLAPMAXALIVE))
+                    {
+                        AdvanceToNextWaveContinuously();
+                    }
+                }
+                else if (aliveEnemies == 0)
+                {
+                    Context.WaveEndReason = EBattleWaveEndReason.WaveCleared;
+                }
+            }
+        }
+
+        private void LoadWaveSpawnQueue(WaveConfig wave, bool isInitialWave)
+        {
+            int waveID = wave != null ? wave.Id : 0;
+            float interval = wave != null && wave.SpawnInterval > 0f
+                ? wave.SpawnInterval
+                : DEFAULTSPAWNINTERVAL;
+            BuildSpawnQueue(wave);
+            m_spawnCursor = 0;
+            m_spawnTimer = isInitialWave ? 0.15f : 0f;
+            m_spawnInterval = interval;
+            m_waveOverlapTimer = 0f;
+            Context.CurrentWaveTotalEnemyCount = m_pendingMonsterIds.Count;
+            Context.CurrentWavePendingSpawnCount = m_pendingMonsterIds.Count;
+            DetectAndTriggerBossWarning();
+            AlloyDebug.Log(
+                $"[BattleFSM] 波次开战：第 {Context.CurrentWaveIndex + 1}/{Context.TotalWaveCount} 波 " +
+                $"(ID={waveID})，待刷怪物数={m_pendingMonsterIds.Count}，基准间隔={m_spawnInterval:F2}s。");
+        }
+
+        private void AdvanceToNextWaveContinuously()
+        {
+            ApplySpringWaveHeal();
+            Context.AdvanceToNextWaveSeamless();
+            LoadWaveSpawnQueue(Context.CurrentWave, isInitialWave: false);
+        }
+
+        private void ApplySpringWaveHeal()
+        {
+            if (Context.PlayerUnit == null || !Context.PlayerUnit.IsAlive)
+            {
+                return;
+            }
+
+            float totalHealRatio = Context.PlayerUnit.WaveHealRatio;
+            if (Context.PlayerUnit.HasAwakening(EEquipmentAwakeningFlags.SpringWaveBoost))
+            {
+                totalHealRatio += 0.06f;
+            }
+
+            if (totalHealRatio <= 0f)
+            {
+                return;
+            }
+
+            float healAmount = Context.PlayerUnit.Attr.Get(EAttrType.MaxHp) * totalHealRatio;
+            if (Context.PlayerUnit.Heal(healAmount) > 0f)
+            {
+                Context.SceneController?.RefreshWallHealth();
             }
         }
 
@@ -280,12 +359,13 @@ namespace Game.Battle
         private void BuildSpawnQueue(WaveConfig wave)
         {
             m_pendingMonsterIds.Clear();
+            m_bossMonsterIds.Clear();
             if (wave == null || wave.Monsters == null)
             {
                 return;
             }
 
-            // 按波次配置展开刷怪队列，跳过未上线的怪物或单位配置。
+            // 按波次配置展开刷怪队列，跳过未上线的怪物或单位配置，并将 Boss 单独抽离到波次后段出场。
             for (int entryIndex = 0; entryIndex < wave.Monsters.Count; entryIndex++)
             {
                 WaveMonsterEntry entry = wave.Monsters[entryIndex];
@@ -301,9 +381,44 @@ namespace Game.Battle
                     continue;
                 }
 
+                bool isBoss = IsBossMonster(entry.MonsterId);
                 for (int countIndex = 0; countIndex < entry.Count; countIndex++)
                 {
-                    m_pendingMonsterIds.Add(entry.MonsterId);
+                    if (isBoss)
+                    {
+                        m_bossMonsterIds.Add(entry.MonsterId);
+                    }
+                    else
+                    {
+                        m_pendingMonsterIds.Add(entry.MonsterId);
+                    }
+                }
+            }
+
+            // 对普通/精英怪队列执行 Fisher-Yates 洗牌，使各兵种自然混编出现而不是机械按种排队。
+            for (int index = m_pendingMonsterIds.Count - 1; index > 0; index--)
+            {
+                int swapIndex = Mathf.FloorToInt(NextSpawnRandom() * (index + 1));
+                if (swapIndex > index)
+                {
+                    swapIndex = index;
+                }
+
+                int swappedID = m_pendingMonsterIds[index];
+                m_pendingMonsterIds[index] = m_pendingMonsterIds[swapIndex];
+                m_pendingMonsterIds[swapIndex] = swappedID;
+            }
+
+            // 将 Boss 插入本波后 15% 位置，保证首领夹在怪潮中压轴进场。
+            if (m_bossMonsterIds.Count > 0)
+            {
+                int insertIndex = Mathf.Clamp(
+                    Mathf.RoundToInt(m_pendingMonsterIds.Count * 0.85f),
+                    0,
+                    m_pendingMonsterIds.Count);
+                for (int index = 0; index < m_bossMonsterIds.Count; index++)
+                {
+                    m_pendingMonsterIds.Insert(insertIndex + index, m_bossMonsterIds[index]);
                 }
             }
         }
@@ -339,15 +454,155 @@ namespace Game.Battle
                 return;
             }
 
-            m_spawnTimer -= stepDelta;
-            while (m_spawnCursor < m_pendingMonsterIds.Count && m_spawnTimer <= 0f)
+            // 同屏存活怪物达到上限时暂停吐怪，等击杀腾出空位后再立即继续，保障可读性与帧率。
+            int aliveEnemies = Context.Simulation != null
+                ? Context.Simulation.UnitManager.CountAlive(EBattleFaction.Enemy)
+                : 0;
+            if (aliveEnemies >= MAXALIVEENEMIES)
             {
-                int monsterID = m_pendingMonsterIds[m_spawnCursor];
-                SpawnMonsterAtEntrance(monsterID, m_spawnCursor);
-                m_spawnCursor++;
-                Context.CurrentWavePendingSpawnCount = Math.Max(0, m_pendingMonsterIds.Count - m_spawnCursor);
-                m_spawnTimer += m_spawnInterval;
+                m_spawnTimer = Mathf.Min(m_spawnTimer, 0f);
+                return;
             }
+
+            m_spawnTimer -= stepDelta;
+            while (m_spawnCursor < m_pendingMonsterIds.Count &&
+                m_spawnTimer <= 0f &&
+                aliveEnemies < MAXALIVEENEMIES)
+            {
+                int firstID = m_pendingMonsterIds[m_spawnCursor];
+                int desiredCluster = IsClusterableFodder(firstID) ? RollOrganicClusterSize() : 1;
+                int maxBurst = Math.Min(desiredCluster, MAXALIVEENEMIES - aliveEnemies);
+                float clusterCenterX = PickOrganicClusterCenterX();
+                m_clusterOffsetsBuffer.Clear();
+                int burstCount = 0;
+
+                while (burstCount < maxBurst && m_spawnCursor < m_pendingMonsterIds.Count)
+                {
+                    int candidateID = m_pendingMonsterIds[m_spawnCursor];
+                    if (burstCount > 0 && !IsClusterableFodder(candidateID))
+                    {
+                        break;
+                    }
+
+                    Vector2 localOffset = PickOrganicClusterMemberOffset(burstCount > 0);
+                    m_clusterOffsetsBuffer.Add(localOffset);
+                    SpawnMonsterAtEntrance(candidateID, clusterCenterX, localOffset);
+                    m_spawnCursor++;
+                    burstCount++;
+                    aliveEnemies++;
+                }
+
+                Context.CurrentWavePendingSpawnCount = Math.Max(0, m_pendingMonsterIds.Count - m_spawnCursor);
+                // 叠加 ±25% 随机节奏抖动，打破节拍器式的机械刷怪规律。
+                float rhythmJitter = 0.75f + NextSpawnRandom() * 0.50f;
+                m_spawnTimer += m_spawnInterval * Math.Max(1, burstCount) * rhythmJitter;
+            }
+        }
+
+        private float NextSpawnRandom()
+        {
+            return Context.Simulation != null
+                ? Context.Simulation.NextRandomFloat()
+                : UnityEngine.Random.value;
+        }
+
+        private int RollOrganicClusterSize()
+        {
+            float roll = NextSpawnRandom();
+            if (roll < 0.16f)
+            {
+                return 1;
+            }
+
+            if (roll < 0.56f)
+            {
+                return 2;
+            }
+
+            if (roll < 0.88f)
+            {
+                return 3;
+            }
+
+            return FODDERCLUSTERMAX;
+        }
+
+        private float PickOrganicClusterCenterX()
+        {
+            float candidateX = (NextSpawnRandom() * 2f - 1f) * SPAWNHALFWIDTHX;
+            // 若与上一簇距离过近则重摇一次，使怪潮在宽门口自然左右铺开。
+            if (Mathf.Abs(candidateX - m_lastClusterCenterX) < 0.70f)
+            {
+                candidateX = (NextSpawnRandom() * 2f - 1f) * SPAWNHALFWIDTHX;
+            }
+
+            m_lastClusterCenterX = candidateX;
+            return candidateX;
+        }
+
+        private Vector2 PickOrganicClusterMemberOffset(bool avoidOverlap)
+        {
+            Vector2 bestOffset = Vector2.zero;
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                float angle = NextSpawnRandom() * Mathf.PI * 2f;
+                float radiusNorm = Mathf.Sqrt(NextSpawnRandom());
+                float offsetX = Mathf.Cos(angle) * radiusNorm * CLUSTERCLOUDRADIUSX;
+                float offsetY = NextSpawnRandom() * CLUSTERCLOUDDEPTHY;
+                bestOffset = new Vector2(offsetX, offsetY);
+                if (!avoidOverlap || IsFarFromClusterMembers(bestOffset))
+                {
+                    return bestOffset;
+                }
+            }
+
+            return bestOffset;
+        }
+
+        private bool IsFarFromClusterMembers(Vector2 candidate)
+        {
+            float minDistSq = MINCLUSTERMEMBERDIST * MINCLUSTERMEMBERDIST;
+            for (int index = 0; index < m_clusterOffsetsBuffer.Count; index++)
+            {
+                if ((m_clusterOffsetsBuffer[index] - candidate).sqrMagnitude < minDistSq)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsBossMonster(int monsterID)
+        {
+            if (Context.ConfigRepository != null &&
+                Context.ConfigRepository.TryGetUnit(monsterID, out UnitConfig unitConfig))
+            {
+                return HasBossTag(unitConfig);
+            }
+
+            return monsterID == 1006 || monsterID == 1008;
+        }
+
+        private bool IsClusterableFodder(int monsterID)
+        {
+            if (Context.ConfigRepository != null &&
+                Context.ConfigRepository.TryGetUnit(monsterID, out UnitConfig unitConfig) &&
+                unitConfig != null &&
+                unitConfig.Tags != null)
+            {
+                for (int index = 0; index < unitConfig.Tags.Count; index++)
+                {
+                    string tag = unitConfig.Tags[index];
+                    if (string.Equals(tag, "elite", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(tag, "boss", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         private void DetectAndTriggerBossWarning()
@@ -434,7 +689,7 @@ namespace Game.Battle
             }
         }
 
-        private void SpawnMonsterAtEntrance(int monsterID, int spawnOrder)
+        private void SpawnMonsterAtEntrance(int monsterID, float clusterCenterX, Vector2 clusterOffset)
         {
             Vector2 spawnAnchor = Context.SceneController != null
                 ? Context.SceneController.SpawnPosition
@@ -443,13 +698,14 @@ namespace Game.Battle
                 ? Context.SceneController.WallContactPosition
                 : new Vector2(0f, -5.95f);
 
-            // 在宽敞双开木门内按多路分道横向展开并带轻微纵深错位走出，抵达城墙前自然铺开成阵型。
-            float laneOffset = m_laneOffsets[spawnOrder % m_laneOffsets.Length];
-            float depthOffsetY = (spawnOrder % 3) * DOORWAYDEPTHSTEPY;
+            // 以不规则椭圆散点在门口自然成群涌出，并赋予轻微独立横向行进偏移，消除斜线排队的机械感。
+            float spawnX = Mathf.Clamp(clusterCenterX + clusterOffset.x, -2.25f, 2.25f);
+            float targetDriftX = (NextSpawnRandom() * 2f - 1f) * 0.45f;
+            float targetLaneX = Mathf.Clamp(spawnX + targetDriftX, -2.30f, 2.30f);
             Vector2 spawnPosition = new Vector2(
-                spawnAnchor.x + laneOffset * DOORWAYWIDTHRATIO,
-                spawnAnchor.y + depthOffsetY);
-            Vector2 targetPoint = new Vector2(laneOffset, wallContact.y);
+                spawnAnchor.x + spawnX * DOORWAYWIDTHRATIO,
+                spawnAnchor.y + clusterOffset.y);
+            Vector2 targetPoint = new Vector2(targetLaneX, wallContact.y);
             Vector2 marchDirection = (targetPoint - spawnPosition).normalized;
 
             // 读取当前关卡配置的三倍率缩放系数（血量/攻击/防御与受控移速）动态装配怪物。

@@ -27,18 +27,23 @@ namespace Game.Battle
         private const int WEAKENLV1BUFFID = 308; // 瘟疫弱化 1 级敌方降攻 Buff ID（-15%）。
         private const int WEAKENLV2BUFFID = 338; // 瘟疫弱化 2 级敌方降攻 Buff ID（-25%）。
         private const int WEAKENLV3BUFFID = 339; // 瘟疫弱化 3 级敌方降攻 Buff ID（-35%）。
+        private const int EXPLOSIONFXARTID = 3002; // 范围爆炸特效美术 ID（供连环殉爆复用）。
+        private const string BURNSTATUSTAG = "burn"; // 灼烧语义状态标签。
+        private const float BURNDETONATERADIUS = 2.2f; // 连环殉爆基础爆炸半径。
 
         private readonly CombatUnitManager m_unitManager; // 战斗单位调度与索敌管理器。
         private readonly BulletManager m_bulletManager; // 子弹对象池与碰撞调度管理器。
         private readonly BattleAwakeningSystem m_awakeningSystem; // 紫装 3 阶觉醒与焦土区域调度系统。
         private readonly BattleDisplayBus m_displayBus = new BattleDisplayBus(); // 全局表现语义事件总线。
         private readonly List<CombatUnitBase> m_sharedQueryBuffer = new List<CombatUnitBase>(); // AOE 查询复用缓冲。
+        private readonly List<CombatUnitBase> m_detonateQueryBuffer = new List<CombatUnitBase>(); // 连环殉爆查询复用缓冲。
         private readonly System.Random m_random; // 确定性随机数源（便于无渲染测试复现）。
 
         private IUnitSpawner m_unitSpawner; // 单位工厂召唤接口。
         private BattleConfigRepository m_configRepository; // 战斗配置仓库（供 BuffContainer 与 BulletFactory 查表）。
         private IDamageCalculator m_damageCalculator = DamageFormulaPipeline.Default; // 可插拔的统一伤害计算管线。
         private int m_lastAliveEnemyCount; // 上一帧存活敌方数量，用于检测全怪清空钩子。
+        private int m_burnDetonateDepth; // 连环殉爆当前递归深度保护，避免同帧无限嵌套。
 
         /// <summary>
         /// 构造纯 C# 战斗逻辑世界。
@@ -55,6 +60,9 @@ namespace Game.Battle
 
         /// <summary>当场上存活敌方单位从有变为全清空时触发（波次结束钩子）。</summary>
         public event Action AllEnemiesCleared;
+
+        /// <summary>当任意敌方单位阵亡时触发（参数：阵亡敌人、击杀来源单位）。</summary>
+        public event Action<CombatUnitBase, CombatUnitBase> EnemyDied;
 
         /// <summary>获取战斗单位调度与索敌管理器。</summary>
         public CombatUnitManager UnitManager => m_unitManager;
@@ -139,6 +147,7 @@ namespace Game.Battle
             bool registered = m_unitManager.Register(unit);
             if (registered && unit.Faction == EBattleFaction.Enemy)
             {
+                unit.OnDeath += HandleEnemyUnitDied;
                 ApplyPlayerGlobalAurasToEnemy(unit);
                 m_lastAliveEnemyCount = m_unitManager.CountAlive(EBattleFaction.Enemy);
             }
@@ -331,11 +340,103 @@ namespace Game.Battle
             m_bulletManager.ClearAll();
             m_awakeningSystem.Clear();
             m_sharedQueryBuffer.Clear();
+            m_detonateQueryBuffer.Clear();
             m_displayBus.Clear();
             AllEnemiesCleared = null;
+            EnemyDied = null;
             m_unitSpawner = null;
             m_configRepository = null;
             m_lastAliveEnemyCount = 0;
+            m_burnDetonateDepth = 0;
+        }
+
+        private void HandleEnemyUnitDied(CombatUnitBase victim, CombatUnitBase killer)
+        {
+            if (victim == null)
+            {
+                return;
+            }
+
+            victim.OnDeath -= HandleEnemyUnitDied;
+            TryTriggerBurnDeathExplosion(victim);
+            EnemyDied?.Invoke(victim, killer);
+        }
+
+        private void TryTriggerBurnDeathExplosion(CombatUnitBase victim)
+        {
+            if (m_burnDetonateDepth >= 3 || !victim.Buffs.HasStatusTag(BURNSTATUSTAG))
+            {
+                return;
+            }
+
+            PlayerUnit player = FindAlivePlayerUnit();
+            if (player == null)
+            {
+                return;
+            }
+
+            int detonateLevel = Mathf.RoundToInt(player.Buffs.GetAdditiveBonus(EBuffAttr.BurnDeathExplosionLevel));
+            if (detonateLevel <= 0)
+            {
+                return;
+            }
+
+            // 连环殉爆：灼烧目标死亡时触发范围爆炸（60%/85%/110% 攻击伤害），与紫·烈焰榴弹炮焦土圈强联动。
+            float ratio = 0.35f + Mathf.Min(detonateLevel, 3) * 0.25f;
+            float explosionDamage = player.Attr.Get(EAttrType.Atk) * ratio;
+            if (explosionDamage <= 0f)
+            {
+                return;
+            }
+
+            m_burnDetonateDepth++;
+            try
+            {
+                m_bulletManager.RaiseEffectTriggered(null, EXPLOSIONFXARTID, victim.Position);
+                m_detonateQueryBuffer.Clear();
+                m_unitManager.QueryEnemiesInRadius(
+                    player,
+                    victim.Position,
+                    BURNDETONATERADIUS,
+                    EUnitTag.None,
+                    EUnitTag.None,
+                    m_detonateQueryBuffer);
+
+                for (int index = 0; index < m_detonateQueryBuffer.Count; index++)
+                {
+                    CombatUnitBase nearby = m_detonateQueryBuffer[index];
+                    if (nearby != null && nearby != victim && nearby.IsAlive)
+                    {
+                        nearby.TakeDamage(player, explosionDamage);
+                    }
+                }
+
+                m_detonateQueryBuffer.Clear();
+            }
+            finally
+            {
+                m_burnDetonateDepth--;
+            }
+        }
+
+        private PlayerUnit FindAlivePlayerUnit()
+        {
+            IReadOnlyList<CombatUnitBase> allies = m_unitManager.GetFactionBucket(EBattleFaction.Player);
+            if (allies == null)
+            {
+                return null;
+            }
+
+            for (int index = 0; index < allies.Count; index++)
+            {
+                PlayerUnit player = allies[index] as PlayerUnit;
+                if (player != null && player.IsAlive)
+                {
+                    return player;
+                }
+            }
+
+            return null;
         }
 
         private void ApplyPlayerGlobalAurasToEnemy(CombatUnitBase enemy)

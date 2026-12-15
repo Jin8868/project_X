@@ -206,6 +206,8 @@ namespace Game.Battle
     public sealed class DamageFormulaPipeline : IDamageCalculator
     {
         private const string BURNSTATUSTAG = "burn"; // 灼烧语义状态标签，用于燃油助燃等状态特攻。
+        private const string FREEZESTATUSTAG = "freeze"; // 冰冻语义状态标签，用于寒冰碎裂状态特攻。
+        private const string SLOWSTATUSTAG = "slow"; // 减速语义状态标签，用于寒冰碎裂状态特攻。
         private const float MINDEALTDAMAGE = 1f; // 非零有效攻击的保底最小伤害。
 
         private static readonly DamageFormulaPipeline m_default =
@@ -358,11 +360,19 @@ namespace Game.Battle
                 ? attacker.Buffs.GetAdditiveBonus(EBuffAttr.DamageBonus)
                 : 0f;
 
-            // 状态联动特攻（如燃油助燃对灼烧目标增伤）与易伤一同汇入合并加法池，防止多乘区累乘失控。
+            // 状态联动特攻（燃油助燃、寒冰碎裂）与易伤一同汇入合并加法池，防止多乘区累乘失控。
             float stateBonus = 0f;
-            if (attacker != null && target.Buffs.HasStatusTag(BURNSTATUSTAG))
+            if (attacker != null)
             {
-                stateBonus += attacker.Buffs.GetAdditiveBonus(EBuffAttr.BurnDamageBonus);
+                if (target.Buffs.HasStatusTag(BURNSTATUSTAG))
+                {
+                    stateBonus += attacker.Buffs.GetAdditiveBonus(EBuffAttr.BurnDamageBonus);
+                }
+
+                if (target.Buffs.HasStatusTag(FREEZESTATUSTAG) || target.Buffs.HasStatusTag(SLOWSTATUSTAG))
+                {
+                    stateBonus += attacker.Buffs.GetAdditiveBonus(EBuffAttr.FrozenDamageBonus);
+                }
             }
 
             float targetVulnerability = target.Buffs.GetIncomingDamageAdditiveRatio();

@@ -433,13 +433,22 @@ namespace Game.Battle
                 ApplyAugmentExplosion(impactPoint, radius, baseHitDamage * ratio);
             }
 
-            // 2. 连锁闪电：命中主目标后弹射周围 3/4/5 只敌人，伤害 45%/55%/65% 本次主弹伤害（每跳 0.85 衰减）。
+            // 2. 连锁闪电：命中主目标后弹射周围 3/4/5 只敌人（叠加高压传导额外跳数与感电易伤）。
             int lightningLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitLightningLevel));
             if (lightningLevel > 0 && hitTarget != null)
             {
-                int maxTargets = 2 + Mathf.Min(lightningLevel, 3);
+                int bonusJumps = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.LightningBonusJumps));
+                int lightningVulnLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.LightningVulnLevel));
+                int maxTargets = 2 + Mathf.Min(lightningLevel, 3) + Mathf.Max(0, bonusJumps);
+                float chainRadius = bonusJumps > 0 ? 4.3f : 3.5f;
                 float ratio = 0.35f + Mathf.Min(lightningLevel, 3) * 0.1f;
-                ApplyAugmentChainLightning(hitTarget, maxTargets, 3.5f, baseHitDamage * ratio, 0.85f);
+                ApplyAugmentChainLightning(
+                    hitTarget,
+                    maxTargets,
+                    chainRadius,
+                    baseHitDamage * ratio,
+                    0.85f,
+                    lightningVulnLevel);
             }
 
             if (hitTarget == null || !hitTarget.IsAlive)
@@ -447,11 +456,12 @@ namespace Game.Battle
                 return;
             }
 
-            // 3. 极寒冰冻：(20%/30%/40%) * 武器 proc_rate 概率触发冰冻 1.5s/1.8s/2.0s；Boss 免疫冰冻转为强力减速。
+            // 3. 极寒冰冻：(20%/30%/40% + 霜寒蔓延加成) * proc_rate 触发冰冻；触发时霜寒蔓延减速周围敌人。
             int freezeLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.OnHitFreezeLevel));
             if (freezeLevel > 0)
             {
-                float baseChance = 0.1f + Mathf.Min(freezeLevel, 3) * 0.1f;
+                int frostSpreadLevel = Mathf.RoundToInt(ownerBuffs.GetAdditiveBonus(EBuffAttr.FrostSpreadLevel));
+                float baseChance = 0.1f + Mathf.Min(freezeLevel, 3) * 0.1f + Mathf.Min(frostSpreadLevel, 2) * 0.08f;
                 float effectiveChance = Mathf.Clamp01(baseChance * m_procRate);
                 if (m_simulation.NextRandomFloat() < effectiveChance)
                 {
@@ -470,6 +480,11 @@ namespace Game.Battle
                     }
 
                     NotifyEffectTriggered(FREEZEFXARTID, hitTarget.Position);
+                    if (frostSpreadLevel > 0)
+                    {
+                        ApplyFrostSpreadSlow(hitTarget, frostSpreadLevel);
+                    }
+
                     if (m_owner is PlayerUnit freezePlayer)
                     {
                         m_simulation.AwakeningSystem.NotifyEnemyFrozen(freezePlayer);
@@ -569,7 +584,8 @@ namespace Game.Battle
             int maxTargets,
             float chainRadius,
             float firstJumpDamage,
-            float decay)
+            float decay,
+            int lightningVulnLevel)
         {
             if (firstJumpDamage <= 0f || maxTargets <= 0)
             {
@@ -617,6 +633,12 @@ namespace Game.Battle
 
                 m_chainVisitedBuffer.Add(nearest);
                 nearest.TakeDamage(m_owner, currentDamage);
+                if (lightningVulnLevel > 0 && nearest.IsAlive)
+                {
+                    int vulnID = lightningVulnLevel >= 2 ? VULNLV2BUFFID : VULNBUFFID;
+                    nearest.Buffs.AddBuff(vulnID, m_owner, 1);
+                }
+
                 NotifyChainLightningArc(currentOrigin, nearest.Position);
                 NotifyEffectTriggered(LIGHTNINGFXARTID, nearest.Position);
                 currentOrigin = nearest.Position;
@@ -625,6 +647,31 @@ namespace Game.Battle
 
             m_augmentTargetBuffer.Clear();
             m_chainVisitedBuffer.Clear();
+        }
+
+        private void ApplyFrostSpreadSlow(CombatUnitBase centerTarget, int spreadLevel)
+        {
+            float spreadRadius = 2.2f + Mathf.Min(spreadLevel, 2) * 0.4f;
+            int slowID = spreadLevel >= 2 ? SLOWLV2BUFFID : SLOWBUFFID;
+            m_augmentTargetBuffer.Clear();
+            m_simulation.UnitManager.QueryEnemiesInRadius(
+                m_owner,
+                centerTarget.Position,
+                spreadRadius,
+                EUnitTag.None,
+                EUnitTag.None,
+                m_augmentTargetBuffer);
+
+            for (int index = 0; index < m_augmentTargetBuffer.Count; index++)
+            {
+                CombatUnitBase nearby = m_augmentTargetBuffer[index];
+                if (nearby != null && nearby != centerTarget && nearby.IsAlive)
+                {
+                    nearby.Buffs.AddBuff(slowID, m_owner, 1);
+                }
+            }
+
+            m_augmentTargetBuffer.Clear();
         }
 
         private static int ResolveTieredBuffID(int level, int lv1ID, int lv2ID, int lv3ID)

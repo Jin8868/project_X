@@ -885,15 +885,15 @@ namespace Game.Battle
 
             if (unit.HasTag(EUnitTag.Boss))
             {
-                return 1.65f;
+                return 1.55f;
             }
 
             if (unit.HasTag(EUnitTag.Elite))
             {
-                return 1.25f;
+                return 1.15f;
             }
 
-            return 1.05f;
+            return 0.74f;
         }
 
         private static void SyncLocomotionAnimation(UnitViewBinding binding)

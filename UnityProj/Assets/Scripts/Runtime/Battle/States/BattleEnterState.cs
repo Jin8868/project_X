@@ -47,7 +47,7 @@ namespace Game.Battle
 
             if (m_isEnterCompleted)
             {
-                ChangeState<BattleWaveCountdownState>();
+                ChangeState<BattleWaveFightState>();
             }
         }
 
@@ -96,8 +96,9 @@ namespace Game.Battle
                 }
 
                 Context.ResetWaveRuntimeState();
+                Context.InitializeBattleProgression();
 
-                // 打开局内常驻战斗 HUD（含波次进度、倍速/暂停与底部城墙血条）。
+                // 打开局内常驻战斗 HUD（含波次进度、局内经验等级、倍速/暂停与底部城墙血条）。
                 if (UIManager.Instance != null)
                 {
                     await UIManager.Instance.OpenAsync(GameUI.BattleHudUI, cancellationToken);

@@ -42,14 +42,14 @@ namespace Game.UI
         public TMPro.TMP_Text TmpWaveTitle => m_tmpWaveTitle;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.GameObject m_goCountdownBanner;
+        private UnityEngine.UI.Image m_imgBattleXpFill;
 
-        public UnityEngine.GameObject GoCountdownBanner => m_goCountdownBanner;
+        public UnityEngine.UI.Image ImgBattleXpFill => m_imgBattleXpFill;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private TMPro.TMP_Text m_tmpCountdown;
+        private TMPro.TMP_Text m_tmpBattleLevel;
 
-        public TMPro.TMP_Text TmpCountdown => m_tmpCountdown;
+        public TMPro.TMP_Text TmpBattleLevel => m_tmpBattleLevel;
         // </alloy-generated-bindings>
 
         // <alloy-generated-animation-keys>

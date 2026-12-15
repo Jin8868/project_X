@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Game.UI
 {
     /// <summary>
-    /// 局内战斗常驻 HUD 控制器：展示波次进度、剩余怪物、下一波倒计时、倍速/暂停按钮与底部城墙血条。
+    /// 局内战斗常驻 HUD 控制器：展示波次进度、剩余怪物、局内经验等级条、倍速/暂停按钮与底部城墙血条。
     /// </summary>
     public sealed class BattleHudUIController : UIController<BattleHudUIView>, IUpdateable
     {
@@ -21,15 +21,17 @@ namespace Game.UI
         private static readonly Color m_warningHpColor = new Color(0.98f, 0.72f, 0.18f, 1f); // 城墙警戒琥珀色。
         private static readonly Color m_dangerHpColor = new Color(0.94f, 0.27f, 0.24f, 1f); // 城墙危险红色。
         private static readonly Color m_flashHpColor = new Color(1f, 0.88f, 0.85f, 1f); // 城墙受击瞬间闪色。
+        private static readonly Color m_xpFillColor = new Color(0.14f, 0.62f, 0.92f, 1f); // 局内经验条高对比深天蓝色。
+        private static readonly Color m_xpMaxFillColor = new Color(1f, 0.78f, 0.22f, 1f); // 局内满级经验条鎏金色。
 
-        private int m_cachedLevelID = -1; // 上次渲染的关卡编号。
         private int m_cachedWaveNumber = -1; // 上次渲染的波次编号。
         private int m_cachedTotalWaves = -1; // 上次渲染的总波次数。
         private int m_cachedRemainingEnemies = -1; // 上次渲染的剩余怪物数。
+        private int m_cachedBattleLevel = -1; // 上次渲染的局内角色等级。
+        private int m_cachedBattleXp = -1; // 上次渲染的局内当前经验值。
+        private int m_cachedBattleXpToNext = -1; // 上次渲染的局内升级所需经验值。
         private int m_cachedWallCurrentHp = -1; // 上次渲染的城墙当前血量。
         private int m_cachedWallMaxHp = -1; // 上次渲染的城墙最大血量。
-        private int m_cachedCountdownSecond = -1; // 上次渲染的倒计时整秒。
-        private bool m_cachedCountdownVisible; // 上次倒计时横幅显隐状态。
         private float m_wallDamageFlashTimer; // 城墙受击闪光剩余计时。
         private bool m_isRegisteredToLoop; // 是否已注册到全局帧循环。
 
@@ -105,14 +107,14 @@ namespace Game.UI
 
         private void ResetCachedValues()
         {
-            m_cachedLevelID = -1;
             m_cachedWaveNumber = -1;
             m_cachedTotalWaves = -1;
             m_cachedRemainingEnemies = -1;
+            m_cachedBattleLevel = -1;
+            m_cachedBattleXp = -1;
+            m_cachedBattleXpToNext = -1;
             m_cachedWallCurrentHp = -1;
             m_cachedWallMaxHp = -1;
-            m_cachedCountdownSecond = -1;
-            m_cachedCountdownVisible = true;
             m_wallDamageFlashTimer = 0f;
         }
 
@@ -148,30 +150,54 @@ namespace Game.UI
             }
 
             RefreshWaveHeader(context);
-            RefreshWaveCountdown(flow, context);
+            RefreshBattleProgression(context);
             RefreshWallHealth(context, unscaledDeltaTime);
+        }
+
+        private void RefreshBattleProgression(BattleContext context)
+        {
+            int battleLevel = context.BattleLevel;
+            int battleXp = context.BattleXp;
+            int xpToNext = context.BattleXpToNextLevel;
+
+            if (m_cachedBattleLevel == battleLevel &&
+                m_cachedBattleXp == battleXp &&
+                m_cachedBattleXpToNext == xpToNext)
+            {
+                return;
+            }
+
+            m_cachedBattleLevel = battleLevel;
+            m_cachedBattleXp = battleXp;
+            m_cachedBattleXpToNext = xpToNext;
+
+            bool isMaxLevel = battleLevel >= BattleContext.MAXBATTLELEVEL;
+            if (View.ImgBattleXpFill != null)
+            {
+                View.ImgBattleXpFill.fillAmount = context.BattleXpProgress;
+                View.ImgBattleXpFill.color = isMaxLevel ? m_xpMaxFillColor : m_xpFillColor;
+            }
+
+            if (View.TmpBattleLevel != null)
+            {
+                View.TmpBattleLevel.text = isMaxLevel
+                    ? $"Lv.{battleLevel} MAX"
+                    : $"Lv.{battleLevel}  {battleXp} / {xpToNext}";
+            }
         }
 
         private void RefreshWaveHeader(BattleContext context)
         {
-            int levelNum = context.LevelID >= GameDefine.LevelID.FIRST
-                ? context.LevelID - GameDefine.LevelID.FIRST + 1
-                : Math.Max(1, context.LevelID);
             int totalWaves = Math.Max(1, context.TotalWaveCount);
             int currentWave = Mathf.Clamp(context.CurrentWaveIndex + 1, 1, totalWaves);
 
-            if (m_cachedLevelID != levelNum ||
-                m_cachedWaveNumber != currentWave ||
-                m_cachedTotalWaves != totalWaves)
+            if (m_cachedWaveNumber != currentWave || m_cachedTotalWaves != totalWaves)
             {
-                m_cachedLevelID = levelNum;
                 m_cachedWaveNumber = currentWave;
                 m_cachedTotalWaves = totalWaves;
                 if (View.TmpWaveTitle != null)
                 {
-                    int chapterIndex = ((levelNum - 1) / GameDefine.LevelID.STAGESPERBATCH) + 1;
-                    int stageInChapter = ((levelNum - 1) % GameDefine.LevelID.STAGESPERBATCH) + 1;
-                    View.TmpWaveTitle.text = $"{chapterIndex}-{stageInChapter}  第 {currentWave}/{totalWaves} 波";
+                    View.TmpWaveTitle.text = $"第 {currentWave}/{totalWaves} 波";
                 }
             }
 
@@ -182,38 +208,6 @@ namespace Game.UI
                 if (View.TmpRemainingCount != null)
                 {
                     View.TmpRemainingCount.text = $"剩余 {remainingEnemies}";
-                }
-            }
-        }
-
-        private void RefreshWaveCountdown(BattleFlowManager flow, BattleContext context)
-        {
-            bool isCountdownState = flow.CurrentStateType == typeof(BattleWaveCountdownState) &&
-                context.WaveCountdownRemaining > 0.01f;
-
-            if (m_cachedCountdownVisible != isCountdownState)
-            {
-                m_cachedCountdownVisible = isCountdownState;
-                if (View.GoCountdownBanner != null)
-                {
-                    View.GoCountdownBanner.SetActive(isCountdownState);
-                }
-            }
-
-            if (!isCountdownState)
-            {
-                m_cachedCountdownSecond = -1;
-                return;
-            }
-
-            int displaySecond = Mathf.Max(1, Mathf.CeilToInt(context.WaveCountdownRemaining));
-            if (m_cachedCountdownSecond != displaySecond)
-            {
-                m_cachedCountdownSecond = displaySecond;
-                if (View.TmpCountdown != null)
-                {
-                    int waveNumber = Math.Max(1, context.CurrentWaveIndex + 1);
-                    View.TmpCountdown.text = $"第 {waveNumber} 波即将来袭  <color=#FFE047>{displaySecond}</color>";
                 }
             }
         }

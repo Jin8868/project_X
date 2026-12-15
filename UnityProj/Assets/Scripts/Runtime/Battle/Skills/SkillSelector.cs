@@ -41,6 +41,12 @@ namespace Game.Battle
     /// </summary>
     public sealed class SkillSelector
     {
+        private const int MAXELEMENTALARCHETYPES = 2; // 单局允许锁定的元素/机制流派上限（主武器线+生存线不占槽）。
+        private const int WEAPONEMID = 5; // 紫·电磁脉冲炮武器 ID（原生解锁雷电流前置）。
+        private const int WEAPONFLAMEID = 6; // 紫·烈焰榴弹炮武器 ID（原生解锁烈焰流前置）。
+        private const int WEAPONFROSTID = 7; // 紫·寒霜水晶炮武器 ID（原生解锁冰霜流前置）。
+        private const int WEAPONFROSTCROSSBOWID = 8; // 蓝·冰霜十字弩武器 ID（原生解锁冰霜流前置）。
+
         private readonly BattleConfigRepository m_repository; // 技能与行为配置仓库。
         private readonly UnitFactory m_unitFactory; // 行为装配工厂。
         private readonly BattleSimulation m_simulation; // 随机数源所属战斗世界。
@@ -50,6 +56,8 @@ namespace Game.Battle
             new Dictionary<int, BehaviorEntry>(); // 技能 ID -> 挂在玩家身上的行为实例。
         private readonly HashSet<int> m_activeMutexGroups =
             new HashSet<int>(); // 玩家已占用的互斥组集合。
+        private readonly HashSet<ESkillArchetype> m_activeArchetypes =
+            new HashSet<ESkillArchetype>(); // 本局已激活的元素/机制流派集合（超出上限后收敛抽取）。
         private readonly List<SkillConfig> m_poolBuffer =
             new List<SkillConfig>(); // 抽取阶段复用的候选池缓冲区。
 
@@ -121,20 +129,22 @@ namespace Game.Battle
         }
 
         /// <summary>
-        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除未上线、满级、互斥组、未在关卡波次范围内及已拥有紫武体验卡）。
+        /// 按 weight 权重从 skills 表抽取不重复的候选技能（自动排除未上线、满级、互斥组、前置未满足、超流派槽位及已拥有紫武体验卡）。
         /// </summary>
         /// <param name="count">期望抽取数量（默认 3）。</param>
         /// <param name="results">外部传入的结果接收列表（调用前自动清空）。</param>
         /// <param name="levelID">当前关卡 ID（0 表示不校验 min_level_id / max_level_id）。</param>
-        /// <param name="waveNumber">当前已通关波次编号（1 基，0 表示不校验 min_wave）。</param>
+        /// <param name="waveNumber">当前波次编号（1 基，0 表示不校验 min_wave）。</param>
         /// <param name="ownedWeaponIDs">玩家已拥有的武器 ID 集合（用于自动排除对应紫武体验卡）。</param>
+        /// <param name="equippedWeaponID">玩家当前装备的战斗武器 ID（元素紫武/蓝武可原生解锁对应流派前置）。</param>
         /// <returns>实际抽到的候选项数量。</returns>
         public int RollCandidates(
             int count,
             List<SkillCandidate> results,
             int levelID = 0,
             int waveNumber = 0,
-            ISet<int> ownedWeaponIDs = null)
+            ISet<int> ownedWeaponIDs = null,
+            int equippedWeaponID = 0)
         {
             results.Clear();
             if (count <= 0)
@@ -142,7 +152,11 @@ namespace Game.Battle
                 return 0;
             }
 
-            // 1. 过滤出已上线、未满级、不互斥、满足关卡波次解锁条件且未拥有体验紫武的合法候选池。
+            // 1. 统计本局已锁定的元素流派（含当前手持元素武器对应的原生流派），防止 10 级抽满导致局局趋同。
+            CollectActiveElementalArchetypes(equippedWeaponID);
+            bool archetypeSlotsFull = m_activeArchetypes.Count >= MAXELEMENTALARCHETYPES;
+
+            // 2. 过滤出已上线、未满级、不互斥、前置与流派合法且未拥有体验紫武的候选池。
             m_poolBuffer.Clear();
             foreach (KeyValuePair<int, SkillConfig> pair in m_repository.Skills)
             {
@@ -172,6 +186,27 @@ namespace Game.Battle
                     continue;
                 }
 
+                if (IsRedundantOrIncompatibleForWeapon(skill.Id, equippedWeaponID))
+                {
+                    continue;
+                }
+
+                if (skill.PrereqSkillId > 0 &&
+                    GetSkillLevel(skill.PrereqSkillId) <= 0 &&
+                    !IsPrereqSatisfiedByWeapon(skill.PrereqSkillId, equippedWeaponID))
+                {
+                    continue;
+                }
+
+                // 流派槽位满后不再引入未激活的新元素流派，收敛到主武器线 + 生存线 + 已选流派深度升级。
+                if (archetypeSlotsFull &&
+                    skill.TrialWeaponId <= 0 &&
+                    IsElementalArchetype(skill.Archetype) &&
+                    !m_activeArchetypes.Contains(skill.Archetype))
+                {
+                    continue;
+                }
+
                 int currentLevel = GetSkillLevel(skill.Id);
                 int maxLevel = skill.MaxLevel > 0 ? skill.MaxLevel : 1;
                 if (currentLevel >= maxLevel)
@@ -188,7 +223,7 @@ namespace Game.Battle
                 m_poolBuffer.Add(skill);
             }
 
-            // 2. 无放回加权随机抽取最多 count 个技能（同一批候选内亦不重复同互斥组）。
+            // 3. 无放回加权随机抽取最多 count 个技能（同一批候选内亦不重复同互斥组）。
             int pickCount = Math.Min(count, m_poolBuffer.Count);
             for (int pickIndex = 0; pickIndex < pickCount && m_poolBuffer.Count > 0; pickIndex++)
             {
@@ -206,6 +241,88 @@ namespace Game.Battle
 
             m_poolBuffer.Clear();
             return results.Count;
+        }
+
+        private void CollectActiveElementalArchetypes(int equippedWeaponID)
+        {
+            m_activeArchetypes.Clear();
+            ESkillArchetype weaponArchetype = ResolveWeaponArchetype(equippedWeaponID);
+            if (IsElementalArchetype(weaponArchetype))
+            {
+                m_activeArchetypes.Add(weaponArchetype);
+            }
+
+            foreach (KeyValuePair<int, int> pair in m_acquiredLevels)
+            {
+                if (pair.Value <= 0)
+                {
+                    continue;
+                }
+
+                SkillConfig config;
+                if (m_repository.Skills.TryGetValue(pair.Key, out config) &&
+                    config != null &&
+                    IsElementalArchetype(config.Archetype))
+                {
+                    m_activeArchetypes.Add(config.Archetype);
+                }
+            }
+        }
+
+        private static bool IsElementalArchetype(ESkillArchetype archetype)
+        {
+            return archetype == ESkillArchetype.Flame ||
+                archetype == ESkillArchetype.Frost ||
+                archetype == ESkillArchetype.Lightning ||
+                archetype == ESkillArchetype.Corrosion;
+        }
+
+        private static ESkillArchetype ResolveWeaponArchetype(int weaponID)
+        {
+            switch (weaponID)
+            {
+                case WEAPONEMID:
+                    return ESkillArchetype.Lightning;
+                case WEAPONFLAMEID:
+                    return ESkillArchetype.Flame;
+                case WEAPONFROSTID:
+                case WEAPONFROSTCROSSBOWID:
+                    return ESkillArchetype.Frost;
+                default:
+                    return ESkillArchetype.Weapon;
+            }
+        }
+
+        private static bool IsPrereqSatisfiedByWeapon(int prereqSkillID, int equippedWeaponID)
+        {
+            switch (prereqSkillID)
+            {
+                case 608:
+                    return equippedWeaponID == WEAPONFLAMEID;
+                case 615:
+                    return equippedWeaponID == WEAPONEMID;
+                case 616:
+                    return equippedWeaponID == WEAPONFROSTID || equippedWeaponID == WEAPONFROSTCROSSBOWID;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsRedundantOrIncompatibleForWeapon(int skillID, int equippedWeaponID)
+        {
+            if (equippedWeaponID == WEAPONFLAMEID)
+            {
+                // 紫·烈焰榴弹炮为抛物线范围弹且自带灼烧：排除无效的贯穿弹芯(617)与重复基础灼烧(608)。
+                return skillID == 617 || skillID == 608;
+            }
+
+            if (equippedWeaponID == WEAPONEMID)
+            {
+                // 紫·电磁脉冲炮自带武器连锁电弧：排除重复闪电链(615)，直通高压传导与感电易伤强化自带电弧。
+                return skillID == 615;
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -35,6 +35,11 @@ namespace Game.Config
         OnHitVulnerableLevel = 19,
         OnHitSlowLevel = 20,
         EnemyWeakenLevel = 21,
+        BurnDeathExplosionLevel = 22,
+        FrozenDamageBonus = 23,
+        FrostSpreadLevel = 24,
+        LightningBonusJumps = 25,
+        LightningVulnLevel = 26,
     }
 
 } 

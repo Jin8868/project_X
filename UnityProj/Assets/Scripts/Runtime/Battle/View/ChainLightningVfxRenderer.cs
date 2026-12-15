@@ -10,16 +10,19 @@ namespace Game.Battle
     /// </summary>
     public sealed class ChainLightningVfxRenderer : IDisposable
     {
-        private const int SEGMENTCOUNT = 6; // 单道闪电的清晰折线段数（含起终点共 7 个顶点，利落不杂乱）。
+        private const int MAXSEGMENTCOUNT = 6; // 长距离闪电的最大折线段数（按起终点距离动态自适应 2~6 段）。
         private const int OUTERORDER = 18; // 深电蓝外描边层级。
         private const int MIDORDER = 19; // 炽亮电青中层层级。
         private const int COREORDER = 20; // 纯白高压电芯层级。
         private const float BOLTDURATION = 0.24f; // 单次闪电电弧持续秒数。
         private const float JITTERINTERVAL = 0.055f; // 电弧折点刷新间隔（秒）。
-        private const float BODYOFFSETY = 0.72f; // 将电弧起终点抬升至怪物躯干中心的高度偏移。
-        private const float OUTERWIDTH = 0.30f; // 外层深电蓝描边中段峰值宽度。
-        private const float MIDWIDTH = 0.21f; // 中层电青主体中段峰值宽度。
-        private const float COREWIDTH = 0.10f; // 内层纯白电芯中段峰值宽度。
+        private const float MINARCLENGTHSQ = 0.0625f; // 低于 0.25 世界单位的极短贴身电弧跳过连线（仅留受击火花）。
+        private const float MERGEENDPOINTDISTSQ = 0.16f; // 短时间内连接同一对近邻怪物的电弧合并且刷新，消除重影菱形网格。
+        private const float MERGEWINDOWSECONDS = 0.09f; // 同对目标电弧合并去重的时间窗口（秒）。
+        private const float BODYOFFSETY = 0.56f; // 将电弧起终点抬升至缩小后怪物躯干中心的高度偏移。
+        private const float OUTERWIDTH = 0.28f; // 外层深电蓝描边中段峰值宽度。
+        private const float MIDWIDTH = 0.19f; // 中层电青主体中段峰值宽度。
+        private const float COREWIDTH = 0.09f; // 内层纯白电芯中段峰值宽度。
 
         private static readonly Color m_outerColor = new Color(0.05f, 0.24f, 0.98f, 1f); // 深电蓝外描边色。
         private static readonly Color m_midColor = new Color(0.08f, 0.90f, 1f, 1f); // 炽亮电青主体色。
@@ -74,8 +77,22 @@ namespace Game.Battle
 
             Vector3 startPos = new Vector3(fromLogical.x, fromLogical.y + BODYOFFSETY, -0.06f);
             Vector3 endPos = new Vector3(toLogical.x, toLogical.y + BODYOFFSETY, -0.06f);
-            if ((endPos - startPos).sqrMagnitude < 0.01f)
+            float distSq = (endPos - startPos).sqrMagnitude;
+            if (distSq < MINARCLENGTHSQ)
             {
+                return;
+            }
+
+            // 短时间内重复连向同一对怪物的电弧原地刷新，避免两条反相锯齿叠成对称菱形网格。
+            LightningBoltItem existing = FindMergeableBolt(startPos, endPos);
+            if (existing != null)
+            {
+                existing.StartPos = startPos;
+                existing.EndPos = endPos;
+                existing.Elapsed = 0f;
+                existing.JitterTimer = 0f;
+                existing.Seed = ++m_seedCounter;
+                RebuildBoltGeometry(existing, 1f);
                 return;
             }
 
@@ -214,7 +231,8 @@ namespace Game.Battle
                 OuterLine = outerLine,
                 MidLine = midLine,
                 CoreLine = coreLine,
-                Points = new Vector3[SEGMENTCOUNT + 1],
+                Points = new Vector3[MAXSEGMENTCOUNT + 1],
+                LengthWidthScale = 1f,
             };
         }
 
@@ -222,7 +240,7 @@ namespace Game.Battle
         {
             LineRenderer line = target.AddComponent<LineRenderer>();
             line.useWorldSpace = true;
-            line.positionCount = SEGMENTCOUNT + 1;
+            line.positionCount = MAXSEGMENTCOUNT + 1;
             line.widthCurve = m_widthProfile;
             line.widthMultiplier = widthMultiplier;
             line.numCapVertices = 2;
@@ -236,52 +254,119 @@ namespace Game.Battle
             return line;
         }
 
+        private LightningBoltItem FindMergeableBolt(Vector3 startPos, Vector3 endPos)
+        {
+            for (int index = 0; index < m_activeBolts.Count; index++)
+            {
+                LightningBoltItem candidate = m_activeBolts[index];
+                if (candidate == null || candidate.Elapsed > MERGEWINDOWSECONDS)
+                {
+                    continue;
+                }
+
+                bool sameOrder =
+                    (candidate.StartPos - startPos).sqrMagnitude <= MERGEENDPOINTDISTSQ &&
+                    (candidate.EndPos - endPos).sqrMagnitude <= MERGEENDPOINTDISTSQ;
+                bool reverseOrder =
+                    (candidate.StartPos - endPos).sqrMagnitude <= MERGEENDPOINTDISTSQ &&
+                    (candidate.EndPos - startPos).sqrMagnitude <= MERGEENDPOINTDISTSQ;
+                if (sameOrder || reverseOrder)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static int ResolveSegmentCount(float length)
+        {
+            if (length < 0.85f)
+            {
+                return 2;
+            }
+
+            if (length < 1.60f)
+            {
+                return 3;
+            }
+
+            if (length < 2.60f)
+            {
+                return 4;
+            }
+
+            if (length < 3.80f)
+            {
+                return 5;
+            }
+
+            return MAXSEGMENTCOUNT;
+        }
+
         private static void RebuildBoltGeometry(LightningBoltItem bolt, float alpha)
         {
             Vector3 delta = bolt.EndPos - bolt.StartPos;
             float length = delta.magnitude;
+            int segmentCount = ResolveSegmentCount(length);
+            int vertexCount = segmentCount + 1;
+
+            // 短距离自动收细线宽与折角振幅，保证近距离电弧呈利落高压火花，不再挤成粗手风琴或菱形网格。
+            bolt.LengthWidthScale = Mathf.Clamp(0.48f + length * 0.24f, 0.52f, 1f);
             Vector3 perp = length > 0.001f
                 ? new Vector3(-delta.y / length, delta.x / length, 0f)
                 : Vector3.right;
-            float maxOffset = Mathf.Clamp(length * 0.14f, 0.16f, 0.42f);
+            float maxOffset = Mathf.Clamp(length * 0.12f, 0.04f, 0.34f);
+            float maxLongitudinalJitter = 0.18f / segmentCount;
 
-            // 交替正负折角生成干脆锐利的锯齿主干，三层同心渲染共用完全一致的顶点。
-            for (int index = 0; index <= SEGMENTCOUNT; index++)
+            for (int index = 0; index < vertexCount; index++)
             {
-                float t = (float)index / SEGMENTCOUNT;
-                Vector3 point = Vector3.Lerp(bolt.StartPos, bolt.EndPos, t);
-                if (index > 0 && index < SEGMENTCOUNT)
+                float baseT = (float)index / segmentCount;
+                float t = baseT;
+                Vector3 point;
+                if (index > 0 && index < segmentCount)
                 {
+                    float tJitter = Mathf.Sin(bolt.Seed * 7.3f + index * 11.9f) * maxLongitudinalJitter;
+                    t = Mathf.Clamp(baseT + tJitter, 0.08f, 0.92f);
+                    point = Vector3.Lerp(bolt.StartPos, bolt.EndPos, t);
+
                     float sign = ((index + bolt.Seed) & 1) == 0 ? 1f : -1f;
-                    float amp = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(bolt.Seed * 13.7f + index * 5.3f));
+                    float amp = 0.42f + 0.58f * Mathf.Abs(Mathf.Sin(bolt.Seed * 13.7f + index * 5.3f));
                     float taper = Mathf.Sin(t * Mathf.PI);
                     point += perp * (sign * amp * maxOffset * taper);
+                }
+                else
+                {
+                    point = Vector3.Lerp(bolt.StartPos, bolt.EndPos, t);
                 }
 
                 bolt.Points[index] = point;
             }
 
-            if (bolt.OuterLine != null)
-            {
-                bolt.OuterLine.SetPositions(bolt.Points);
-            }
-
-            if (bolt.MidLine != null)
-            {
-                bolt.MidLine.SetPositions(bolt.Points);
-            }
-
-            if (bolt.CoreLine != null)
-            {
-                bolt.CoreLine.SetPositions(bolt.Points);
-            }
-
+            ApplyStrandGeometry(bolt.OuterLine, vertexCount, bolt.Points);
+            ApplyStrandGeometry(bolt.MidLine, vertexCount, bolt.Points);
+            ApplyStrandGeometry(bolt.CoreLine, vertexCount, bolt.Points);
             ApplyBoltVisuals(bolt, alpha);
+        }
+
+        private static void ApplyStrandGeometry(LineRenderer line, int vertexCount, Vector3[] points)
+        {
+            if (line == null)
+            {
+                return;
+            }
+
+            if (line.positionCount != vertexCount)
+            {
+                line.positionCount = vertexCount;
+            }
+
+            line.SetPositions(points);
         }
 
         private static void ApplyBoltVisuals(LightningBoltItem bolt, float alpha)
         {
-            float widthScale = Mathf.Lerp(0.55f, 1.05f, alpha);
+            float widthScale = Mathf.Lerp(0.55f, 1.05f, alpha) * bolt.LengthWidthScale;
             ApplyStrandStyle(bolt.OuterLine, m_outerColor, OUTERWIDTH * widthScale, alpha);
             ApplyStrandStyle(bolt.MidLine, m_midColor, MIDWIDTH * widthScale, alpha);
             ApplyStrandStyle(bolt.CoreLine, m_coreColor, COREWIDTH * widthScale, alpha);
@@ -325,6 +410,7 @@ namespace Game.Battle
             public Vector3 EndPos; // 电弧终点世界坐标。
             public float Elapsed; // 当前已播放秒数。
             public float JitterTimer; // 折线刷新计时。
+            public float LengthWidthScale; // 按起终点距离自适应的线宽缩放系数。
             public int Seed; // 伪随机扰动种子。
         }
     }

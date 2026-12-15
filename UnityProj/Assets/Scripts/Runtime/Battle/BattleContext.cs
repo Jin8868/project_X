@@ -12,6 +12,15 @@ namespace Game.Battle
     {
         private const float DEFAULTWAVECOUNTDOWNSECONDS = 3f; // 默认每波开战前倒计时秒数。
         private const int DEFAULTMAXREVIVECOUNT = 1; // 默认单局允许看广告复活的最大次数。
+        private const int MINLEVELUPXP = 40; // 单级升级所需的最低保底经验值。
+
+        /// <summary>
+        /// 单局战斗局内等级上限（Lv.1 起步，最高升至 Lv.10）。
+        /// </summary>
+        public const int MAXBATTLELEVEL = 10;
+
+        private static readonly float[] m_levelXpWeights =
+            new float[] { 4f, 6f, 8f, 10f, 12f, 14f, 16f, 18f, 22f }; // Lv.1->10 前快后稳的 9 级经验权重。
 
         private readonly List<WaveConfig> m_waves = new List<WaveConfig>(); // 当前关卡按顺序排列的波次配置。
         private readonly BattleResourceCache m_resourceCache = new BattleResourceCache(); // 当前关卡资源缓存。
@@ -20,6 +29,7 @@ namespace Game.Battle
             new List<SkillCandidate>(); // 本次三选一抽取的候选技能列表。
         private readonly HashSet<int> m_ownedWeaponIDs =
             new HashSet<int>(); // 玩家已拥有的武器 ID 集合（用于三选一排除已拥有紫武体验卡）。
+        private readonly int[] m_levelXpThresholds = new int[MAXBATTLELEVEL - 1]; // 按本关总经验动态校准的各升级门槛。
         private BattleSimulation m_simulation; // 本局纯 C# 战斗逻辑世界。
         private BattleConfigRepository m_configRepository; // 本局单位/行为配置仓库。
         private UnitFactory m_unitFactory; // 本局战斗单位装配工厂。
@@ -110,6 +120,58 @@ namespace Game.Battle
                 return Math.Max(0, CurrentWavePendingSpawnCount) + alive;
             }
         }
+
+        /// <summary>
+        /// 获取本局当前局内等级（Lv.1 ~ MAXBATTLELEVEL）。
+        /// </summary>
+        public int BattleLevel { get; private set; } = 1;
+
+        /// <summary>
+        /// 获取当前局内等级已累计的经验值。
+        /// </summary>
+        public int BattleXp { get; private set; }
+
+        /// <summary>
+        /// 获取当前局内等级升到下一级所需的总经验值（满级时为 0）。
+        /// </summary>
+        public int BattleXpToNextLevel { get; private set; }
+
+        /// <summary>
+        /// 获取当前局内等级经验条归一化进度（0 ~ 1，满级时恒为 1）。
+        /// </summary>
+        public float BattleXpProgress
+        {
+            get
+            {
+                if (BattleLevel >= MAXBATTLELEVEL)
+                {
+                    return 1f;
+                }
+
+                if (BattleXpToNextLevel <= 0)
+                {
+                    return 0f;
+                }
+
+                float ratio = (float)BattleXp / BattleXpToNextLevel;
+                return ratio < 0f ? 0f : (ratio > 1f ? 1f : ratio);
+            }
+        }
+
+        /// <summary>
+        /// 获取当前待弹出的升级三选一队列次数（同帧击杀连升多级时逐次弹出）。
+        /// </summary>
+        public int PendingLevelUpChoices { get; private set; }
+
+        /// <summary>
+        /// 获取当前三选一界面是否由局内升级原地暂停触发（选完直接原位续战，不清场无倒计时）。
+        /// </summary>
+        public bool IsLevelUpRewardChoice { get; private set; }
+
+        /// <summary>
+        /// 获取当前是否正从局内升级三选一返回战斗（保留所有存活怪、子弹与刷怪游标）。
+        /// </summary>
+        public bool IsResumingFromLevelUp { get; private set; }
 
         /// <summary>
         /// 获取或设置当前波次是否包含首领怪物。
@@ -336,6 +398,7 @@ namespace Game.Battle
             PauseReturnTarget = EBattlePauseReturnTarget.None;
             IsResumingFromPause = false;
             IsClaimAllSkillsRequested = false;
+            ResetBattleProgression();
             m_clock.ResetForNewSession(keepCurrentSpeed: true);
         }
 
@@ -377,6 +440,119 @@ namespace Game.Battle
             CurrentWaveIndex++;
             IsRevivingInPlace = false;
             ResetWaveRuntimeState();
+        }
+
+        /// <summary>
+        /// 无缝连续推进到下一波（不清空当前存活怪物、子弹与局内升级进度）。
+        /// </summary>
+        public void AdvanceToNextWaveSeamless()
+        {
+            CurrentWaveIndex++;
+            HasCurrentWaveBoss = false;
+            CurrentBossDisplayName = string.Empty;
+        }
+
+        /// <summary>
+        /// 按本关全部波次的预期怪物总经验动态校准 Lv.1 ~ Lv.10 的局内升级曲线（前快后稳）。
+        /// </summary>
+        public void InitializeBattleProgression()
+        {
+            ResetBattleProgression();
+            int totalStageXp = EstimateTotalStageXp();
+            // 目标：击杀全关约 88% 怪物即可升至满级 Lv.10，前 2 级在开场前 20 秒内快速触发。
+            float usableXp = Math.Max(450f, totalStageXp * 0.88f);
+            float totalWeight = 0f;
+            for (int index = 0; index < m_levelXpWeights.Length; index++)
+            {
+                totalWeight += m_levelXpWeights[index];
+            }
+
+            for (int index = 0; index < m_levelXpThresholds.Length; index++)
+            {
+                int rawThreshold = (int)Math.Round(usableXp * (m_levelXpWeights[index] / totalWeight));
+                m_levelXpThresholds[index] = Math.Max(MINLEVELUPXP, rawThreshold);
+            }
+
+            BattleXpToNextLevel = m_levelXpThresholds[0];
+        }
+
+        /// <summary>
+        /// 击杀敌方单位时立即入账局内经验，满条自动升级并累计待弹出的三选一队列。
+        /// </summary>
+        /// <param name="victim">被击杀的敌方单位。</param>
+        /// <returns>本次击杀触发的新增升级次数。</returns>
+        public int GrantKillXp(CombatUnitBase victim)
+        {
+            if (victim == null || IsTrainingSandbox || BattleLevel >= MAXBATTLELEVEL)
+            {
+                return 0;
+            }
+
+            int xpGain = ResolveKillXp(victim);
+            if (xpGain <= 0)
+            {
+                return 0;
+            }
+
+            BattleXp += xpGain;
+            int gainedLevels = 0;
+            while (BattleLevel < MAXBATTLELEVEL &&
+                BattleXpToNextLevel > 0 &&
+                BattleXp >= BattleXpToNextLevel)
+            {
+                BattleXp -= BattleXpToNextLevel;
+                BattleLevel++;
+                PendingLevelUpChoices++;
+                gainedLevels++;
+                BattleXpToNextLevel = BattleLevel < MAXBATTLELEVEL
+                    ? m_levelXpThresholds[BattleLevel - 1]
+                    : 0;
+            }
+
+            if (BattleLevel >= MAXBATTLELEVEL)
+            {
+                BattleXp = 0;
+                BattleXpToNextLevel = 0;
+            }
+
+            return gainedLevels;
+        }
+
+        /// <summary>
+        /// 标记即将因局内升级冻结战场进入三选一状态。
+        /// </summary>
+        public void EnterLevelUpChoice()
+        {
+            IsLevelUpRewardChoice = true;
+            IsResumingFromLevelUp = false;
+        }
+
+        /// <summary>
+        /// 消费一次待处理的局内升级三选一队列计数。
+        /// </summary>
+        public void ConsumePendingLevelUpChoice()
+        {
+            if (PendingLevelUpChoices > 0)
+            {
+                PendingLevelUpChoices--;
+            }
+        }
+
+        /// <summary>
+        /// 标记升级选卡完成，即将无损解冻返回战斗现场。
+        /// </summary>
+        public void MarkResumingFromLevelUp()
+        {
+            IsLevelUpRewardChoice = false;
+            IsResumingFromLevelUp = true;
+        }
+
+        /// <summary>
+        /// 清除从升级三选一恢复的标记。
+        /// </summary>
+        public void ClearResumeFromLevelUpFlag()
+        {
+            IsResumingFromLevelUp = false;
         }
 
         /// <summary>
@@ -473,6 +649,7 @@ namespace Game.Battle
 
             m_simulation = new BattleSimulation(m_clock);
             m_simulation.SetConfigRepository(m_configRepository);
+            m_simulation.EnemyDied += HandleSimulationEnemyDied;
             m_unitFactory = new UnitFactory(m_configRepository, triggerFactory, actionFactory, m_simulation);
             m_simulation.SetUnitSpawner(m_unitFactory);
             m_skillSelector = new SkillSelector(m_configRepository, m_unitFactory, m_simulation);
@@ -497,12 +674,16 @@ namespace Game.Battle
                 return 0;
             }
 
+            int equippedWeaponID = m_playerUnit != null && m_playerUnit.EquippedWeapon != null
+                ? m_playerUnit.EquippedWeapon.Id
+                : 0;
             return m_skillSelector.RollCandidates(
                 count,
                 m_skillCandidates,
                 LevelID,
                 CurrentWaveIndex + 1,
-                m_ownedWeaponIDs);
+                m_ownedWeaponIDs,
+                equippedWeaponID);
         }
 
         /// <summary>
@@ -602,7 +783,90 @@ namespace Game.Battle
             IsQuitRequested = false;
             PauseReturnTarget = EBattlePauseReturnTarget.None;
             IsResumingFromPause = false;
+            ResetBattleProgression();
             m_onCleanupCompleted = null;
+        }
+
+        private void HandleSimulationEnemyDied(CombatUnitBase victim, CombatUnitBase killer)
+        {
+            GrantKillXp(victim);
+        }
+
+        private void ResetBattleProgression()
+        {
+            BattleLevel = 1;
+            BattleXp = 0;
+            BattleXpToNextLevel = MINLEVELUPXP;
+            PendingLevelUpChoices = 0;
+            IsLevelUpRewardChoice = false;
+            IsResumingFromLevelUp = false;
+            for (int index = 0; index < m_levelXpThresholds.Length; index++)
+            {
+                m_levelXpThresholds[index] = MINLEVELUPXP;
+            }
+        }
+
+        private int EstimateTotalStageXp()
+        {
+            int totalXp = 0;
+            for (int waveIndex = 0; waveIndex < m_waves.Count; waveIndex++)
+            {
+                WaveConfig wave = m_waves[waveIndex];
+                if (wave == null || wave.Monsters == null)
+                {
+                    continue;
+                }
+
+                for (int entryIndex = 0; entryIndex < wave.Monsters.Count; entryIndex++)
+                {
+                    WaveMonsterEntry entry = wave.Monsters[entryIndex];
+                    if (entry == null || entry.Count <= 0)
+                    {
+                        continue;
+                    }
+
+                    totalXp += entry.Count * ResolveUnitConfigKillXp(entry.MonsterId);
+                }
+            }
+
+            return totalXp;
+        }
+
+        private static int ResolveKillXp(CombatUnitBase victim)
+        {
+            if (victim == null)
+            {
+                return 0;
+            }
+
+            if (victim.HasTag(EUnitTag.Boss))
+            {
+                return victim.UnitConfigID == 1008 ? 120 : 200;
+            }
+
+            if (victim.HasTag(EUnitTag.Elite))
+            {
+                return 40;
+            }
+
+            return victim.UnitConfigID == 1007 ? 15 : 10;
+        }
+
+        private static int ResolveUnitConfigKillXp(int monsterID)
+        {
+            switch (monsterID)
+            {
+                case 1006:
+                    return 200;
+                case 1008:
+                    return 120;
+                case 1005:
+                    return 40;
+                case 1007:
+                    return 15;
+                default:
+                    return 10;
+            }
         }
 
         /// <summary>

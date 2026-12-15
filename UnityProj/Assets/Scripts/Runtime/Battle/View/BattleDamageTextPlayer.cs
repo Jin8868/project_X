@@ -41,8 +41,8 @@ namespace Game.Battle
         private const int CRITSORTINGORDER = 28; // 暴击红字置顶渲染层级，防止被普通白字遮挡。
         private const float CRITSHAKEDURATION = 0.14f; // 暴击命中初始微震持续秒数。
         private const float CRITSHAKEAMPLITUDE = 0.085f; // 暴击命中初始微震世界幅度。
-        private const float NORMALOUTLINEWIDTH = 0.17f; // 常规飘字顶点内描边粗细。
-        private const float CRITOUTLINEWIDTH = 0.20f; // 暴击红字加强版顶点内描边粗细。
+        private const float NORMALOUTLINEWIDTH = 0.19f; // 常规飘字顶点内描边粗细。
+        private const float CRITOUTLINEWIDTH = 0.22f; // 暴击红字加强版顶点内描边粗细。
         private const double THOUSANDUNIT = 1000.0; // 千级缩写阈值。
         private const double MILLIONUNIT = 1000000.0; // 百万级缩写阈值。
         private const double BILLIONUNIT = 1000000000.0; // 十亿级缩写阈值。
@@ -453,7 +453,7 @@ namespace Game.Battle
             EDamagePopupType popupType,
             int sequence)
         {
-            float laneSpread = ((sequence % 5) - 2) * 0.14f;
+            float laneSpread = ((sequence % 5) - 2) * 0.22f;
             float tiltDegrees = ((sequence % 3) - 1) * 4.0f;
 
             item.PopupType = popupType;
@@ -464,43 +464,43 @@ namespace Game.Battle
             switch (popupType)
             {
                 case EDamagePopupType.Crit:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.6f, 0.22f, -0.05f);
-                    item.HorizontalDrift = laneSpread * 0.45f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.6f, 0.26f, -0.05f);
+                    item.HorizontalDrift = laneSpread * 0.50f;
                     item.TiltDegrees = (sequence % 2 == 0 ? 1f : -1f) * 5.0f;
-                    item.BaseScale = 1.24f;
-                    item.RiseHeight = 1.32f;
-                    item.Duration = 0.85f;
+                    item.BaseScale = 1.32f;
+                    item.RiseHeight = 1.48f;
+                    item.Duration = 0.88f;
                     item.TopColor = m_critTopColor;
                     item.BottomColor = m_critBottomColor;
-                    item.Label.fontSize = 4.1f;
+                    item.Label.fontSize = 6.2f;
                     item.Label.sortingOrder = CRITSORTINGORDER;
                     item.Label.text = $"{formattedAmount}!";
                     break;
 
                 case EDamagePopupType.Medium:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0.08f, 0f);
-                    item.HorizontalDrift = laneSpread * 0.75f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0.12f, 0f);
+                    item.HorizontalDrift = laneSpread * 0.78f;
                     item.TiltDegrees = tiltDegrees;
-                    item.BaseScale = 1.04f;
-                    item.RiseHeight = 1.08f;
-                    item.Duration = 0.70f;
+                    item.BaseScale = 1.12f;
+                    item.RiseHeight = 1.22f;
+                    item.Duration = 0.74f;
                     item.TopColor = m_mediumTopColor;
                     item.BottomColor = m_mediumBottomColor;
-                    item.Label.fontSize = 3.7f;
+                    item.Label.fontSize = 5.3f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
                     item.Label.text = formattedAmount;
                     break;
 
                 case EDamagePopupType.Heal:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.35f, 0.12f, 0f);
+                    item.StartPosition = worldPosition + new Vector3(laneSpread * 0.35f, 0.14f, 0f);
                     item.HorizontalDrift = 0f;
                     item.TiltDegrees = 0f;
-                    item.BaseScale = 0.98f;
-                    item.RiseHeight = 1.12f;
-                    item.Duration = 0.78f;
+                    item.BaseScale = 1.05f;
+                    item.RiseHeight = 1.24f;
+                    item.Duration = 0.80f;
                     item.TopColor = m_healTopColor;
                     item.BottomColor = m_healBottomColor;
-                    item.Label.fontSize = 3.6f;
+                    item.Label.fontSize = 4.8f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
                     item.Label.text = $"+{formattedAmount}";
                     break;
@@ -509,26 +509,26 @@ namespace Game.Battle
                     item.StartPosition = worldPosition + new Vector3(laneSpread * 0.75f, 0f, 0f);
                     item.HorizontalDrift = laneSpread * 0.55f;
                     item.TiltDegrees = tiltDegrees * 0.55f;
-                    item.BaseScale = 1.02f;
-                    item.RiseHeight = 1.00f;
-                    item.Duration = 0.72f;
+                    item.BaseScale = 1.10f;
+                    item.RiseHeight = 1.12f;
+                    item.Duration = 0.74f;
                     item.TopColor = m_playerHitTopColor;
                     item.BottomColor = m_playerHitBottomColor;
-                    item.Label.fontSize = 3.7f;
+                    item.Label.fontSize = 5.0f;
                     item.Label.sortingOrder = NORMALSORTINGORDER + 1;
                     item.Label.text = $"-{formattedAmount}";
                     break;
 
                 default:
-                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0f, 0f);
-                    item.HorizontalDrift = laneSpread * 0.8f;
+                    item.StartPosition = worldPosition + new Vector3(laneSpread, 0.04f, 0f);
+                    item.HorizontalDrift = laneSpread * 0.82f;
                     item.TiltDegrees = tiltDegrees;
-                    item.BaseScale = 0.92f;
-                    item.RiseHeight = 0.95f;
-                    item.Duration = 0.60f;
+                    item.BaseScale = 1.02f;
+                    item.RiseHeight = 1.08f;
+                    item.Duration = 0.64f;
                     item.TopColor = m_normalTopColor;
                     item.BottomColor = m_normalBottomColor;
-                    item.Label.fontSize = 3.4f;
+                    item.Label.fontSize = 4.8f;
                     item.Label.sortingOrder = NORMALSORTINGORDER;
                     item.Label.text = formattedAmount;
                     break;

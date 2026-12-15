@@ -50,6 +50,11 @@ namespace Game.UI
                 { "skill_trial_em", new SkillTextEntry("体验·电磁脉冲炮", "本局切换为紫色电磁脉冲炮，贯穿并释放连锁电弧") },
                 { "skill_trial_flame", new SkillTextEntry("体验·烈焰榴弹炮", "本局切换为紫色烈焰榴弹炮，大范围爆炸并灼烧") },
                 { "skill_trial_frost", new SkillTextEntry("体验·寒霜水晶炮", "本局切换为紫色寒霜水晶炮，三连穿透冰晶并概率冰冻") },
+                { "skill_burn_detonate", new SkillTextEntry("连环殉爆", "处于灼烧状态的敌人死亡时引发范围爆炸，清屏利器") },
+                { "skill_frost_shatter", new SkillTextEntry("寒冰碎裂", "对冰冻或减速状态的敌人额外造成 25% 伤害（可叠加）") },
+                { "skill_frost_spread", new SkillTextEntry("霜寒蔓延", "冰冻概率提升 8%，触发冰冻时向周围扩散霜寒减速") },
+                { "skill_lightning_arc", new SkillTextEntry("高压传导", "连锁闪电额外弹射 +2 个目标，并扩大电弧跳跃范围") },
+                { "skill_lightning_vuln", new SkillTextEntry("感电易伤", "连锁闪电命中的敌人附加易伤状态，受到额外伤害") },
             }; // 技能多语言键到中文展示文案的静态映射。
 
         /// <summary>

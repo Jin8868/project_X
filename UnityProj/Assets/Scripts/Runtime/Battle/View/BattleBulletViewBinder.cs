@@ -555,7 +555,8 @@ namespace Game.Battle
             Vector2 unitDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.up;
             Vector2 center = origin + unitDir * (beamLength * 0.5f);
             Vector3 boundsSize = sprite.bounds.size;
-            float scaleX = 3.2f / Mathf.Max(0.1f, boundsSize.x);
+            // 新等宽蓝色激光贴图光柱居中占画布宽约 17%，按 4.6 世界宽度缩放后峰值可见光束约 0.88 单位，利落直贯屏幕。
+            float scaleX = 4.6f / Mathf.Max(0.1f, boundsSize.x);
             float scaleY = beamLength / Mathf.Max(0.1f, boundsSize.y);
 
             BattleFxPlayer fxPlayer = AcquireFxPlayer();
@@ -566,16 +567,16 @@ namespace Game.Battle
 
             fxPlayer.PlaySprite(
                 sprite: sprite,
-                duration: 0.42f,
+                duration: 0.36f,
                 timeSource: m_timeSource,
-                color: new Color(1f, 1f, 1f, 0.96f),
-                startScale: new Vector3(scaleX * 0.35f, scaleY, 1f),
-                peakScale: new Vector3(scaleX * 1.15f, scaleY, 1f),
-                endScale: new Vector3(scaleX * 0.10f, scaleY, 1f),
+                color: new Color(1f, 1f, 1f, 0.98f),
+                startScale: new Vector3(scaleX * 0.45f, scaleY, 1f),
+                peakScale: new Vector3(scaleX * 1.10f, scaleY, 1f),
+                endScale: new Vector3(scaleX * 0.08f, scaleY, 1f),
                 sortingOrder: EMBEAMSORTINGORDER,
                 onCompleted: HandleFxCompleted,
-                peakNormalizedTime: 0.20f,
-                fadeStartNormalizedTime: 0.48f);
+                peakNormalizedTime: 0.16f,
+                fadeStartNormalizedTime: 0.46f);
         }
 
         private void HandleAwakeningFlameZoneTriggered(Vector2 center, float radius, float duration)
