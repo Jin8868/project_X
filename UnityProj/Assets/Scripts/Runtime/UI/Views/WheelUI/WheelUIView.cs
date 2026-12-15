@@ -3,7 +3,7 @@ using AlloyFramework.UI;
 namespace Game.UI
 {
     /// <summary>
-    /// 10 格幸运转盘界面视图。
+    /// 8 格幸运转盘界面视图。
     /// </summary>
     public sealed partial class WheelUIView : UIView
     {

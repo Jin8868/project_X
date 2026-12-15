@@ -13,13 +13,14 @@ using UnityEngine.UI;
 namespace Game.UI
 {
     /// <summary>
-    /// 10 格幸运转盘界面控制器：负责 5 秒「先慢-中快-后慢-尾段吊胃口」悬念旋转动画、
+    /// 8 格幸运转盘界面控制器：负责悬念旋转动画、
     /// 顶部指针物理拨动回弹、同步拨钉与中奖音效，以及每日凌晨 5:00 刷新的免费/视频抽奖流程。
     /// </summary>
     public sealed class WheelUIController : UIController<WheelUIView>
     {
-        private const int SLOTCOUNT = 10; // 转盘固定 10 等分扇区数量。
-        private const float DEGREESPERSECTOR = 36f; // 单格扇区圆心角（360 / 10）。
+        private const int SLOTCOUNT = 8; // 转盘固定 8 等分扇区数量。
+        private const float DEGREESPERSECTOR = 45f; // 单格扇区圆心角（360 / 8）。
+        private const float HALFSECTORDEGREES = DEGREESPERSECTOR * 0.5f; // 半格偏置角（用于分隔钉过顶检测）。
         private const float SPINDURATIONSECONDS = 3.6f; // 单次抽奖旋转总时长（秒）。
         private const int BASEFULLREVOLUTIONS = 6; // 单次旋转基础整圈数（总计 6~7 圈约 65 格）。
         private const float SUSPENSEPHASETIME = 3.60f; // 进入尾段慢速吊胃口悬念音效的时间点（秒）。
@@ -30,7 +31,7 @@ namespace Game.UI
         private readonly float[] m_spinProgressLut =
             new float[SPINLUTSAMPLES + 1]; // 预计算的 5 秒悬念进度查找表。
         private readonly List<WheelSlotViewItem> m_slotViews =
-            new List<WheelSlotViewItem>(SLOTCOUNT); // 预制体中按顺时针顺序排布的 10 个扇区视图。
+            new List<WheelSlotViewItem>(SLOTCOUNT); // 预制体中按顺时针顺序排布的 8 个扇区视图。
         private readonly List<IAssetHandle<AudioClip>> m_audioHandles =
             new List<IAssetHandle<AudioClip>>(5); // 已预加载的转盘音效资源句柄。
 
@@ -269,7 +270,7 @@ namespace Game.UI
 
         private void SyncSlotUprightRotations(float wheelAngleZ)
         {
-            // 反向抵消轮盘旋转角度，确保全部 10 格图标与文字在任意角度均保持正向不倒立。
+            // 反向抵消轮盘旋转角度，确保全部 8 格图标与文字在任意角度均保持正向不倒立。
             Vector3 counterEuler = new Vector3(0f, 0f, -wheelAngleZ);
             for (int index = 0; index < m_slotViews.Count; index++)
             {
@@ -420,8 +421,8 @@ namespace Game.UI
             try
             {
                 float startAngle = NormalizeAngleNegative(m_currentWheelAngle);
-                // 在目标格 ±18° 安全范围内增加微小悬念偏移（±6.5°），避免每次都呆板停在正中线。
-                float suspenseJitter = UnityEngine.Random.Range(-6.5f, 6.5f);
+                // 在目标格 ±22.5° 安全范围内增加微小悬念偏移（±9°），避免每次都呆板停在正中线。
+                float suspenseJitter = UnityEngine.Random.Range(-9f, 9f);
                 float targetMod = ((result.SlotIndex * DEGREESPERSECTOR) + suspenseJitter + 360f) % 360f;
                 float currentMod = ((startAngle % 360f) + 360f) % 360f;
                 float cwRemainder = (currentMod - targetMod + 360f) % 360f;
@@ -431,7 +432,7 @@ namespace Game.UI
                 }
 
                 float totalClockwiseDeg = (BASEFULLREVOLUTIONS * 360f) + cwRemainder;
-                int lastPegIndex = Mathf.FloorToInt(((-startAngle) + 18f) / DEGREESPERSECTOR);
+                int lastPegIndex = Mathf.FloorToInt(((-startAngle) + HALFSECTORDEGREES) / DEGREESPERSECTOR);
                 float lastTickSoundTime = -10f;
                 int suspenseTickCount = 0;
 
@@ -466,7 +467,8 @@ namespace Game.UI
                     SyncSlotUprightRotations(m_currentWheelAngle);
 
                     // 检测每一个扇区分隔钉经过 12 点钟顶部指针，触发指针物理拨动与同步拨钉音效。
-                    int currentPegIndex = Mathf.FloorToInt(((-m_currentWheelAngle) + 18f) / DEGREESPERSECTOR);
+                    int currentPegIndex = Mathf.FloorToInt(
+                        ((-m_currentWheelAngle) + HALFSECTORDEGREES) / DEGREESPERSECTOR);
                     if (currentPegIndex > lastPegIndex)
                     {
                         lastPegIndex = currentPegIndex;
