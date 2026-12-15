@@ -7,6 +7,7 @@ using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Config;
 using Game.Data;
+using Game.RedDot;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -45,6 +46,7 @@ namespace Game.UI
         private float m_currentWheelAngle; // 转盘当前累计旋转角度（度，顺时针递减）。
         private bool m_isSpinning; // 当前是否正处于 5 秒旋转或落地停顿中。
         private bool m_isSubscribed; // 是否已订阅 WheelModel 状态事件。
+        private RedDotViewHandle m_freeSpinRedDotHandle; // 免费抽奖按钮红点视图句柄。
 
         /// <summary>
         /// 构造幸运转盘控制器并预计算 5 秒悬念速度曲线查找表。
@@ -63,6 +65,10 @@ namespace Game.UI
 
             CacheSlotViews();
             EnsureAudioSource();
+            m_freeSpinRedDotHandle = GameRedDot.Instance.CreateRedDotView(
+                RedDotPaths.HOMEWHEELFREESPIN,
+                GameRedDot.FindMount(View.BtnFreeSpin),
+                ERedDotStyle.Dot);
         }
 
         // 每次打开前调用，预加载转盘音效资源。
@@ -154,6 +160,8 @@ namespace Game.UI
         {
             CancelLifecycleCancellation();
             UnsubscribeModel();
+            GameRedDot.Instance.DeleteRedDotView(m_freeSpinRedDotHandle);
+            m_freeSpinRedDotHandle = RedDotViewHandle.Invalid;
             ReleaseAudioHandles();
             m_slotViews.Clear();
 

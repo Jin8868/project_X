@@ -6,6 +6,7 @@ using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Config;
 using Game.Data;
+using Game.RedDot;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -39,6 +40,7 @@ namespace Game.UI
         private int m_loadVersion; // 图标加载版本号，防止旧任务写回已回收卡片。
         private bool m_isSubscribed; // 是否已订阅 SevenDayModel 状态事件。
         private bool m_isOpeningDetail; // 是否正在打开物品/装备详情弹窗，防连点重入。
+        private RedDotViewHandle m_claimRedDotHandle; // 底部领取按钮红点视图句柄。
 
         // Controller 和 View 首次创建后调用一次。
         protected override void OnCreate()
@@ -51,6 +53,10 @@ namespace Game.UI
             }
 
             CacheCardItems();
+            m_claimRedDotHandle = GameRedDot.Instance.CreateRedDotView(
+                RedDotPaths.HOMECHECKINCLAIMABLE,
+                GameRedDot.FindMount(View.BtnClaim),
+                ERedDotStyle.Number);
         }
 
         // 每次打开前预加载四档通用品质底框精灵。
@@ -126,6 +132,8 @@ namespace Game.UI
         {
             CancelIconLoading();
             UnsubscribeModel();
+            GameRedDot.Instance.DeleteRedDotView(m_claimRedDotHandle);
+            m_claimRedDotHandle = RedDotViewHandle.Invalid;
             ClearFrameSprites();
             for (int index = 0; index < m_cardItems.Count; index++)
             {

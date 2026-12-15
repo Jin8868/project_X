@@ -17,9 +17,9 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnTabDraw => m_btnTabDraw;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Image m_imgTabDrawNotice;
+        private UnityEngine.RectTransform m_rtTabDrawRedDot;
 
-        public UnityEngine.UI.Image ImgTabDrawNotice => m_imgTabDrawNotice;
+        public UnityEngine.RectTransform RtTabDrawRedDot => m_rtTabDrawRedDot;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnTabEquipment;
@@ -27,9 +27,19 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnTabEquipment => m_btnTabEquipment;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.RectTransform m_rtTabEquipmentRedDot;
+
+        public UnityEngine.RectTransform RtTabEquipmentRedDot => m_rtTabEquipmentRedDot;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnTabHome;
 
         public UnityEngine.UI.Button BtnTabHome => m_btnTabHome;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.RectTransform m_rtTabHomeRedDot;
+
+        public UnityEngine.RectTransform RtTabHomeRedDot => m_rtTabHomeRedDot;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnCheckIn;
@@ -37,9 +47,9 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnCheckIn => m_btnCheckIn;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Image m_imgCheckInNotice;
+        private UnityEngine.RectTransform m_rtCheckInRedDot;
 
-        public UnityEngine.UI.Image ImgCheckInNotice => m_imgCheckInNotice;
+        public UnityEngine.RectTransform RtCheckInRedDot => m_rtCheckInRedDot;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnClub;
@@ -75,6 +85,11 @@ namespace Game.UI
         private UnityEngine.UI.Button m_btnWheel;
 
         public UnityEngine.UI.Button BtnWheel => m_btnWheel;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.RectTransform m_rtWheelRedDot;
+
+        public UnityEngine.RectTransform RtWheelRedDot => m_rtWheelRedDot;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.GameObject m_goCurrencyHeader;

@@ -7,6 +7,7 @@ using Cysharp.Threading.Tasks;
 using Game.Battle;
 using Game.Config;
 using Game.Data;
+using Game.RedDot;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -21,6 +22,9 @@ namespace Game.UI
 
         private static readonly string[] m_chineseDigits =
             { "零", "一", "二", "三", "四", "五", "六", "七", "八", "九" }; // 中文关卡数字映射表。
+
+        private readonly List<RedDotViewHandle> m_redDotHandles =
+            new List<RedDotViewHandle>(5); // 首页及底部页签全部红点视图句柄。
 
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中，防止重复点击。
         private bool m_isOpeningPopup; // 是否正处于弹窗打开过程中，防止重复点击。
@@ -63,6 +67,13 @@ namespace Game.UI
             View.BtnWheel?.onClick.AddListener(HandleWheelClicked);
             View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
+
+            // 在预留空挂点上挂载首页与底部导航的全部通用红点视图。
+            MountRedDot(RedDotPaths.HOME, View.RtTabHomeRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.DRAW, View.RtTabDrawRedDot, ERedDotStyle.Exclamation);
+            MountRedDot(RedDotPaths.EQUIPMENT, View.RtTabEquipmentRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.HOMECHECKIN, View.RtCheckInRedDot, ERedDotStyle.Exclamation);
+            MountRedDot(RedDotPaths.HOMEWHEEL, View.RtWheelRedDot, ERedDotStyle.Exclamation);
         }
 
         // 每次打开前调用，可以异步准备数据和资源。
@@ -151,12 +162,32 @@ namespace Game.UI
         protected override void OnDispose()
         {
             UnsubscribeModels();
+            ReleaseAllRedDots();
             View.BtnStart?.onClick.RemoveListener(HandleStartClicked);
             View.BtnSettings?.onClick.RemoveListener(HandleSettingsClicked);
             View.BtnCheckIn?.onClick.RemoveListener(HandleCheckInClicked);
             View.BtnWheel?.onClick.RemoveListener(HandleWheelClicked);
             View.BtnTabDraw?.onClick.RemoveListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
+        }
+
+        private void MountRedDot(string path, Transform parent, ERedDotStyle style)
+        {
+            RedDotViewHandle handle = GameRedDot.Instance.CreateRedDotView(path, parent, style);
+            if (handle.IsValid)
+            {
+                m_redDotHandles.Add(handle);
+            }
+        }
+
+        private void ReleaseAllRedDots()
+        {
+            for (int index = 0; index < m_redDotHandles.Count; index++)
+            {
+                GameRedDot.Instance.DeleteRedDotView(m_redDotHandles[index]);
+            }
+
+            m_redDotHandles.Clear();
         }
 
         private void SubscribeModels()

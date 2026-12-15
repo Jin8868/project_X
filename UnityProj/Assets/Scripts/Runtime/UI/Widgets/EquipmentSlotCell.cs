@@ -25,6 +25,7 @@ namespace Game.UI
         private Image m_purpleGlowImage; // 紫装外围呼吸流光叠加图（运行时按需创建）。
         private GameObject m_starRowObject; // 图标顶部居中展示已激活星级的图片行。
         private Image[] m_starImages; // 星级行内复用的 3 颗星图标组件。
+        private Transform m_redDotMount; // 右上角通用红点空挂点节点。
         private Sprite m_defaultPlaceholderIcon; // 槽位为空时显示的默认部位剪影图标。
         private int m_boundUid; // 当前绑定的装备实例 Uid（0 表示空槽）。
         private EEquipmentSlot m_boundSlot; // 所属装备槽位（用于空槽提示）。
@@ -40,6 +41,11 @@ namespace Game.UI
         /// 获取当前格子绑定的装备 Uid（空槽返回 0）。
         /// </summary>
         public int BoundUid => m_boundUid;
+
+        /// <summary>
+        /// 获取当前格子右上角的空红点挂点 Transform（供 GameRedDot.Instance.CreateRedDotView 使用）。
+        /// </summary>
+        public Transform RedDotMount => m_redDotMount != null ? m_redDotMount : transform;
 
         /// <summary>
         /// 初始化格子引用的子节点组件与点击监听。
@@ -70,6 +76,7 @@ namespace Game.UI
 
             Transform equippedTf = transform.Find("Equipped");
             m_equippedBadge = equippedTf != null ? equippedTf.gameObject : null;
+            m_redDotMount = transform.Find("RedDotMount");
 
             CachePrefabStarRow();
 

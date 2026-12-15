@@ -1,5 +1,6 @@
 using AlloyFramework;
 using Game.Data;
+using Game.RedDot;
 
 namespace Game
 {
@@ -11,7 +12,7 @@ namespace Game
         /// </summary>
         public static void RegisterModels()
         {
-            // 注册玩家本地存档、系统设置、货币背包、体力恢复、货币补给、装备养成、抽卡、转盘与七日签到模型。
+            // 注册玩家本地存档、系统设置、货币背包、体力恢复、货币补给、装备养成、抽卡、转盘、七日签到与红点汇总模型。
             ModelManager.Instance.Register<PlayerSaveModel>();
             ModelManager.Instance.Register<SettingsModel>();
             ModelManager.Instance.Register<StaminaModel>();
@@ -21,6 +22,7 @@ namespace Game
             ModelManager.Instance.Register<GachaModel>();
             ModelManager.Instance.Register<WheelModel>();
             ModelManager.Instance.Register<SevenDayModel>();
+            ModelManager.Instance.Register<RedDotModel>();
         }
     }
 }

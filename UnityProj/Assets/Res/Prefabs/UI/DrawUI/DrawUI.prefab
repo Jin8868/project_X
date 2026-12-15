@@ -188,9 +188,11 @@ MonoBehaviour:
   m_imgGuaranteeFill: {fileID: 8258}
   m_tmpGuaranteeRemaining: {fileID: 8277}
   m_btnTabDraw: {fileID: 15909}
-  m_imgTabDrawNotice: {fileID: 16119}
+  m_rtTabDrawRedDot: {fileID: 16119}
   m_btnTabEquipment: {fileID: 16060}
+  m_rtTabEquipmentRedDot: {fileID: 16121}
   m_btnTabHome: {fileID: 16105}
+  m_rtTabHomeRedDot: {fileID: 16120}
   m_imgMysteryBox: {fileID: 8105}
   m_imgRevealEquipment: {fileID: 3769500234912226902}
   m_imgRevealItem: {fileID: 9219126330779341440}
@@ -3605,17 +3607,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!114 &16119 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8071, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+--- !u!224 &16119 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 8069, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
   m_PrefabInstance: {fileID: 8560}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+--- !u!224 &16120 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 8201, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
+--- !u!224 &16121 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 8211, guid: 0e4c02aacafef47665273ee1d15ef803, type: 3}
+  m_PrefabInstance: {fileID: 8560}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &710000
 PrefabInstance:
   m_ObjectHideFlags: 0

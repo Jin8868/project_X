@@ -7,6 +7,7 @@ using Cysharp.Threading.Tasks;
 using Game.Battle;
 using Game.Config;
 using Game.Data;
+using Game.RedDot;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -43,6 +44,9 @@ namespace Game.UI
         private readonly List<EquipmentBagItemData> m_bagItemDataBuffer =
             new List<EquipmentBagItemData>(32); // 供框架无限列表绑定的未穿戴装备数据缓冲。
 
+        private readonly List<RedDotViewHandle> m_redDotHandles =
+            new List<RedDotViewHandle>(10); // 装备页签、一键穿戴及 6 槽强化红点视图句柄。
+
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中。
         private bool m_isOpeningPopup; // 是否正在打开详情或奖励弹窗，防止连点重复打开。
         private bool m_isSubscribed; // 是否已订阅装备、背包与存档事件。
@@ -75,6 +79,7 @@ namespace Game.UI
             View.BtnBatchDismantle?.onClick.AddListener(HandleBatchDismantleClicked);
 
             InitializeWearSlots();
+            MountAllRedDots();
         }
 
         // 每次打开前预加载品质底框与紫装流光贴图。
@@ -166,6 +171,7 @@ namespace Game.UI
         {
             CancelIconLoading();
             UnsubscribeModels();
+            ReleaseAllRedDots();
             DetachCellListeners();
             View.ListInventory?.Clear(true);
             m_isBagListBound = false;
@@ -173,6 +179,44 @@ namespace Game.UI
             View.BtnTabDraw?.onClick.RemoveListener(HandleTabDrawClicked);
             View.BtnEquipBest?.onClick.RemoveListener(HandleEquipBestClicked);
             View.BtnBatchDismantle?.onClick.RemoveListener(HandleBatchDismantleClicked);
+        }
+
+        private void MountAllRedDots()
+        {
+            // 挂载底部导航页签、一键最强按钮与上方 6 个穿戴槽位的可强化/升阶红点视图。
+            MountRedDot(RedDotPaths.HOME, View.RtTabHomeRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.DRAW, View.RtTabDrawRedDot, ERedDotStyle.Exclamation);
+            MountRedDot(RedDotPaths.EQUIPMENT, View.RtTabEquipmentRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.EQUIPMENTBETTERGEAR, GameRedDot.FindMount(View.BtnEquipBest), ERedDotStyle.Dot);
+
+            for (int index = 0; index < m_wearSlotCells.Length && index < m_slotOrder.Length; index++)
+            {
+                EquipmentSlotCell cell = m_wearSlotCells[index];
+                if (cell != null)
+                {
+                    string slotPath = RedDotPaths.GetEquipmentSlotUpgradePath(m_slotOrder[index]);
+                    MountRedDot(slotPath, cell.RedDotMount, ERedDotStyle.Dot);
+                }
+            }
+        }
+
+        private void MountRedDot(string path, Transform parent, ERedDotStyle style)
+        {
+            RedDotViewHandle handle = GameRedDot.Instance.CreateRedDotView(path, parent, style);
+            if (handle.IsValid)
+            {
+                m_redDotHandles.Add(handle);
+            }
+        }
+
+        private void ReleaseAllRedDots()
+        {
+            for (int index = 0; index < m_redDotHandles.Count; index++)
+            {
+                GameRedDot.Instance.DeleteRedDotView(m_redDotHandles[index]);
+            }
+
+            m_redDotHandles.Clear();
         }
 
         private void InitializeWearSlots()
@@ -248,7 +292,6 @@ namespace Game.UI
             }
 
             ModelManager.Instance.Get<EquipmentModel>().EquipmentChanged += HandleModelChanged;
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged += HandleItemChanged;
             ModelManager.Instance.Get<PlayerSaveModel>().SaveReset += HandleModelChanged;
             m_isSubscribed = true;
         }
@@ -262,7 +305,6 @@ namespace Game.UI
             }
 
             ModelManager.Instance.Get<EquipmentModel>().EquipmentChanged -= HandleModelChanged;
-            ModelManager.Instance.Get<InventoryModel>().ItemChanged -= HandleItemChanged;
             ModelManager.Instance.Get<PlayerSaveModel>().SaveReset -= HandleModelChanged;
             m_isSubscribed = false;
         }
@@ -299,15 +341,7 @@ namespace Game.UI
                 View.TmpHealthValue.text = CurrencyNumberFormatter.FormatAmount(Mathf.RoundToInt(stats.MaxHp));
             }
 
-            // 2. 刷新底部抽卡红点提示。
-            if (View.ImgTabDrawNotice != null)
-            {
-                GachaModel gachaModel = ModelManager.Instance.Get<GachaModel>();
-                View.ImgTabDrawNotice.gameObject.SetActive(
-                    gachaModel.HasDrawNotice(GameDefine.GachaBannerID.DEFAULT));
-            }
-
-            // 3. 刷新上方 6 个穿戴槽位与下方背包格子，并异步拉取图标。
+            // 2. 刷新上方 6 个穿戴槽位与下方背包格子，并异步拉取图标。
             CancelIconLoading();
             m_iconLoadVersion++;
             m_iconLoadCts = new CancellationTokenSource();
@@ -429,16 +463,6 @@ namespace Game.UI
         private void HandleModelChanged()
         {
             RefreshAll();
-        }
-
-        private void HandleItemChanged(int itemID, long oldCount, long newCount)
-        {
-            if (View != null && View.ImgTabDrawNotice != null && ModelManager.Instance != null)
-            {
-                GachaModel gachaModel = ModelManager.Instance.Get<GachaModel>();
-                View.ImgTabDrawNotice.gameObject.SetActive(
-                    gachaModel.HasDrawNotice(GameDefine.GachaBannerID.DEFAULT));
-            }
         }
 
         private void HandleSlotOrBagCellClicked(int equipmentUid)

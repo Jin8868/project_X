@@ -6,6 +6,7 @@ using AlloyFramework.UI;
 using Cysharp.Threading.Tasks;
 using Game.Config;
 using Game.Data;
+using Game.RedDot;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,6 +19,8 @@ namespace Game.UI
     {
         private readonly List<GachaRewardEntry> m_pendingPopupRewards =
             new List<GachaRewardEntry>(); // 开盒演出结束后待交由通用恭喜获得弹窗展示的奖励缓存。
+        private readonly List<RedDotViewHandle> m_redDotHandles =
+            new List<RedDotViewHandle>(5); // 抽卡界面按钮及底部页签的全部红点视图句柄。
 
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中。
         private bool m_isProcessingDraw; // 是否正处于广告等待、图标准备或开盒演出锁定状态。
@@ -47,6 +50,13 @@ namespace Game.UI
             View.AdbtnFreeDraw10?.AddListener(HandleFreeDraw10AdFinished);
             View.BtnTabHome?.onClick.AddListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
+
+            // 挂载底部导航页签、盲盒券单抽与今日免费广告单抽红点视图。
+            MountRedDot(RedDotPaths.HOME, View.RtTabHomeRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.DRAW, View.RtTabDrawRedDot, ERedDotStyle.Exclamation);
+            MountRedDot(RedDotPaths.EQUIPMENT, View.RtTabEquipmentRedDot, ERedDotStyle.Dot);
+            MountRedDot(RedDotPaths.DRAWTICKET, GameRedDot.FindMount(View.BtnDraw1), ERedDotStyle.Number);
+            MountRedDot(RedDotPaths.DRAWFREEADSINGLE, GameRedDot.FindMount(View.AdbtnFreeDraw1), ERedDotStyle.Dot);
         }
 
         // 每次打开前调用，可以异步准备数据和资源。
@@ -144,6 +154,7 @@ namespace Game.UI
         {
             CancelAsyncOperations();
             UnsubscribeModels();
+            ReleaseAllRedDots();
             m_pendingPopupRewards.Clear();
             View.SkipRevealButton?.onClick.RemoveListener(View.SkipRemainingReveals);
             View.RevealSequenceCompleted -= HandleRevealSequenceCompleted;
@@ -154,6 +165,25 @@ namespace Game.UI
             View.AdbtnFreeDraw10?.RemoveListener(HandleFreeDraw10AdFinished);
             View.BtnTabHome?.onClick.RemoveListener(HandleTabHomeClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
+        }
+
+        private void MountRedDot(string path, Transform parent, ERedDotStyle style)
+        {
+            RedDotViewHandle handle = GameRedDot.Instance.CreateRedDotView(path, parent, style);
+            if (handle.IsValid)
+            {
+                m_redDotHandles.Add(handle);
+            }
+        }
+
+        private void ReleaseAllRedDots()
+        {
+            for (int index = 0; index < m_redDotHandles.Count; index++)
+            {
+                GameRedDot.Instance.DeleteRedDotView(m_redDotHandles[index]);
+            }
+
+            m_redDotHandles.Clear();
         }
 
         private void SubscribeModels()
@@ -247,13 +277,6 @@ namespace Game.UI
             {
                 View.TmpFreeDraw10Label.text =
                     $"看{snapshot.AdTenProgressTarget}次视频十连 ({snapshot.AdTenProgress}/{snapshot.AdTenProgressTarget})";
-            }
-
-            // 刷新底部抽卡页签红点（有盲盒券或今日免费单抽剩余时亮起）。
-            if (View.ImgTabDrawNotice != null)
-            {
-                View.ImgTabDrawNotice.gameObject.SetActive(
-                    gachaModel.HasDrawNotice(GameDefine.GachaBannerID.DEFAULT));
             }
 
             bool isBusy = m_isProcessingDraw || snapshot.IsWatchingAd || View.IsPlayingReveal;

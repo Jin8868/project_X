@@ -1,0 +1,19 @@
+{
+  "name": "Game.RedDot.Editor",
+  "rootNamespace": "Game.RedDot.Editor",
+  "references": [
+    "Game.Runtime",
+    "Alloy.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
