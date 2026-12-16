@@ -187,6 +187,11 @@ namespace Game.Battle
             {
                 await UIManager.Instance.CloseAsync(GameUI.DrawUI);
             }
+
+            if (UIManager.Instance.IsOpen(GameUI.StageSelectUI))
+            {
+                await UIManager.Instance.CloseAsync(GameUI.StageSelectUI);
+            }
         }
     }
 }

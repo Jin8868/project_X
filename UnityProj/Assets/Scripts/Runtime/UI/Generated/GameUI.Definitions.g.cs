@@ -17,7 +17,7 @@ namespace Game.UI
 
         private static Dictionary<string, UIDefinition> CreateDefinitions()
         {
-            var definitions = new Dictionary<string, UIDefinition>(17);
+            var definitions = new Dictionary<string, UIDefinition>(18);
             AddDefinitions0(definitions);
             return definitions;
         }
@@ -239,6 +239,21 @@ namespace Game.UI
                 "SkillChoiceUI",
                 new UIDefinitionBuilder<SkillChoiceUIView, SkillChoiceUIController>("SkillChoiceUI")
                     .Location("Prefabs/UI/SkillChoiceUI/SkillChoiceUI")
+                    .Layer(UILayer.POPUP)
+                    .Layout(UILayoutMode.Window)
+                    .Background(UIBackgroundMode.None)
+                    .Input(UIInputMode.Block)
+                    .Cache(UICacheMode.DestroyOnClose)
+                    .OpenMode(UIOpenMode.SingleRefresh)
+                    .Navigation(UINavigationMode.None)
+                    .PauseCovered(false)
+                    .Build());
+
+            // 注册 StageSelectUI 的静态界面定义。
+            definitions.Add(
+                "StageSelectUI",
+                new UIDefinitionBuilder<StageSelectUIView, StageSelectUIController>("StageSelectUI")
+                    .Location("Prefabs/UI/StageSelectUI/StageSelectUI")
                     .Layer(UILayer.POPUP)
                     .Layout(UILayoutMode.Window)
                     .Background(UIBackgroundMode.None)

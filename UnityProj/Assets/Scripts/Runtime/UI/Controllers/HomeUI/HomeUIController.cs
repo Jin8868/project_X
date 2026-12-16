@@ -26,6 +26,7 @@ namespace Game.UI
         private readonly List<RedDotViewHandle> m_redDotHandles =
             new List<RedDotViewHandle>(5); // 首页及底部页签全部红点视图句柄。
 
+        private PlayerSaveModel m_saveModel; // 已订阅的玩家存档模型缓存引用。
         private bool m_isSwitchingTab; // 是否正处于底部页签切换过程中，防止重复点击。
         private bool m_isOpeningPopup; // 是否正处于弹窗打开过程中，防止重复点击。
         private bool m_isSubscribed; // 是否已订阅存档重置与体力变更事件。
@@ -58,13 +59,12 @@ namespace Game.UI
         protected override void OnCreate()
         {
             // 绑定首页主入口按钮、设置齿轮按钮、底部页签切换监听及顶部货币栏组件。
-            m_currencyHeader = View.GoCurrencyHeader != null
-                ? View.GoCurrencyHeader.GetComponent<CurrencyHeaderWidget>()
-                : null;
+            m_currencyHeader = View.GetComponentInChildren<CurrencyHeaderWidget>(true);
             View.BtnStart?.onClick.AddListener(HandleStartClicked);
             View.BtnSettings?.onClick.AddListener(HandleSettingsClicked);
             View.BtnCheckIn?.onClick.AddListener(HandleCheckInClicked);
             View.BtnWheel?.onClick.AddListener(HandleWheelClicked);
+            View.BtnStageSelect?.onClick.AddListener(HandleStageSelectClicked);
             View.BtnTabDraw?.onClick.AddListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.AddListener(HandleTabEquipmentClicked);
 
@@ -167,6 +167,7 @@ namespace Game.UI
             View.BtnSettings?.onClick.RemoveListener(HandleSettingsClicked);
             View.BtnCheckIn?.onClick.RemoveListener(HandleCheckInClicked);
             View.BtnWheel?.onClick.RemoveListener(HandleWheelClicked);
+            View.BtnStageSelect?.onClick.RemoveListener(HandleStageSelectClicked);
             View.BtnTabDraw?.onClick.RemoveListener(HandleTabDrawClicked);
             View.BtnTabEquipment?.onClick.RemoveListener(HandleTabEquipmentClicked);
         }
@@ -197,23 +198,21 @@ namespace Game.UI
                 return;
             }
 
-            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
-            saveModel.SaveReset += HandleSaveReset;
-            saveModel.StageProgressChanged += HandleStageProgressChanged;
+            m_saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+            m_saveModel.SaveReset += HandleSaveReset;
+            m_saveModel.StageProgressChanged += HandleStageProgressChanged;
             m_isSubscribed = true;
         }
 
         private void UnsubscribeModels()
         {
-            if (!m_isSubscribed || ModelManager.Instance == null)
+            if (m_saveModel != null)
             {
-                m_isSubscribed = false;
-                return;
+                m_saveModel.SaveReset -= HandleSaveReset;
+                m_saveModel.StageProgressChanged -= HandleStageProgressChanged;
+                m_saveModel = null;
             }
 
-            PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
-            saveModel.SaveReset -= HandleSaveReset;
-            saveModel.StageProgressChanged -= HandleStageProgressChanged;
             m_isSubscribed = false;
         }
 
@@ -274,11 +273,32 @@ namespace Game.UI
         private static int ResolveTargetPlayableLevelID(out bool isFirstClear)
         {
             int highestCleared = 0;
+            int selectedLevelID = 0;
             if (ModelManager.Instance != null)
             {
-                highestCleared = ModelManager.Instance.Get<PlayerSaveModel>().Data.HighestClearedLevelID;
+                PlayerSaveModel saveModel = ModelManager.Instance.Get<PlayerSaveModel>();
+                highestCleared = saveModel.Data.HighestClearedLevelID;
+                selectedLevelID = saveModel.SelectedLevelID;
             }
 
+            int latestPlayable = ResolveLatestPlayableLevelID(highestCleared);
+
+            // 若玩家在选关界面手动指定了某已解锁关卡，则首页同步展示并进入该关卡。
+            if (selectedLevelID >= GameDefine.LevelID.FIRST && selectedLevelID <= latestPlayable)
+            {
+                if (ResolveLevelConfig(selectedLevelID) != null || !GameConfig.IsStartupLoaded)
+                {
+                    isFirstClear = selectedLevelID > highestCleared;
+                    return selectedLevelID;
+                }
+            }
+
+            isFirstClear = latestPlayable > highestCleared;
+            return latestPlayable;
+        }
+
+        private static int ResolveLatestPlayableLevelID(int highestCleared)
+        {
             int candidate = highestCleared >= GameDefine.LevelID.FIRST
                 ? highestCleared + 1
                 : GameDefine.LevelID.FIRST;
@@ -288,7 +308,6 @@ namespace Game.UI
                 LevelConfigTable table = GameConfig.StartupTables.LevelConfigTable;
                 if (table.GetOrDefault(candidate) != null)
                 {
-                    isFirstClear = candidate > highestCleared;
                     return candidate;
                 }
 
@@ -299,13 +318,11 @@ namespace Game.UI
                     LevelConfig lastLevel = allLevels[allLevels.Count - 1];
                     if (lastLevel != null)
                     {
-                        isFirstClear = lastLevel.Id > highestCleared;
                         return lastLevel.Id;
                     }
                 }
             }
 
-            isFirstClear = candidate > highestCleared;
             return candidate;
         }
 
@@ -353,6 +370,33 @@ namespace Game.UI
         private void HandleWheelClicked()
         {
             OpenWheelAsync().Forget();
+        }
+
+        private void HandleStageSelectClicked()
+        {
+            OpenStageSelectAsync().Forget();
+        }
+
+        private async UniTaskVoid OpenStageSelectAsync()
+        {
+            if (m_isOpeningPopup || UIManager.Instance == null)
+            {
+                return;
+            }
+
+            m_isOpeningPopup = true;
+            try
+            {
+                await UIManager.Instance.OpenAsync(GameUI.StageSelectUI);
+            }
+            catch (Exception exception)
+            {
+                AlloyDebug.Error($"[HomeUI] 打开选关弹窗失败：{exception}");
+            }
+            finally
+            {
+                m_isOpeningPopup = false;
+            }
         }
 
         private async UniTaskVoid OpenSevenDayAsync()

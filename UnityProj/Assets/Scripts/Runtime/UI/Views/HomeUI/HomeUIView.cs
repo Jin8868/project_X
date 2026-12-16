@@ -57,6 +57,16 @@ namespace Game.UI
         public UnityEngine.UI.Button BtnClub => m_btnClub;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnSettings;
+
+        public UnityEngine.UI.Button BtnSettings => m_btnSettings;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
+        private UnityEngine.UI.Button m_btnStageSelect;
+
+        public UnityEngine.UI.Button BtnStageSelect => m_btnStageSelect;
+
+        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnStart;
 
         public UnityEngine.UI.Button BtnStart => m_btnStart;
@@ -75,11 +85,6 @@ namespace Game.UI
         private TMPro.TMP_Text m_tmpLevel;
 
         public TMPro.TMP_Text TmpLevel => m_tmpLevel;
-
-        [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
-        private UnityEngine.UI.Button m_btnSettings;
-
-        public UnityEngine.UI.Button BtnSettings => m_btnSettings;
 
         [UnityEngine.SerializeField, AlloyFramework.UI.UIBindingReference]
         private UnityEngine.UI.Button m_btnWheel;

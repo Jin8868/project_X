@@ -268,3 +268,18 @@ MonoBehaviour:
     m_openMode: 0
     m_navigation: 0
     m_pauseCovered: 0
+  - m_prefabGuid: 543a4e3686541a84697422bdc1f1d033
+    m_uiName: StageSelectUI
+    m_dataTypeName: 
+    m_scriptNamespace: Game.UI
+    m_viewFolder: Assets/Scripts/Runtime/UI/Views/StageSelectUI
+    m_controllerFolder: Assets/Scripts/Runtime/UI/Controllers/StageSelectUI
+    m_hasGenerated: 1
+    m_layer: 200
+    m_layout: 1
+    m_background: 0
+    m_input: 1
+    m_cache: 0
+    m_openMode: 0
+    m_navigation: 0
+    m_pauseCovered: 0

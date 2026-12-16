@@ -27,6 +27,7 @@ namespace Game.Data
 
         private LocalStorage m_storage; // 框架提供的跨平台本地存储实例。
         private PlayerSaveData m_data; // 当前内存中的玩家存档数据。
+        private int m_selectedLevelID; // 玩家在选关界面手动选中的待挑战关卡 ID（0 表示自动跟随最新可打关卡）。
         private bool m_isLoaded; // 是否已完成首次存档加载。
         private bool m_isSaving; // 当前是否正处于异步写盘过程中。
         private bool m_hasPendingSave; // 写盘期间是否产生了新的脏数据需要补存。
@@ -52,6 +53,11 @@ namespace Game.Data
                 return m_data;
             }
         }
+
+        /// <summary>
+        /// 获取玩家当前选中的关卡 ID（0 表示未手动指定，由首页自动指向最新可挑战关卡）。
+        /// </summary>
+        public int SelectedLevelID => m_selectedLevelID;
 
         /// <summary>
         /// 获取存档是否已完成持久化加载。
@@ -225,8 +231,40 @@ namespace Game.Data
             }
 
             m_data.HighestClearedLevelID = levelID;
+            m_selectedLevelID = 0;
             RequestSave();
             StageProgressChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 设置玩家当前选中的目标挑战关卡（仅限已解锁关卡，切换后通知首页同步刷新展示）。
+        /// </summary>
+        /// <param name="levelID">目标已解锁关卡 ID；传 0 表示恢复自动跟随最新关卡。</param>
+        public void SetSelectedLevel(int levelID)
+        {
+            EnsureInitializedInMemory();
+            if (levelID <= 0)
+            {
+                if (m_selectedLevelID != 0)
+                {
+                    m_selectedLevelID = 0;
+                    StageProgressChanged?.Invoke();
+                }
+
+                return;
+            }
+
+            int maxUnlocked = m_data.HighestClearedLevelID >= GameDefine.LevelID.FIRST
+                ? m_data.HighestClearedLevelID + 1
+                : GameDefine.LevelID.FIRST;
+            int clamped = levelID < GameDefine.LevelID.FIRST
+                ? GameDefine.LevelID.FIRST
+                : (levelID > maxUnlocked ? maxUnlocked : levelID);
+            if (m_selectedLevelID != clamped)
+            {
+                m_selectedLevelID = clamped;
+                StageProgressChanged?.Invoke();
+            }
         }
 
         /// <summary>
@@ -242,6 +280,7 @@ namespace Game.Data
             m_data.HighestClearedLevelID = safeTarget > GameDefine.LevelID.FIRST
                 ? safeTarget - 1
                 : 0;
+            m_selectedLevelID = 0;
             RequestSave();
             StageProgressChanged?.Invoke();
         }
@@ -252,6 +291,7 @@ namespace Game.Data
         public void ResetToDefault()
         {
             m_data = CreateDefaultSaveData();
+            m_selectedLevelID = 0;
             m_isLoaded = true;
             RequestSave();
             SaveReset?.Invoke();
@@ -425,6 +465,7 @@ namespace Game.Data
         protected override void OnReset()
         {
             m_data = CreateDefaultSaveData();
+            m_selectedLevelID = 0;
             m_isLoaded = false;
             m_isSaving = false;
             m_hasPendingSave = false;
