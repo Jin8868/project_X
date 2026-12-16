@@ -681,9 +681,22 @@ namespace Game.Battle
 
         private void HandleDisplayEvent(CombatUnitBase source, string eventName)
         {
-            if (string.Equals(eventName, "camera_shake", System.StringComparison.Ordinal))
+            if (string.Equals(eventName, "camera_shake", StringComparison.Ordinal))
             {
                 TriggerCameraImpulse(0.12f);
+            }
+            else if (string.Equals(eventName, "boss_ranged_fire", StringComparison.Ordinal))
+            {
+                TriggerCameraImpulse(0.10f);
+            }
+            else if (string.Equals(eventName, "boss_melee_impact", StringComparison.Ordinal))
+            {
+                TriggerCameraImpulse(0.20f);
+            }
+            else if (string.Equals(eventName, "boss_roar", StringComparison.Ordinal) ||
+                string.Equals(eventName, "rage_burst", StringComparison.Ordinal))
+            {
+                TriggerCameraImpulse(0.24f);
             }
         }
 

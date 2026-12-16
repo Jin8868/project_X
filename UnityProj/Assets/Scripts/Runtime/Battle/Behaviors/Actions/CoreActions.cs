@@ -104,6 +104,11 @@ namespace Game.Battle
 
             float attackSpeed = unit.Attr.Get(EAttrType.AttackSpeed);
             state.ActionCooldown = 1f / Mathf.Max(0.05f, attackSpeed);
+
+            // 触发近战攻击动画与表现事件（Boss 额外附带重击爪光/冲击波与重震屏反馈）。
+            unit.RaiseCastStart("attack");
+            unit.RaiseDisplayEvent(unit.HasTag(EUnitTag.Boss) ? "boss_melee_hit" : "melee_hit");
+
             float damage = unit.Attr.Get(EAttrType.Atk) * m_atkRatio;
             target.TakeDamage(unit, damage);
         }
@@ -249,6 +254,17 @@ namespace Game.Battle
             }
 
             Vector2 direction = aimPoint - unit.Position;
+            if (unit.HasTag(EUnitTag.Boss))
+            {
+                // 确保 Boss 所有远程开火（含随机技能）均有明显的张口攻击动作与口部爆发表现。
+                if (!unit.IsCasting)
+                {
+                    unit.RaiseCastStart("skill3");
+                }
+
+                unit.RaiseDisplayEvent("boss_ranged_fire");
+            }
+
             bulletManager.Fire(
                 bulletID,
                 unit,

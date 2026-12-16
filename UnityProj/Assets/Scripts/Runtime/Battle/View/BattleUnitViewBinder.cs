@@ -30,10 +30,15 @@ namespace Game.Battle
             public IInstanceHandle InstanceHandle; // YooAsset 预制体实例句柄。
             public Transform ViewTransform; // 视图根节点。
             public SkeletonAnimation Spine; // 骨架动画组件（可为空）。
+            public Spine.Bone MouthBone; // 首领口部骨骼（用于对齐吐火球发射口与蓄力光效）。
             public ToyMonsterView MonsterView; // 可选怪物血条视图组件。
             public CancellationTokenSource LoadCancellation; // 异步加载取消源。
             public Spine.TrackEntry AttackTrack; // 当前播放中的攻击轨道（用于判完切回待机）。
             public EUnitLocomotionAnim AnimState; // 当前 Spine 动画状态，避免每帧重复重启轨道。
+            public float BaseScale; // 单位默认视觉缩放值。
+            public int SlashMirrorToggle; // 首领近战爪击左右镜像翻转计数。
+            public float BossSwipeDir; // 首领当前近战挥爪方向（+1 左向右，-1 右向左）。
+            public float BossMeleeFxDelay; // 首领近战爪痕对齐 Spine 打击帧的剩余延迟秒数（<=0 表示无待触发）。
             public SpriteRenderer FreezeRenderer; // 怪物冰冻冰块笼渲染器。
             public GameObject BurnBadgeRoot; // 怪物头顶灼烧 Debuff 徽章槽位根节点。
             public SpriteRenderer BurnRenderer; // 怪物灼烧图标渲染器。
@@ -46,6 +51,8 @@ namespace Game.Battle
         }
 
         private const float MONSTERDEPTHBASEZ = 0.20f; // 怪物基础正深度偏移，保证所有怪物严格渲染在城墙（Z=0）后方。
+        private const int MONSTERSPINESORTINGORDER = 2; // 普通/精英怪物骨架渲染层级（位于城墙 4 后方）。
+        private const int BOSSSPINESORTINGORDER = 5; // 首领骨架渲染层级（高于城墙 4、低于主角 6 与血条 8，防止爪击被城墙裁切）。
         private const float DEPTHSORTYSCALE = 0.01f; // 按 Y 轴换算正交深度排序的系数（越靠下 Z 越小越靠前）。
         private const float DEPTHSORTTIEBREAKERSTEP = 0.00001f; // 同坐标单位按 InstanceID 破平局的微量 Z 步长。
         private const int DEPTHSORTTIEBREAKERMOD = 1000; // InstanceID 取模周期，保证 Z 偏移留在极小安全范围内。
@@ -60,6 +67,7 @@ namespace Game.Battle
         private const string ARMORBREAKFXLOCATION = "Textures/Battle/Fx/Fx_Status_ArmorBreak"; // 破甲碎盾贴图地址。
         private const string VULNFXLOCATION = "Textures/Battle/Fx/Fx_Status_Vuln"; // 弱点易伤靶环贴图地址。
         private const string SLOWFXLOCATION = "Textures/Battle/Fx/Fx_Status_Slow"; // 脚底减速粘液圈贴图地址。
+        private const float BOSSMELEEFXIMPACTDELAY = 0.20f; // 首领近战爪光对齐 Spine attack 挥爪打击帧的延迟秒数。
 
         private static readonly Color m_freezeTintColor = new Color(0.62f, 0.90f, 1f, 1f); // 冰冻时怪物骨架偏冰蓝着色。
 
@@ -72,9 +80,10 @@ namespace Game.Battle
         private readonly Dictionary<CombatUnitBase, UnitViewBinding> m_bindings =
             new Dictionary<CombatUnitBase, UnitViewBinding>(); // 逻辑单位到视图绑定的映射。
         private readonly List<IAssetHandle<Sprite>> m_statusSpriteHandles =
-            new List<IAssetHandle<Sprite>>(5); // 5 种怪物状态贴图的资源句柄。
+            new List<IAssetHandle<Sprite>>(6); // 怪物状态贴图的资源句柄。
         private readonly CancellationTokenSource m_statusLoadCancellation =
             new CancellationTokenSource(); // 状态贴图异步加载取消源。
+        private BattleBossSkillVfxRenderer m_bossSkillVfx; // 霸王龙 Boss 技能多层程序化特效渲染器。
         private Sprite m_freezeSprite; // 冰冻冰块笼精灵。
         private Sprite m_burnSprite; // 灼烧火焰精灵。
         private Sprite m_armorBreakSprite; // 破甲碎盾精灵。
@@ -123,6 +132,7 @@ namespace Game.Battle
             if (m_viewRoot != null)
             {
                 BuildDebuffBadgeSprite();
+                m_bossSkillVfx = new BattleBossSkillVfxRenderer(m_viewRoot, m_timeSource);
             }
 
             if (m_viewRoot != null && ResourceManager.Instance.IsReady)
@@ -174,7 +184,20 @@ namespace Game.Battle
                     continue;
                 }
 
-                binding.ViewTransform.position = ComputeRenderPosition(binding.Unit);
+                Vector3 renderPos = ComputeRenderPosition(binding.Unit);
+                Vector3 renderScale = Vector3.one * (binding.BaseScale > 0f ? binding.BaseScale : 1f);
+                binding.ViewTransform.position = renderPos;
+                binding.ViewTransform.localScale = renderScale;
+                binding.ViewTransform.localRotation = Quaternion.identity;
+
+                // 首领动作与待机姿态完全由 Spine 动画驱动，表现层仅同步口部骨骼发射点与蓄力特效锚点。
+                if (binding.Unit.HasTag(EUnitTag.Boss))
+                {
+                    Vector2 mouthPos = ComputeBossMouthWorldPosition(binding);
+                    binding.Unit.SetLaunchOrigin(mouthPos);
+                    m_bossSkillVfx?.UpdateMouthChargeAnchor(binding.Unit, mouthPos);
+                }
+
                 SyncLocomotionAnimation(binding);
             }
         }
@@ -195,6 +218,8 @@ namespace Game.Battle
             if (scaledDeltaTime > 0f)
             {
                 TickStatusVisualAnimations(scaledDeltaTime);
+                TickBossPendingVfx(scaledDeltaTime);
+                m_bossSkillVfx?.Tick(scaledDeltaTime);
             }
         }
 
@@ -235,6 +260,8 @@ namespace Game.Battle
             m_armorBreakSprite = null;
             m_vulnSprite = null;
             m_slowSprite = null;
+            m_bossSkillVfx?.Dispose();
+            m_bossSkillVfx = null;
             if (m_debuffBadgeSprite != null)
             {
                 UnityEngine.Object.Destroy(m_debuffBadgeSprite);
@@ -323,8 +350,9 @@ namespace Game.Battle
 
                 binding.InstanceHandle = instanceHandle;
                 binding.ViewTransform = instanceHandle.Instance.transform;
+                binding.BaseScale = ResolveUnitScale(binding.Unit);
                 binding.ViewTransform.position = ComputeRenderPosition(binding.Unit);
-                binding.ViewTransform.localScale = Vector3.one * ResolveUnitScale(binding.Unit);
+                binding.ViewTransform.localScale = Vector3.one * binding.BaseScale;
                 binding.MonsterView = instanceHandle.Instance.GetComponent<ToyMonsterView>();
                 binding.Spine = binding.MonsterView != null
                     ? binding.MonsterView.Spine
@@ -334,9 +362,16 @@ namespace Game.Battle
                 if (binding.Spine != null)
                 {
                     ApplySkeletonDataIfPreloaded(binding);
+                    ApplyBossOrMonsterSortingOrder(binding);
                     ApplyTimeScaleToSpine(binding.Spine);
+                    CacheBossMouthBone(binding);
                     binding.AnimState = EUnitLocomotionAnim.None;
                     SyncLocomotionAnimation(binding);
+                }
+
+                if (binding.Unit.HasTag(EUnitTag.Boss))
+                {
+                    binding.Unit.SetLaunchOrigin(ComputeBossMouthWorldPosition(binding));
                 }
 
                 RefreshUnitStatusVisuals(binding);
@@ -423,6 +458,7 @@ namespace Game.Battle
 
             binding.AnimState = EUnitLocomotionAnim.Death;
             binding.AttackTrack = null;
+            m_bossSkillVfx?.CancelMouthCharge(unit);
             ClearUnitStatusVisuals(binding);
             if (binding.Spine != null && binding.ArtConfig != null &&
                 !string.IsNullOrWhiteSpace(binding.ArtConfig.AnimDeath))
@@ -444,17 +480,44 @@ namespace Game.Battle
                 return;
             }
 
-            // 行为只传语义名（如 skill1），表现层经 art 表 animMap 映射为真实 Spine 动画名。
+            // recover 语义表示技能收招回归常态，立即释放攻击锁以便下一帧无缝切回 move 或 idle（绝不卡住滑步）。
+            if (string.Equals(semanticAnimKey, "recover", StringComparison.Ordinal))
+            {
+                binding.AttackTrack = null;
+                binding.AnimState = EUnitLocomotionAnim.None;
+                SyncLocomotionAnimation(binding);
+                return;
+            }
+
+            // 行为只传语义名（如 attack / skill1 / roar），表现层经 ArtConfig.anim_map 映射直接播放 Spine 动画。
             string spineAnimName = m_repository.ResolveSpineAnimationName(unit.ArtID, semanticAnimKey);
             if (binding.Spine != null && !string.IsNullOrWhiteSpace(spineAnimName))
             {
-                binding.AnimState = EUnitLocomotionAnim.Attack;
-                binding.AttackTrack = PlaySpineAnimation(binding.Spine, spineAnimName, loop: false);
+                // 行进间触发的瞬发远程技（非施法停步态）叠加在轨道 1 播上半身喷吐，轨道 0 保持双腿正常走路不滑步。
+                bool isMovingInstantCast = !unit.IsCasting && unit.IsAdvancing &&
+                    string.Equals(semanticAnimKey, "skill3", StringComparison.Ordinal);
+                if (isMovingInstantCast)
+                {
+                    PlaySpineOverlayAnimation(binding.Spine, spineAnimName);
+                }
+                else
+                {
+                    binding.AnimState = EUnitLocomotionAnim.Attack;
+                    binding.AttackTrack = PlaySpineAnimation(binding.Spine, spineAnimName, loop: false);
+                }
+            }
+
+            // 首领远程蓄力起手时在口部骨骼挂接动态聚能涡流特效（瞬发移动吐弹无需长蓄力涡流）。
+            if (unit.HasTag(EUnitTag.Boss) &&
+                string.Equals(semanticAnimKey, "skill1", StringComparison.Ordinal))
+            {
+                m_bossSkillVfx?.SpawnMouthCharge(unit, ComputeBossMouthWorldPosition(binding), 0.78f);
             }
         }
 
         private void HandleGlobalDisplayEvent(CombatUnitBase source, string eventName)
         {
+            HandleBossDisplayCue(source, eventName);
             DisplayCueTriggered?.Invoke(source, eventName);
         }
 
@@ -659,6 +722,106 @@ namespace Game.Battle
                 {
                     binding.VulnRenderer.transform.Rotate(0f, 0f, -vulnRotDelta);
                 }
+            }
+        }
+
+        private void TickBossPendingVfx(float scaledDeltaTime)
+        {
+            foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
+            {
+                UnitViewBinding binding = pair.Value;
+                if (binding.BossMeleeFxDelay <= 0f)
+                {
+                    continue;
+                }
+
+                binding.BossMeleeFxDelay -= scaledDeltaTime;
+                if (binding.BossMeleeFxDelay <= 0f && binding.Unit != null && binding.Unit.IsAlive)
+                {
+                    Vector2 wallImpactPos = new Vector2(
+                        binding.Unit.Position.x,
+                        binding.Unit.Position.y - 0.08f);
+                    m_bossSkillVfx?.SpawnClawSlash(wallImpactPos, binding.BossSwipeDir, scale: 1.22f);
+                    m_simulation.DisplayBus.Publish(binding.Unit, "boss_melee_impact");
+                }
+            }
+        }
+
+        private static void CacheBossMouthBone(UnitViewBinding binding)
+        {
+            if (binding == null || binding.Spine == null || binding.Spine.Skeleton == null ||
+                binding.Unit == null || !binding.Unit.HasTag(EUnitTag.Boss))
+            {
+                return;
+            }
+
+            binding.MouthBone = binding.Spine.Skeleton.FindBone("jaw") ??
+                binding.Spine.Skeleton.FindBone("skull");
+        }
+
+        private static Vector2 ComputeBossMouthWorldPosition(UnitViewBinding binding)
+        {
+            if (binding == null || binding.Unit == null)
+            {
+                return Vector2.zero;
+            }
+
+            if (binding.Spine != null && binding.MouthBone != null)
+            {
+                Vector3 worldPos = binding.Spine.transform.TransformPoint(
+                    binding.MouthBone.AppliedPose.WorldX,
+                    binding.MouthBone.AppliedPose.WorldY,
+                    0f);
+                return new Vector2(worldPos.x, worldPos.y - 0.12f);
+            }
+
+            return binding.Unit.Position + new Vector2(0f, 0.95f);
+        }
+
+        private void HandleBossDisplayCue(CombatUnitBase source, string eventName)
+        {
+            if (m_isDisposed || m_viewRoot == null || source == null || !source.HasTag(EUnitTag.Boss))
+            {
+                return;
+            }
+
+            UnitViewBinding binding;
+            if (!m_bindings.TryGetValue(source, out binding))
+            {
+                return;
+            }
+
+            if (string.Equals(eventName, "boss_ranged_fire", StringComparison.Ordinal))
+            {
+                m_bossSkillVfx?.CancelMouthCharge(source);
+                m_bossSkillVfx?.SpawnMouthFireBurst(ComputeBossMouthWorldPosition(binding), Vector2.down);
+            }
+            else if (string.Equals(eventName, "boss_melee_hit", StringComparison.Ordinal))
+            {
+                binding.BossSwipeDir = (binding.SlashMirrorToggle++ % 2) == 0 ? 1f : -1f;
+                binding.BossMeleeFxDelay = BOSSMELEEFXIMPACTDELAY;
+            }
+            else if (string.Equals(eventName, "warn_circle", StringComparison.Ordinal))
+            {
+                Vector2 center = new Vector2(source.Position.x, source.Position.y - 0.25f);
+                m_bossSkillVfx?.SpawnShockwavePulse(
+                    center,
+                    maxRadius: 1.55f,
+                    duration: 0.58f,
+                    ringColor: new Color(1f, 0.30f, 0.16f, 0.92f),
+                    doubleRing: false);
+            }
+            else if (string.Equals(eventName, "rage_burst", StringComparison.Ordinal) ||
+                string.Equals(eventName, "boss_roar", StringComparison.Ordinal))
+            {
+                HandleUnitCastStart(source, "roar");
+                Vector2 center = new Vector2(source.Position.x, source.Position.y + 0.35f);
+                m_bossSkillVfx?.SpawnShockwavePulse(
+                    center,
+                    maxRadius: 2.25f,
+                    duration: 0.56f,
+                    ringColor: new Color(1f, 0.52f, 0.16f, 0.96f),
+                    doubleRing: true);
             }
         }
 
@@ -908,12 +1071,13 @@ namespace Game.Battle
                 return;
             }
 
-            // 攻击动作播放期间保持完整出招，直到施法结束且动画轨道播完再切回待机或移动。
+            // 攻击动作播放期间保持完整出招；施法结束后若单位已恢复向前位移，立即切回走路避免滑步。
             if (binding.AnimState == EUnitLocomotionAnim.Attack)
             {
+                bool resumedMoving = !binding.Unit.IsCasting && binding.Unit.IsAdvancing;
                 bool attackFinished = !binding.Unit.IsCasting &&
                     (binding.AttackTrack == null || binding.AttackTrack.IsComplete);
-                if (!attackFinished)
+                if (!resumedMoving && !attackFinished)
                 {
                     return;
                 }
@@ -935,15 +1099,15 @@ namespace Game.Battle
                 return;
             }
 
-            // 抵达攻击范围或被城墙阻挡停步后切换待机态（优先 idle，其次 preview，兜底平滑回静止战备姿态）。
+            // 抵达攻击范围或被城墙阻挡停步后切换待机态（仅播放真正的 idle 轨，无 idle 时回静止战备姿态避免原地踩步）。
             if (binding.AnimState != EUnitLocomotionAnim.Idle)
             {
-                PlayIdleOrReadyPose(binding.Spine, binding.ArtConfig);
+                PlayIdleOrReadyPose(binding.Spine, binding.ArtConfig, binding.Unit.HasTag(EUnitTag.Boss));
                 binding.AnimState = EUnitLocomotionAnim.Idle;
             }
         }
 
-        private static void PlayIdleOrReadyPose(SkeletonAnimation spine, ArtConfig artConfig)
+        private static void PlayIdleOrReadyPose(SkeletonAnimation spine, ArtConfig artConfig, bool isBoss)
         {
             if (spine == null || spine.AnimationState == null || spine.Skeleton == null)
             {
@@ -958,14 +1122,52 @@ namespace Game.Battle
                 return;
             }
 
-            if (spine.Skeleton.Data.FindAnimation(FALLBACKIDLEANIMNAME) != null)
+            // GearRex 的 preview 含双腿迈步循环，Boss 无独立 idle 轨时直接回归静止战备姿并配合呼吸动画。
+            if (!isBoss && spine.Skeleton.Data.FindAnimation(FALLBACKIDLEANIMNAME) != null)
             {
                 spine.AnimationState.SetAnimation(0, FALLBACKIDLEANIMNAME, true);
                 return;
             }
 
-            // 若骨骼仅含 move/attack（如 ButtonBear），使用空轨道平滑过渡回静止待战姿势，避免原地踩空步。
-            spine.AnimationState.SetEmptyAnimation(0, 0.15f);
+            // 若骨骼仅含 move/attack（或 Boss 无独立 idle），使用空轨道平滑过渡回静止待战姿势，避免原地踩空步。
+            spine.AnimationState.SetEmptyAnimation(0, 0.18f);
+        }
+
+        private static void ApplyBossOrMonsterSortingOrder(UnitViewBinding binding)
+        {
+            if (binding == null || binding.Spine == null || binding.Unit == null)
+            {
+                return;
+            }
+
+            MeshRenderer meshRenderer = binding.Spine.GetComponent<MeshRenderer>();
+            if (meshRenderer != null)
+            {
+                meshRenderer.sortingOrder = binding.Unit.HasTag(EUnitTag.Boss)
+                    ? BOSSSPINESORTINGORDER
+                    : MONSTERSPINESORTINGORDER;
+            }
+        }
+
+        private static void PlaySpineOverlayAnimation(SkeletonAnimation spine, string animationName)
+        {
+            if (spine == null || spine.AnimationState == null || string.IsNullOrWhiteSpace(animationName))
+            {
+                return;
+            }
+
+            if (spine.SkeletonDataAsset == null || spine.Skeleton == null ||
+                spine.Skeleton.Data.FindAnimation(animationName) == null)
+            {
+                return;
+            }
+
+            Spine.TrackEntry entry = spine.AnimationState.SetAnimation(1, animationName, false);
+            if (entry != null)
+            {
+                entry.MixDuration = 0.08f;
+                spine.AnimationState.AddEmptyAnimation(1, 0.12f, 0f);
+            }
         }
 
         private static Spine.TrackEntry PlaySpineAnimation(
@@ -997,6 +1199,7 @@ namespace Game.Battle
 
             if (binding.Unit != null)
             {
+                m_bossSkillVfx?.CancelMouthCharge(binding.Unit);
                 binding.Unit.OnHurtDetailed -= HandleUnitHurtDetailed;
                 binding.Unit.OnHealed -= HandleUnitHealed;
                 binding.Unit.OnDeath -= HandleUnitDeath;

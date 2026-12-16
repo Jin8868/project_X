@@ -22,6 +22,8 @@ namespace Game.Battle
         private const string AWAKEEMBEAMSPRITESPEC = "Textures/Battle/Fx/Fx_Awake_EmBeam"; // 紫电磁炮 3 阶觉醒雷束贴图地址。
         private const string AWAKESCORCHEDPUDDLESPRITESPEC = "Textures/Battle/Fx/Fx_ScorchedPuddle"; // 紫烈焰熔岩焦土贴图。
         private const string AWAKEFROSTNOVASPRITESPEC = "Textures/Battle/Fx/Fx_Awake_FrostNova"; // 紫寒霜 3 阶觉醒冰环贴图地址。
+        private const string BOSSREXFIREBALLSPRITESPEC = "Textures/Battle/Fx/Fx_BossRex_Fireball"; // 霸王龙烈焰火球贴图。
+        private const int BOSSREXFIREBALLARTID = 2011; // 霸王龙专属烈焰火球弹美术 ID。
         private const int PARABOLAWARNINGSORTINGORDER = -4; // 抛物线落点预警环渲染层级（贴合地面，严格低于怪物）。
         private const int FROSTNOVASORTINGORDER = 13; // 全场寒霜冲击波渲染层级。
         private const int EMBEAMSORTINGORDER = 15; // 紫金贯穿电磁雷束渲染层级（盖在子弹与枪口闪光之上）。
@@ -143,6 +145,13 @@ namespace Game.Battle
                 }
 
                 SyncSingleTransform(bullet, view.Transform);
+                if (bullet.ArtID == BOSSREXFIREBALLARTID)
+                {
+                    float phase = (Time.time * 24f) + (view.Transform.GetInstanceID() & 255);
+                    float pulse = 1f + 0.12f * Mathf.Sin(phase);
+                    float stretch = 1f + 0.08f * Mathf.Cos(phase * 0.75f);
+                    view.Transform.localScale = new Vector3(0.72f * pulse, 0.72f * stretch, 1f);
+                }
             }
 
             if (m_activeLandingWarnings.Count > 0)
@@ -307,11 +316,14 @@ namespace Game.Battle
             ArtConfig artConfig;
             m_repository.TryGetArt(bullet.ArtID, out artConfig);
 
-            // 1. 发射瞬间在枪口位置沿发射方向触发枪口闪光（自管生命周期，不绑定子弹对象）。
+            // 1. 发射瞬间在枪口位置沿发射方向触发枪口闪光（霸王龙火球改由程序化口焰粒子承接，避免静态星爆贴图）。
             if (artConfig != null && !string.IsNullOrWhiteSpace(artConfig.MuzzleFx))
             {
                 MuzzleFxTriggered?.Invoke(bullet.Owner, artConfig.MuzzleFx, bullet.Position);
-                SpawnMuzzleFx(artConfig.MuzzleFx, bullet.Position, bullet.Direction);
+                if (bullet.ArtID != BOSSREXFIREBALLARTID)
+                {
+                    SpawnMuzzleFx(artConfig.MuzzleFx, bullet.Position, bullet.Direction, 1f);
+                }
             }
 
             // 2. 无视图挂点时以纯事件模式运行，不创建 Unity 对象。
@@ -404,6 +416,12 @@ namespace Game.Battle
 
             // 命中/爆炸特效跟效果走，独立通过特效对象池播放（逻辑池已可立即回收子弹）。
             EffectFxTriggered?.Invoke(effectArtID, fxName, impactPoint);
+            if (bullet != null && bullet.ArtID == BOSSREXFIREBALLARTID)
+            {
+                m_explosionVfx?.SpawnExplosion(impactPoint, 0.25f, scale: 1.25f);
+                return;
+            }
+
             SpawnImpactFx(effectArtID, spriteSpec, impactPoint);
         }
 
@@ -475,7 +493,11 @@ namespace Game.Battle
             m_idleFxPool.Push(player);
         }
 
-        private void SpawnMuzzleFx(string muzzleSpec, Vector2 worldPos, Vector2 direction)
+        private void SpawnMuzzleFx(
+            string muzzleSpec,
+            Vector2 worldPos,
+            Vector2 direction,
+            float scaleMultiplier = 1f)
         {
             if (m_viewRoot == null)
             {
@@ -496,10 +518,11 @@ namespace Game.Battle
             float jitterAngle = ((seq % 5) - 2) * 3.5f;
             fxTransform.rotation = Quaternion.Euler(0f, 0f, baseAngle + jitterAngle);
 
-            float sizeJitter = 0.92f + (seq % 3) * 0.08f;
+            float sizeJitter = (0.92f + (seq % 3) * 0.08f) * scaleMultiplier;
+            float fxDuration = scaleMultiplier > 1.2f ? 0.24f : 0.13f;
             fxPlayer.PlaySprite(
                 sprite: sprite,
-                duration: 0.13f,
+                duration: fxDuration,
                 timeSource: m_timeSource,
                 color: m_muzzleColor,
                 startScale: new Vector3(0.45f, 0.55f, 1f) * sizeJitter,
@@ -804,11 +827,12 @@ namespace Game.Battle
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Frost", "Bullet_Frost");
                 CacheAtlasSprite(atlas, "Atlas/Battle/ToyRoom:Bullet_Gatling", "Bullet_Gatling");
 
-                // 同步预加载抛物线落点预警与紫武 3 阶觉醒终极特效贴图，避免首次触发缺图。
+                // 同步预加载抛物线落点预警、霸王龙火球与紫武 3 阶觉醒终极特效贴图，避免首次触发缺图。
                 LoadSpriteSpecAsync(PARABOLAWARNINGSPRITESPEC, targetView: null).Forget();
                 LoadSpriteSpecAsync(AWAKEEMBEAMSPRITESPEC, targetView: null).Forget();
                 LoadSpriteSpecAsync(AWAKESCORCHEDPUDDLESPRITESPEC, targetView: null).Forget();
                 LoadSpriteSpecAsync(AWAKEFROSTNOVASPRITESPEC, targetView: null).Forget();
+                LoadSpriteSpecAsync(BOSSREXFIREBALLSPRITESPEC, targetView: null).Forget();
 
                 // 若在图集就绪前已有活跃子弹生成，立即补齐精灵显示。
                 Sprite dartSprite;
@@ -950,6 +974,8 @@ namespace Game.Battle
                 case 2008: // 寒霜水晶弹
                 case 2009: // 玩具水枪水弹
                     return 0.56f;
+                case BOSSREXFIREBALLARTID: // 霸王龙烈焰火球弹（突出 Boss 压迫感）
+                    return 0.72f;
                 default:
                     return 0.52f;
             }
