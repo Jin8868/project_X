@@ -28,6 +28,12 @@ namespace Game.Battle
         private const float MINCLUSTERMEMBERDIST = 0.42f; // 同簇怪群成员间的最小防重叠间距。
         private const int SANDBOXDUMMYCOUNT = 5; // 木桩测试关固定同屏怪物数量。
         private const float SANDBOXRESPAWNDELAY = 0.50f; // 木桩怪物击杀后自动复活的延迟秒数。
+        private const int BOSSTESTUNITID = 1006; // Boss 技能验收关固定刷出的齿轮霸王龙配置 ID。
+        private const float BOSSTESTHPSCALE = 20f; // Boss 技能验收关血量倍率（避免被秒同时可打至残血触发狂暴）。
+        private const float BOSSTESTRESPAWNDELAY = 0.80f; // Boss 验收关被击杀后自动重刷一只新 Boss 的间隔秒数。
+
+        private static readonly Vector2 m_bossTestSpawnPosition =
+            new Vector2(0f, 3.4f); // 单 Boss 技能验收关霸王龙出场坐标（中上方开阔区域便于完整观察走位与技能）。
 
         private static readonly Vector2[] m_sandboxPositions = new Vector2[]
         {
@@ -50,6 +56,8 @@ namespace Game.Battle
             new CombatUnitBase[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位当前存活怪物引用。
         private readonly float[] m_sandboxRespawnTimers =
             new float[SANDBOXDUMMYCOUNT]; // 木桩测试关各点位击杀后的复活倒计时。
+        private CombatUnitBase m_bossTestUnit; // 单 Boss 技能验收关当前活跃的霸王龙引用。
+        private float m_bossTestRespawnTimer; // 单 Boss 技能验收关 Boss 阵亡后的重刷倒计时（秒）。
         private int m_spawnCursor; // 当前刷怪队列已执行到的索引。
         private float m_spawnTimer; // 距离下一次刷怪的剩余计时（秒）。
         private float m_spawnInterval; // 本波平均单怪刷怪间隔（秒）。
@@ -101,6 +109,20 @@ namespace Game.Battle
                 Context.CurrentWavePendingSpawnCount = 0;
                 InitializeSandboxDummies();
                 AlloyDebug.Log("[BattleFSM] 木桩测试关开战：5 只静止测试怪物已就位（击杀后 0.5 秒自动无限复活）。");
+                return;
+            }
+
+            // 单 Boss 技能预览验收关：不刷任何小怪，仅在场中上方刷出 1 只齿轮霸王龙完整走其远程与近战技能流程。
+            if (Context.IsBossTestSandbox)
+            {
+                m_pendingMonsterIds.Clear();
+                m_spawnCursor = 0;
+                Context.HasCurrentWaveBoss = true;
+                Context.CurrentBossDisplayName = "齿轮霸王龙";
+                Context.CurrentWaveTotalEnemyCount = 1;
+                Context.CurrentWavePendingSpawnCount = 0;
+                InitializeBossTestSandbox();
+                AlloyDebug.Log("[BattleFSM] 单 Boss 技能验收关开战：仅刷出 1 只齿轮霸王龙，完整展示远程蓄力火球与近战爪击。");
                 return;
             }
 
@@ -178,6 +200,14 @@ namespace Game.Battle
                 TickSandboxDummies(stepDelta);
                 simulation.Step(stepDelta);
                 PinSandboxDummiesToSlots();
+                return;
+            }
+
+            if (Context.IsBossTestSandbox)
+            {
+                TickBossTestSandbox(stepDelta);
+                simulation.Step(stepDelta);
+                ClampEnemiesAboveWall(simulation);
                 return;
             }
 
@@ -354,6 +384,61 @@ namespace Game.Battle
             dummy.Position = slotPos;
             dummy.MarkMovementBlocked();
             m_sandboxDummies[slotIndex] = dummy;
+        }
+
+        private void InitializeBossTestSandbox()
+        {
+            if (m_bossTestUnit != null && m_bossTestUnit.IsAlive)
+            {
+                m_bossTestUnit.MarkForRemoval();
+            }
+
+            m_bossTestUnit = null;
+            m_bossTestRespawnTimer = 0f;
+            Context.Simulation?.UnitManager.SweepMarkedUnits();
+            SpawnBossTestUnit();
+        }
+
+        private void TickBossTestSandbox(float stepDelta)
+        {
+            if (m_bossTestUnit != null && m_bossTestUnit.IsAlive)
+            {
+                m_bossTestRespawnTimer = 0f;
+                return;
+            }
+
+            m_bossTestUnit = null;
+            m_bossTestRespawnTimer += stepDelta;
+            if (m_bossTestRespawnTimer >= BOSSTESTRESPAWNDELAY)
+            {
+                m_bossTestRespawnTimer = 0f;
+                SpawnBossTestUnit();
+            }
+        }
+
+        private void SpawnBossTestUnit()
+        {
+            if (Context.UnitFactory == null)
+            {
+                return;
+            }
+
+            // 保留 Boss 全部移动、远程火球、近战爪击与狂暴行为，方便完整预览与验收 Boss 技能。
+            CombatUnitBase boss = Context.UnitFactory.SpawnUnit(
+                BOSSTESTUNITID,
+                m_bossTestSpawnPosition,
+                hpScale: BOSSTESTHPSCALE,
+                atkScale: 1f,
+                defScale: 1f,
+                moveSpeedScale: 1f);
+            if (boss == null)
+            {
+                return;
+            }
+
+            boss.ForwardDirection = Vector2.down;
+            boss.Position = m_bossTestSpawnPosition;
+            m_bossTestUnit = boss;
         }
 
         private void BuildSpawnQueue(WaveConfig wave)
@@ -756,11 +841,12 @@ namespace Game.Battle
                     continue;
                 }
 
-                if (enemy.Position.y <= wallY + 0.005f)
+                float stopY = enemy.HasTag(EUnitTag.Boss) ? wallY + 0.08f : wallY;
+                if (enemy.Position.y <= stopY + 0.005f)
                 {
-                    if (enemy.Position.y < wallY)
+                    if (enemy.Position.y < stopY)
                     {
-                        enemy.Position = new Vector2(enemy.Position.x, wallY);
+                        enemy.Position = new Vector2(enemy.Position.x, stopY);
                     }
 
                     enemy.MarkMovementBlocked();

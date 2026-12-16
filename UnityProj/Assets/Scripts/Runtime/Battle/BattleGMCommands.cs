@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using AlloyFramework;
 using AlloyFramework.GM;
+using AlloyFramework.UI;
 using Game.Config;
 using Game.Data;
+using Game.UI;
 using UnityEngine.Scripting;
 
 namespace Game.Battle
@@ -15,6 +17,7 @@ namespace Game.Battle
     public sealed class BattleGMCommands
     {
         private const int DEFAULTGMLEVELID = 1001; // GM 快捷进入的默认关卡 ID。
+        private const int BOSSTESTLEVELID = 1010; // GM 霸王龙 Boss 测试默认关卡 ID（1-10 霸王龙总攻）。
 
         /// <summary>
         /// 按字符串参数设置战斗倍速（1~8 倍速）。
@@ -114,6 +117,34 @@ namespace Game.Battle
 
             BattleFlowManager.Instance.StartLevel(targetLevelID, isFirstClear: true);
             AlloyDebug.Log($"[BattleGM] 已直接跳关并进入第 {displayIndex} 关（ID={targetLevelID}）。");
+        }
+
+        /// <summary>
+        /// 切换城墙无敌开关（城墙受击不掉血但保留受击特效与飘字，专用于测试 Boss 攻击动作）。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/切换城墙无敌(测Boss)")]
+        public void ToggleWallInvincible()
+        {
+            bool isInvincible = BattleFlowManager.Instance.ToggleWallInvincible();
+            UIManager.Instance?.ShowTips(isInvincible ? "城墙无敌：已开启" : "城墙无敌：已关闭");
+        }
+
+        /// <summary>
+        /// 开启城墙无敌并进入单霸王龙技能验收关（不刷小怪，仅刷 1 只霸王龙完整演示远程火球与近战爪击）。
+        /// </summary>
+        [Preserve]
+        [GMCommand("战斗/进入霸王龙Boss验收关(单Boss+无敌)")]
+        public void StartBossTestStage()
+        {
+            bool started = BattleFlowManager.Instance.StartBossTestStage(BOSSTESTLEVELID);
+            if (started)
+            {
+                UIManager.Instance?.ShowTips("已开启城墙无敌，进入单霸王龙技能验收关");
+                return;
+            }
+
+            UIManager.Instance?.ShowTips("已开启城墙无敌（请先退出当前战斗再进入 Boss 验收关）");
         }
 
         /// <summary>

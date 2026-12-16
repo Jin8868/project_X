@@ -309,8 +309,13 @@ namespace Game.Battle
                 finalDamage = Mathf.Max(1f, finalDamage * 0.80f);
             }
 
-            // 2. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件。
-            m_attr.ChangeHp(-finalDamage);
+            // 2. 扣除生命值并广播表现受击事件及逻辑 OnHurt 事件（开启城墙无敌调试时跳过扣血但保留全部受击特效与飘字）。
+            bool isWallInvincible = defenderPlayer != null && BattleFlowManager.Instance.IsWallInvincible;
+            if (!isWallInvincible)
+            {
+                m_attr.ChangeHp(-finalDamage);
+            }
+
             OnHurt?.Invoke(this, targetRequest.Attacker, finalDamage);
             OnHurtDetailed?.Invoke(this, targetRequest.Attacker, finalDamage, result.IsCrit);
             DispatchEvent(EGameEvent.OnHurt);

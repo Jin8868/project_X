@@ -13,6 +13,7 @@ namespace Game.Battle
         private readonly BattleContext m_context = new BattleContext(); // 单局共享的战斗上下文。
         private StateMachine<BattleContext> m_stateMachine; // 复用框架的泛型状态机实例。
         private bool m_isRunning; // 当前是否正处于一局关卡流程中。
+        private bool m_isWallInvincible; // 是否开启城墙无敌调试开关（供测试 Boss 攻击表现使用）。
 
         private BattleFlowManager()
         {
@@ -49,6 +50,11 @@ namespace Game.Battle
         /// 获取当前是否正处于关卡战斗流程中。
         /// </summary>
         public bool IsRunning => m_isRunning;
+
+        /// <summary>
+        /// 获取当前是否已开启城墙无敌调试开关（开启后城墙受击不扣血，但保留完整受击表现与伤害飘字）。
+        /// </summary>
+        public bool IsWallInvincible => m_isWallInvincible;
 
         /// <summary>
         /// 获取当前设定的战斗倍速（1~3 常规，最高 8 GM）。
@@ -109,6 +115,57 @@ namespace Game.Battle
             // 复用 1005 关卡预加载环境（含普通怪 1001 与精英怪 1005 的 Spine 骨架）。
             EnsureStateMachine();
             m_context.BeginSession(1005, isFirstClear: false, HandleCleanupCompleted, isTrainingSandbox: true);
+            m_context.HasSkillChoiceUIListener = SkillChoiceOpened != null;
+            m_isRunning = true;
+            GameLoop.Register(m_stateMachine);
+            m_stateMachine.ChangeState<BattlePrepareState>();
+            return true;
+        }
+
+        /// <summary>
+        /// 设置城墙无敌调试开关状态（供测试 Boss 远程与近战攻击动作使用）。
+        /// </summary>
+        /// <param name="isInvincible">true 开启城墙无敌，false 恢复正常扣血。</param>
+        /// <returns>设置后的城墙无敌状态。</returns>
+        public bool SetWallInvincible(bool isInvincible)
+        {
+            m_isWallInvincible = isInvincible;
+            AlloyDebug.Log($"[BattleFlow] 城墙无敌调试开关：{(m_isWallInvincible ? "已开启" : "已关闭")}。");
+            return m_isWallInvincible;
+        }
+
+        /// <summary>
+        /// 切换城墙无敌调试开关状态。
+        /// </summary>
+        /// <returns>切换后的城墙无敌状态。</returns>
+        public bool ToggleWallInvincible()
+        {
+            return SetWallInvincible(!m_isWallInvincible);
+        }
+
+        /// <summary>
+        /// 开启城墙无敌并直接从霸王龙 Boss 波开战（不耗体力，专用于快速验证 Boss 远程火球与近战爪击表现）。
+        /// </summary>
+        /// <param name="bossLevelID">目标 Boss 关卡 ID，默认为 1010（第 10 关 齿轮霸王龙总攻）。</param>
+        /// <returns>成功启动返回 true；若已有战斗流程运行中则返回 false。</returns>
+        public bool StartBossTestStage(int bossLevelID = 1010)
+        {
+            SetWallInvincible(true);
+            if (m_isRunning)
+            {
+                AlloyDebug.Warning("[BattleFlow] 关卡流程已在运行中，已开启城墙无敌；如需直达霸王龙 Boss 波请先退出本局。");
+                return false;
+            }
+
+            // 进入单 Boss 技能验收沙盒：复用 1010 预加载环境但不刷小怪，仅刷 1 只霸王龙完整循环技能。
+            EnsureStateMachine();
+            m_context.BeginSession(
+                bossLevelID,
+                isFirstClear: false,
+                HandleCleanupCompleted,
+                isTrainingSandbox: false,
+                startAtFinalWave: true,
+                isBossTestSandbox: true);
             m_context.HasSkillChoiceUIListener = SkillChoiceOpened != null;
             m_isRunning = true;
             GameLoop.Register(m_stateMachine);

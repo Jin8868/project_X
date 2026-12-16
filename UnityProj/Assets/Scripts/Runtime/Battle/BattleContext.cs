@@ -57,6 +57,16 @@ namespace Game.Battle
         public bool IsTrainingSandbox { get; private set; }
 
         /// <summary>
+        /// 获取当前是否为单 Boss 技能预览验收沙盒关（不刷小怪，仅刷 1 只霸王龙完整走技能流程）。
+        /// </summary>
+        public bool IsBossTestSandbox { get; private set; }
+
+        /// <summary>
+        /// 获取当前局是否从最后一波（Boss 波）直接开战（供 GM 快速测试 Boss 表现使用）。
+        /// </summary>
+        public bool StartAtFinalWave { get; private set; }
+
+        /// <summary>
         /// 获取当前加载的关卡配置。
         /// </summary>
         public LevelConfig LevelConfig { get; private set; }
@@ -363,16 +373,23 @@ namespace Game.Battle
         /// <param name="levelID">要进入的关卡 ID。</param>
         /// <param name="isFirstClear">是否按首次通关计算奖励。</param>
         /// <param name="onCleanupCompleted">资源回收完成后执行的回调。</param>
+        /// <param name="isTrainingSandbox">是否为木桩测试沙盒关。</param>
+        /// <param name="startAtFinalWave">是否从最后一波（Boss 波）直接开战。</param>
+        /// <param name="isBossTestSandbox">是否为单 Boss 技能预览验收沙盒关。</param>
         public void BeginSession(
             int levelID,
             bool isFirstClear,
             Action onCleanupCompleted,
-            bool isTrainingSandbox = false)
+            bool isTrainingSandbox = false,
+            bool startAtFinalWave = false,
+            bool isBossTestSandbox = false)
         {
             // 清空上一局可能残留的波次、结果与标志位。
             LevelID = levelID;
             IsFirstClear = isFirstClear;
             IsTrainingSandbox = isTrainingSandbox;
+            IsBossTestSandbox = isBossTestSandbox;
+            StartAtFinalWave = startAtFinalWave;
             m_onCleanupCompleted = onCleanupCompleted;
             LevelConfig = null;
             m_waves.Clear();
@@ -416,7 +433,9 @@ namespace Game.Battle
                 m_waves.AddRange(waves);
             }
 
-            CurrentWaveIndex = 0;
+            CurrentWaveIndex = StartAtFinalWave && m_waves.Count > 0
+                ? m_waves.Count - 1
+                : 0;
         }
 
         /// <summary>
