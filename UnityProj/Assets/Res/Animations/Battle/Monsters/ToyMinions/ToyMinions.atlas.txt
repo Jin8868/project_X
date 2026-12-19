@@ -1,0 +1,52 @@
+MinionParts.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+Bunny
+bounds: 12,23,246,224
+Spring
+bounds: 308,30,149,213
+Shoe
+bounds: 530,66,195,147
+Paw
+bounds: 780,59,185,158
+Shell
+bounds: 1000,37,241,206
+Turtle
+bounds: 7,284,264,203
+Foot
+bounds: 286,292,180,194
+Car
+bounds: 509,267,238,232
+Tire
+bounds: 792,277,166,210
+Antenna
+bounds: 1062,267,130,221
+Duck
+bounds: 8,519,251,225
+Belly
+bounds: 263,542,239,188
+Wing
+bounds: 529,547,198,179
+Bubble
+bounds: 768,540,201,199
+Boxer
+bounds: 997,498,250,247
+Glove
+bounds: 14,774,230,215
+Boot
+bounds: 275,787,195,174
+Cyclops
+bounds: 496,767,257,215
+Blade
+bounds: 755,800,240,149
+Tip
+bounds: 996,789,245,182
+Caterpillar
+bounds: 16,1001,228,253
+Red
+bounds: 271,1026,212,209
+Green
+bounds: 516,1026,211,203
+Ghost
+bounds: 749,993,244,259
