@@ -50,3 +50,26 @@ Green
 bounds: 516,1026,211,203
 Ghost
 bounds: 749,993,244,259
+
+MinionStrike.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+Snarl
+bounds: 57,14,326,388
+Fangs
+bounds: 452,13,343,391
+Flipper
+bounds: 862,60,346,317
+Rotor
+bounds: 27,426,384,373
+Crescent
+bounds: 432,441,395,364
+Crash
+bounds: 858,421,366,369
+RocketFire
+bounds: 40,818,355,434
+Burnout
+bounds: 426,877,400,278
+Haunt
+bounds: 843,810,372,422

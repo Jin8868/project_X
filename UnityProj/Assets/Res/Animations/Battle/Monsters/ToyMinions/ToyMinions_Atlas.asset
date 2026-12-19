@@ -18,3 +18,4 @@ MonoBehaviour:
   atlasFile: {fileID: 4900000, guid: da6884331df00814db88395051901c08, type: 3}
   materials:
   - {fileID: 2100000, guid: 11f87a3acccebb94bab4c528672d1c19, type: 2}
+  - {fileID: 2100000, guid: 40825cde7a7c00a47b9b0bb96c2e3597, type: 2}
