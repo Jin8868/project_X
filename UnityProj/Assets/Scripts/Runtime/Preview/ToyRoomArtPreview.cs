@@ -42,12 +42,19 @@ namespace Game
             /// <summary>场景位移与移动动画的配合方式。</summary>
             public EApproachMotion Motion;
 
+            /// <summary>预览时停在围墙上方的距离，零沿用原有贴墙动作。</summary>
+            public float WallDistance;
+
+            /// <summary>依次展示普通攻击、两招技能和狂暴。</summary>
+            public bool PreviewSkills;
+
             /// <summary>当前怪物的骨架节点。</summary>
             public SkeletonAnimation Actor => View.Spine;
         }
 
         [SerializeField] private Camera m_previewCamera; // 保持竖屏构图的相机。
         [SerializeField] private MonsterEntry[] m_lineup; // 按出场顺序配置的怪物。
+        [SerializeField, Min(0)] private int m_firstMonsterIndex; // 从指定序号开始循环，便于单独检查新角色。
         [SerializeField] private SkeletonAnimation m_soldier; // 朝向围墙射击的士兵。
         [SerializeField] private Transform m_entrance; // 柜门处的出场点。
         [SerializeField] private ToyBrickWall m_wall; // 接收攻击事件并显示血量的围墙。
@@ -88,18 +95,69 @@ namespace Game
             m_aimPose = m_soldier.AnimationState.SetAnimation(2, "aim", false);
             m_aimPose.TimeScale = 0f;
             m_aimPose.TrackTime = m_aimPose.Animation.Duration * 0.5f;
-            while (m_lineup.Length > 0)
+            if (m_lineup.Length == 0)
             {
-                foreach (MonsterEntry entry in m_lineup)
-                {
-                    m_wall.RestoreHealth();
-                    yield return ApproachWall(entry);
-                    yield return Shoot(entry.View);
-                    yield return StrikeWall(entry);
-                    m_target = null;
-                    entry.View.gameObject.SetActive(false);
-                }
+                yield break;
             }
+
+            // 从指定角色开始，走完尾部后继续展示原有怪物。
+            int index = Mathf.Clamp(m_firstMonsterIndex, 0, m_lineup.Length - 1);
+            while (true)
+            {
+                MonsterEntry entry = m_lineup[index];
+                m_wall.RestoreHealth();
+                yield return ApproachWall(entry);
+                yield return Shoot(entry.View);
+                if (entry.PreviewSkills)
+                {
+                    yield return ShowBossActions(entry.Actor);
+                }
+                else
+                {
+                    yield return StrikeWall(entry);
+                }
+
+                m_target = null;
+                entry.View.gameObject.SetActive(false);
+                index = (index + 1) % m_lineup.Length;
+            }
+        }
+
+        private IEnumerator ShowBossActions(SkeletonAnimation actor)
+        {
+            // 动作在主轨播放，预览用的投射物和落点独立于正式战斗逻辑。
+            yield return PlayBossAction(actor, "attack", "previewAttack");
+            yield return PlayBossAction(actor, "skill1", "previewSkill1");
+            yield return PlayBossAction(actor, "skill2", "previewSkill2");
+            yield return PlayBossAction(actor, "roar", null);
+        }
+
+        private IEnumerator PlayBossAction(SkeletonAnimation actor, string actionName, string effectsName)
+        {
+            var state = actor.AnimationState;
+            TrackEntry action = state.SetAnimation(0, actionName, false);
+            TrackEntry effects = null;
+            if (effectsName != null)
+            {
+                effects = state.SetAnimation(1, effectsName, false);
+                effects.MixDuration = 0f;
+                effects.Event += HandleBossImpact;
+            }
+
+            // 投射物有独立飞行时间，收招后等最后一次命中再切换。
+            while (!action.IsComplete || (effects != null && !effects.IsComplete))
+            {
+                yield return null;
+            }
+
+            if (effects != null)
+            {
+                effects.Event -= HandleBossImpact;
+                state.ClearTrack(1);
+            }
+
+            state.SetAnimation(0, "idle", true);
+            yield return new WaitForSeconds(0.4f);
         }
 
         private void LateUpdate()
@@ -145,7 +203,8 @@ namespace Game
             Transform actor = entry.View.transform;
             Vector3 start = m_entrance.position;
             m_contactPosition = m_wall.ContactPosition + Vector3.right * entry.LaneOffset;
-            Vector3 end = m_contactPosition + Vector3.up * 0.12f;
+            float distanceToWall = entry.WallDistance > 0f ? entry.WallDistance : 0.12f;
+            Vector3 end = m_contactPosition + Vector3.up * distanceToWall;
             actor.position = start;
             actor.gameObject.SetActive(true);
             entry.Actor.Initialize(false);
@@ -196,6 +255,11 @@ namespace Game
             if (heavy)
             {
                 move.Event -= HandleFootfall;
+            }
+
+            if (entry.PreviewSkills)
+            {
+                entry.Actor.AnimationState.SetAnimation(0, "idle", true);
             }
         }
 
@@ -263,9 +327,11 @@ namespace Game
             m_dart.enabled = false;
             m_tracer.enabled = false;
             view.TakeDamage(1);
-            TrackEntry hit = monster.AnimationState.SetAnimation(0, "hit", false);
+            // 仅在骨架提供受击轨道时播放，缺少该轨道时保留原有命中闪光。
+            var hitAnimation = monster.Skeleton.Data.FindAnimation("hit");
+            TrackEntry hit = hitAnimation == null ? null : monster.AnimationState.SetAnimation(0, hitAnimation, false);
             yield return ShowImpact(target);
-            while (!hit.IsComplete)
+            while (hit != null && !hit.IsComplete)
             {
                 yield return null;
             }
@@ -314,6 +380,16 @@ namespace Game
                 attack.Event -= HandleHeavyImpact;
             }
             yield return new WaitForSeconds(0.25f);
+        }
+
+        private void HandleBossImpact(TrackEntry entry, Spine.Event animationEvent)
+        {
+            // 特效轨已在每发弹体的落点显示火花，避免在围墙中心重复播放。
+            if (animationEvent.Data.Name == "wallHit")
+            {
+                m_wall.TakeDamage(1);
+                StartCameraImpulse(0.08f);
+            }
         }
 
         private void HandleHeavyImpact(TrackEntry entry, Spine.Event animationEvent)

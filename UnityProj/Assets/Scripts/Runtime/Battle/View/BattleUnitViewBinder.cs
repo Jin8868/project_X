@@ -30,6 +30,8 @@ namespace Game.Battle
             public IInstanceHandle InstanceHandle; // YooAsset 预制体实例句柄。
             public Transform ViewTransform; // 视图根节点。
             public SkeletonAnimation Spine; // 骨架动画组件（可为空）。
+            public MeshFilter SpineMeshFilter; // 骨架网格过滤器缓存（供冲锋残影零开销抓帧）。
+            public MeshRenderer SpineMeshRenderer; // 骨架网格渲染器缓存（供冲锋残影共享材质与排序）。
             public Spine.Bone MouthBone; // 首领口部骨骼（用于对齐吐火球发射口与蓄力光效）。
             public ToyMonsterView MonsterView; // 可选怪物血条视图组件。
             public CancellationTokenSource LoadCancellation; // 异步加载取消源。
@@ -39,6 +41,9 @@ namespace Game.Battle
             public int SlashMirrorToggle; // 首领近战爪击左右镜像翻转计数。
             public float BossSwipeDir; // 首领当前近战挥爪方向（+1 左向右，-1 右向左）。
             public float BossMeleeFxDelay; // 首领近战爪痕对齐 Spine 打击帧的剩余延迟秒数（<=0 表示无待触发）。
+            public float BossDashVfxRemaining; // 首领冲锋残影与烟尘持续发射的剩余秒数。
+            public float BossDashEmitTimer; // 首领冲锋下一次发射残影与烟尘的计时器（秒）。
+            public Vector2 BossDashDirection; // 首领当前冲锋方向缓存。
             public SpriteRenderer FreezeRenderer; // 怪物冰冻冰块笼渲染器。
             public GameObject BurnBadgeRoot; // 怪物头顶灼烧 Debuff 徽章槽位根节点。
             public SpriteRenderer BurnRenderer; // 怪物灼烧图标渲染器。
@@ -68,6 +73,9 @@ namespace Game.Battle
         private const string VULNFXLOCATION = "Textures/Battle/Fx/Fx_Status_Vuln"; // 弱点易伤靶环贴图地址。
         private const string SLOWFXLOCATION = "Textures/Battle/Fx/Fx_Status_Slow"; // 脚底减速粘液圈贴图地址。
         private const float BOSSMELEEFXIMPACTDELAY = 0.20f; // 首领近战爪光对齐 Spine attack 挥爪打击帧的延迟秒数。
+        private const float BOSSDASHVFXDURATION = 0.45f; // 首领冲锋残影与烟尘持续发射总时长（秒）。
+        private const float BOSSDASHEMITINTERVAL = 0.065f; // 首领冲锋每隔多少秒生成一枚残影与一簇烟尘。
+        private const float BOSSDASHWARNLENGTH = 2.75f; // 首领冲锋预警红毯默认长度（与 6*0.45 冲锋距离对齐）。
 
         private static readonly Color m_freezeTintColor = new Color(0.62f, 0.90f, 1f, 1f); // 冰冻时怪物骨架偏冰蓝着色。
 
@@ -362,6 +370,8 @@ namespace Game.Battle
                 if (binding.Spine != null)
                 {
                     ApplySkeletonDataIfPreloaded(binding);
+                    binding.SpineMeshFilter = binding.Spine.GetComponent<MeshFilter>();
+                    binding.SpineMeshRenderer = binding.Spine.GetComponent<MeshRenderer>();
                     ApplyBossOrMonsterSortingOrder(binding);
                     ApplyTimeScaleToSpine(binding.Spine);
                     CacheBossMouthBone(binding);
@@ -458,6 +468,7 @@ namespace Game.Battle
 
             binding.AnimState = EUnitLocomotionAnim.Death;
             binding.AttackTrack = null;
+            binding.BossDashVfxRemaining = 0f;
             m_bossSkillVfx?.CancelMouthCharge(unit);
             ClearUnitStatusVisuals(binding);
             if (binding.Spine != null && binding.ArtConfig != null &&
@@ -730,20 +741,58 @@ namespace Game.Battle
             foreach (KeyValuePair<CombatUnitBase, UnitViewBinding> pair in m_bindings)
             {
                 UnitViewBinding binding = pair.Value;
-                if (binding.BossMeleeFxDelay <= 0f)
+                if (binding.Unit == null || !binding.Unit.IsAlive)
                 {
+                    binding.BossMeleeFxDelay = 0f;
+                    binding.BossDashVfxRemaining = 0f;
                     continue;
                 }
 
-                binding.BossMeleeFxDelay -= scaledDeltaTime;
-                if (binding.BossMeleeFxDelay <= 0f && binding.Unit != null && binding.Unit.IsAlive)
+                if (binding.BossMeleeFxDelay > 0f)
                 {
-                    Vector2 wallImpactPos = new Vector2(
-                        binding.Unit.Position.x,
-                        binding.Unit.Position.y - 0.08f);
-                    m_bossSkillVfx?.SpawnClawSlash(wallImpactPos, binding.BossSwipeDir, scale: 1.22f);
-                    m_simulation.DisplayBus.Publish(binding.Unit, "boss_melee_impact");
+                    binding.BossMeleeFxDelay -= scaledDeltaTime;
+                    if (binding.BossMeleeFxDelay <= 0f)
+                    {
+                        Vector2 wallImpactPos = new Vector2(
+                            binding.Unit.Position.x,
+                            binding.Unit.Position.y - 0.08f);
+                        m_bossSkillVfx?.SpawnClawSlash(wallImpactPos, binding.BossSwipeDir, scale: 1.22f);
+                        m_simulation.DisplayBus.Publish(binding.Unit, "boss_melee_impact");
+                    }
                 }
+
+                // 冲锋持续期间按固定节奏生成 Spine 实时姿势残影与脚底卷起烟尘。
+                if (binding.BossDashVfxRemaining > 0f)
+                {
+                    binding.BossDashVfxRemaining -= scaledDeltaTime;
+                    binding.BossDashEmitTimer -= scaledDeltaTime;
+                    if (binding.BossDashEmitTimer <= 0f)
+                    {
+                        binding.BossDashEmitTimer = BOSSDASHEMITINTERVAL;
+                        EmitBossDashTrailSample(binding, dustScale: 0.92f);
+                    }
+                }
+            }
+        }
+
+        private void EmitBossDashTrailSample(UnitViewBinding binding, float dustScale)
+        {
+            if (binding == null || binding.Unit == null || m_bossSkillVfx == null)
+            {
+                return;
+            }
+
+            Vector2 dashDir = binding.BossDashDirection.sqrMagnitude > 0.0001f
+                ? binding.BossDashDirection
+                : Vector2.down;
+            m_bossSkillVfx.SpawnDashDustBurst(binding.Unit.Position, dashDir, scale: dustScale);
+            if (binding.Spine != null && binding.SpineMeshFilter != null && binding.SpineMeshRenderer != null)
+            {
+                m_bossSkillVfx.SpawnSpineAfterimage(
+                    binding.SpineMeshFilter,
+                    binding.SpineMeshRenderer,
+                    binding.Spine.transform,
+                    duration: 0.24f);
             }
         }
 
@@ -800,6 +849,34 @@ namespace Game.Battle
             {
                 binding.BossSwipeDir = (binding.SlashMirrorToggle++ % 2) == 0 ? 1f : -1f;
                 binding.BossMeleeFxDelay = BOSSMELEEFXIMPACTDELAY;
+            }
+            else if (string.Equals(eventName, "boss_dash_warn", StringComparison.Ordinal))
+            {
+                Vector2 dashDir = source.ForwardDirection.sqrMagnitude > 0.0001f
+                    ? source.ForwardDirection.normalized
+                    : Vector2.down;
+                binding.BossDashDirection = dashDir;
+                m_bossSkillVfx?.SpawnDashWarningLane(
+                    source.Position,
+                    dashDir,
+                    laneLength: BOSSDASHWARNLENGTH,
+                    duration: 0.78f);
+                m_bossSkillVfx?.SpawnShockwavePulse(
+                    source.Position,
+                    maxRadius: 1.55f,
+                    duration: 0.62f,
+                    ringColor: new Color(1f, 0.24f, 0.10f, 0.94f),
+                    doubleRing: false);
+            }
+            else if (string.Equals(eventName, "boss_dash_start", StringComparison.Ordinal))
+            {
+                Vector2 dashDir = source.ForwardDirection.sqrMagnitude > 0.0001f
+                    ? source.ForwardDirection.normalized
+                    : Vector2.down;
+                binding.BossDashDirection = dashDir;
+                binding.BossDashVfxRemaining = BOSSDASHVFXDURATION;
+                binding.BossDashEmitTimer = BOSSDASHEMITINTERVAL;
+                EmitBossDashTrailSample(binding, dustScale: 1.32f);
             }
             else if (string.Equals(eventName, "warn_circle", StringComparison.Ordinal))
             {
@@ -1135,18 +1212,14 @@ namespace Game.Battle
 
         private static void ApplyBossOrMonsterSortingOrder(UnitViewBinding binding)
         {
-            if (binding == null || binding.Spine == null || binding.Unit == null)
+            if (binding == null || binding.SpineMeshRenderer == null || binding.Unit == null)
             {
                 return;
             }
 
-            MeshRenderer meshRenderer = binding.Spine.GetComponent<MeshRenderer>();
-            if (meshRenderer != null)
-            {
-                meshRenderer.sortingOrder = binding.Unit.HasTag(EUnitTag.Boss)
-                    ? BOSSSPINESORTINGORDER
-                    : MONSTERSPINESORTINGORDER;
-            }
+            binding.SpineMeshRenderer.sortingOrder = binding.Unit.HasTag(EUnitTag.Boss)
+                ? BOSSSPINESORTINGORDER
+                : MONSTERSPINESORTINGORDER;
         }
 
         private static void PlaySpineOverlayAnimation(SkeletonAnimation spine, string animationName)
@@ -1225,6 +1298,8 @@ namespace Game.Battle
             binding.InstanceHandle = null;
             binding.ViewTransform = null;
             binding.Spine = null;
+            binding.SpineMeshFilter = null;
+            binding.SpineMeshRenderer = null;
             binding.MonsterView = null;
         }
     }

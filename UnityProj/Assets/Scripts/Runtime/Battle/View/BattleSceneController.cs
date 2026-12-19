@@ -693,6 +693,14 @@ namespace Game.Battle
             {
                 TriggerCameraImpulse(0.20f);
             }
+            else if (string.Equals(eventName, "boss_dash_warn", StringComparison.Ordinal))
+            {
+                TriggerCameraImpulse(0.10f);
+            }
+            else if (string.Equals(eventName, "boss_dash_start", StringComparison.Ordinal))
+            {
+                TriggerCameraImpulse(0.18f);
+            }
             else if (string.Equals(eventName, "boss_roar", StringComparison.Ordinal) ||
                 string.Equals(eventName, "rage_burst", StringComparison.Ordinal))
             {

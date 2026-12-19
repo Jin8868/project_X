@@ -20,8 +20,15 @@ namespace Game.Battle
         private const int MUZZLEPUFFCOUNT = 4; // 喷火瞬间口部翻滚的小火球云团数量。
         private const float MUZZLEDURATION = 0.28f; // 喷火口焰爆发总时长（秒）。
         private const int SHOCKWAVESPARKCOUNT = 12; // 冲击波外扩伴随的径向火花数量。
+        private const int DASHCHEVRONCOUNT = 3; // 冲锋预警通道内动态推进的箭头数量。
+        private const int DASHDUSTPUFFCOUNT = 5; // 单次冲锋脚步扬起的卡通烟尘云团数量。
+        private const int DASHDUSTSTREAKCOUNT = 4; // 单次冲锋脚步伴随的疾风速度线数量。
+        private const float DASHDUSTDURATION = 0.42f; // 冲锋烟尘消散总时长（秒）。
 
         private const int GROUNDGLOWORDER = -4; // 地面热浪余辉层级（低于怪物与城墙）。
+        private const int DASHWARNORDER = -3; // 地面冲锋预警红毯与推进箭头层级（紧贴地毯，低于怪物）。
+        private const int DASHDUSTORDER = 3; // 冲锋扬起烟尘与速度线层级（贴近脚底与身侧）。
+        private const int AFTERIMAGEORDER = 4; // 冲锋残影剪影层级（紧贴 Boss 本体 5 后方）。
         private const int SHOCKWAVEORDER = 6; // 能量冲击波环层级。
         private const int CHARGEORDER = 14; // 霸王龙口部聚能涡流层级。
         private const int CLAWBACKINGORDER = 15; // 爪痕深色卡通描边底衬层级（在明黄城墙上拉满对比度）。
@@ -39,6 +46,13 @@ namespace Game.Battle
         private static readonly Color m_sparkEnd = new Color(1f, 0.32f, 0.06f, 0f); // 飞溅火星尾段橙红消散。
         private static readonly Color m_chargeCoreColor = new Color(1f, 0.78f, 0.28f, 0.92f); // 聚能核心熔岩金色。
         private static readonly Color m_chargeRingColor = new Color(1f, 0.44f, 0.12f, 0.88f); // 聚能收缩光环烈焰橙。
+        private static readonly Color m_dashWarnBgColor = new Color(0.92f, 0.14f, 0.08f, 0.28f); // 冲锋预警红毯底色。
+        private static readonly Color m_dashWarnFillColor = new Color(1f, 0.24f, 0.08f, 0.48f); // 冲锋预警蓄满红光色。
+        private static readonly Color m_dashDustStart = new Color(0.96f, 0.88f, 0.72f, 0.85f); // 冲锋烟尘初段暖沙色。
+        private static readonly Color m_dashDustEnd = new Color(0.78f, 0.68f, 0.56f, 0f); // 冲锋烟尘消散淡灰沙。
+        private static readonly Color m_afterimageFillColor = new Color(1f, 0.34f, 0.08f, 1f); // 冲锋残影炽橙红剪影色。
+        private static readonly int m_fillColorPropId = Shader.PropertyToID("_FillColor"); // Spine 填色着色器颜色属性 ID。
+        private static readonly int m_fillPhasePropId = Shader.PropertyToID("_FillPhase"); // Spine 填色着色器混合度属性 ID。
 
         private readonly Transform m_parent; // 特效父节点。
         private readonly IBattleTimeSource m_timeSource; // 单一战斗时间源。
@@ -58,18 +72,35 @@ namespace Game.Battle
             new List<ShockwaveInstance>(4); // 当前活跃的纯能量冲击波实例列表。
         private readonly Stack<ShockwaveInstance> m_idleShockwaves =
             new Stack<ShockwaveInstance>(4); // 可复用的纯能量冲击波实例池。
+        private readonly List<DashWarnInstance> m_activeDashWarns =
+            new List<DashWarnInstance>(2); // 当前活跃的地面冲锋预警通道列表。
+        private readonly Stack<DashWarnInstance> m_idleDashWarns =
+            new Stack<DashWarnInstance>(2); // 可复用的地面冲锋预警通道池。
+        private readonly List<DashDustInstance> m_activeDashDusts =
+            new List<DashDustInstance>(8); // 当前活跃的冲锋烟尘速度线列表。
+        private readonly Stack<DashDustInstance> m_idleDashDusts =
+            new Stack<DashDustInstance>(8); // 可复用的冲锋烟尘速度线池。
+        private readonly List<AfterimageInstance> m_activeAfterimages =
+            new List<AfterimageInstance>(10); // 当前活跃的 Spine 冲锋残影列表。
+        private readonly Stack<AfterimageInstance> m_idleAfterimages =
+            new Stack<AfterimageInstance>(10); // 可复用的 Spine 冲锋残影池。
         private readonly Vector3[] m_arcPointBuffer =
             new Vector3[CLAWARCSEGMENTS + 1]; // 单道利爪弧光顶点复用缓冲。
+        private readonly Vector3[] m_chevronBuffer = new Vector3[3]; // 预警推进箭头 3 点复用缓冲。
+        private readonly MaterialPropertyBlock m_afterimageBlock =
+            new MaterialPropertyBlock(); // 冲锋残影共享材质属性块（避免克隆材质）。
 
         private Material m_lineMaterial; // 利爪弧光 LineRenderer 共享材质。
         private Texture2D m_glowTexture; // 柔和径向光晕纹理。
         private Texture2D m_ringTexture; // 锐利能量冲击波环纹理。
         private Texture2D m_sparkTexture; // 速度拉伸火星纹理。
         private Texture2D m_puffTexture; // 柔和火球云团纹理。
+        private Texture2D m_solidTexture; // 1x1 实心矩形程序化纹理（供地面预警光带使用）。
         private Sprite m_glowSprite; // 径向光晕精灵。
         private Sprite m_ringSprite; // 能量环精灵。
         private Sprite m_sparkSprite; // 火星精灵。
         private Sprite m_puffSprite; // 火球云团精灵。
+        private Sprite m_solidSprite; // 实心矩形精灵。
         private int m_sequence; // 递增伪随机序号。
         private bool m_isDisposed; // 是否已销毁全部资源。
 
@@ -320,6 +351,151 @@ namespace Game.Battle
         }
 
         /// <summary>
+        /// 在 Boss 脚前地面投射红光冲锋预警通道（含蓄满进度条、双侧亮边与动态前推箭头）。
+        /// </summary>
+        /// <param name="footPos">Boss 脚底世界坐标。</param>
+        /// <param name="dashDir">冲锋目标方向（自动归一化）。</param>
+        /// <param name="laneLength">预警通道长度（世界单位）。</param>
+        /// <param name="duration">前摇预警总时长（秒）。</param>
+        public void SpawnDashWarningLane(Vector2 footPos, Vector2 dashDir, float laneLength, float duration)
+        {
+            if (m_isDisposed || m_parent == null)
+            {
+                return;
+            }
+
+            DashWarnInstance instance = AcquireDashWarnInstance();
+            Vector2 dir = dashDir.sqrMagnitude > 0.0001f ? dashDir.normalized : Vector2.down;
+            instance.Elapsed = 0f;
+            instance.Duration = Mathf.Max(0.25f, duration);
+            instance.Origin = footPos;
+            instance.Direction = dir;
+            instance.LaneLength = Mathf.Clamp(laneLength, 1.4f, 4.6f);
+            instance.LaneWidth = 1.68f;
+
+            instance.Root.SetActive(true);
+            EvaluateDashWarn(instance, 0f);
+            m_activeDashWarns.Add(instance);
+        }
+
+        /// <summary>
+        /// 在 Boss 脚底扬起一簇冲锋烟尘云团与疾风速度线（可在起脚与冲刺沿途反复触发）。
+        /// </summary>
+        /// <param name="footPos">Boss 脚底世界坐标。</param>
+        /// <param name="dashDir">冲锋方向（烟尘自动向反方向翻滚扩散）。</param>
+        /// <param name="scale">烟尘缩放倍率。</param>
+        public void SpawnDashDustBurst(Vector2 footPos, Vector2 dashDir, float scale = 1f)
+        {
+            if (m_isDisposed || m_parent == null)
+            {
+                return;
+            }
+
+            DashDustInstance instance = AcquireDashDustInstance();
+            Vector2 dir = dashDir.sqrMagnitude > 0.0001f ? dashDir.normalized : Vector2.down;
+            Vector2 backDir = -dir;
+            float backAngleDeg = Mathf.Atan2(backDir.y, backDir.x) * Mathf.Rad2Deg;
+            float clampedScale = Mathf.Clamp(scale, 0.65f, 1.6f);
+            int seed = m_sequence++;
+
+            instance.Elapsed = 0f;
+            instance.Origin = footPos;
+            instance.Scale = clampedScale;
+
+            for (int index = 0; index < DASHDUSTPUFFCOUNT; index++)
+            {
+                float spread = ((index / (float)(DASHDUSTPUFFCOUNT - 1)) - 0.5f) * 110f +
+                    (((seed + index) % 3) - 1) * 10f;
+                float rad = (backAngleDeg + spread) * Mathf.Deg2Rad;
+                instance.Puffs[index] = new MuzzlePuff
+                {
+                    Renderer = instance.Puffs[index].Renderer,
+                    Direction = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)),
+                    Distance = (0.55f + (index % 3) * 0.24f) * clampedScale,
+                    BaseScale = (0.48f + (index % 3) * 0.16f) * clampedScale,
+                    RotationDeg = backAngleDeg + spread,
+                };
+            }
+
+            Vector2 right = new Vector2(-dir.y, dir.x);
+            for (int index = 0; index < DASHDUSTSTREAKCOUNT; index++)
+            {
+                float lateral = ((index / (float)(DASHDUSTSTREAKCOUNT - 1)) - 0.5f) * 1.45f * clampedScale;
+                float speed = (3.8f + (index % 3) * 1.1f) * clampedScale;
+                instance.Streaks[index] = new SparkParticle
+                {
+                    Renderer = instance.Streaks[index].Renderer,
+                    OriginOffset = right * lateral + backDir * (0.15f + (index % 2) * 0.20f),
+                    Velocity = backDir * speed,
+                    BaseScale = (0.34f + (index % 2) * 0.12f) * clampedScale,
+                    Duration = 0.20f + (index % 3) * 0.04f,
+                };
+            }
+
+            instance.Root.SetActive(true);
+            EvaluateDashDust(instance, 0f);
+            m_activeDashDusts.Add(instance);
+        }
+
+        /// <summary>
+        /// 实时抓取当前 Boss 的 Spine 骨骼网格快照并生成一枚炽橙半透明冲锋残影，适用于任意 Spine Boss。
+        /// </summary>
+        /// <param name="sourceFilter">Boss 的 Spine MeshFilter。</param>
+        /// <param name="sourceRenderer">Boss 的 Spine MeshRenderer。</param>
+        /// <param name="sourceTransform">Boss 的 Spine 变换组件。</param>
+        /// <param name="duration">残影淡出时长（秒）。</param>
+        public void SpawnSpineAfterimage(
+            MeshFilter sourceFilter,
+            MeshRenderer sourceRenderer,
+            Transform sourceTransform,
+            float duration = 0.24f)
+        {
+            if (m_isDisposed || m_parent == null || sourceFilter == null ||
+                sourceRenderer == null || sourceTransform == null)
+            {
+                return;
+            }
+
+            Mesh srcMesh = sourceFilter.sharedMesh;
+            if (srcMesh == null || srcMesh.vertexCount <= 0)
+            {
+                return;
+            }
+
+            AfterimageInstance instance = AcquireAfterimageInstance();
+            instance.Elapsed = 0f;
+            instance.Duration = Mathf.Max(0.10f, duration);
+
+            // 复用池化 Mesh 与顶点缓冲，深拷贝当前帧姿势顶点与 UV。
+            srcMesh.GetVertices(instance.Vertices);
+            srcMesh.GetUVs(0, instance.Uvs);
+            int[] triangles = srcMesh.triangles;
+
+            instance.Mesh.Clear();
+            instance.Mesh.SetVertices(instance.Vertices);
+            instance.Mesh.SetUVs(0, instance.Uvs);
+            instance.Mesh.SetTriangles(triangles, 0, calculateBounds: true);
+
+            Transform tf = instance.Root.transform;
+            tf.position = new Vector3(
+                sourceTransform.position.x,
+                sourceTransform.position.y,
+                sourceTransform.position.z + 0.01f);
+            tf.rotation = sourceTransform.rotation;
+            tf.localScale = sourceTransform.lossyScale;
+
+            instance.Renderer.sharedMaterial = sourceRenderer.sharedMaterial;
+            m_afterimageBlock.Clear();
+            m_afterimageBlock.SetColor(m_fillColorPropId, m_afterimageFillColor);
+            m_afterimageBlock.SetFloat(m_fillPhasePropId, 0.72f);
+            instance.Renderer.SetPropertyBlock(m_afterimageBlock);
+
+            instance.Root.SetActive(true);
+            EvaluateAfterimage(instance, 0f);
+            m_activeAfterimages.Add(instance);
+        }
+
+        /// <summary>
         /// 每帧按战斗时间源推进全部活跃 Boss 技能程序化特效。
         /// </summary>
         /// <param name="scaledDeltaTime">受战斗时间源缩放后的帧间隔（秒）。</param>
@@ -381,6 +557,45 @@ namespace Game.Battle
 
                 EvaluateShockwave(item, item.Elapsed);
             }
+
+            for (int index = m_activeDashWarns.Count - 1; index >= 0; index--)
+            {
+                DashWarnInstance item = m_activeDashWarns[index];
+                item.Elapsed += scaledDeltaTime;
+                if (item.Elapsed >= item.Duration)
+                {
+                    RecycleDashWarnAt(index);
+                    continue;
+                }
+
+                EvaluateDashWarn(item, item.Elapsed);
+            }
+
+            for (int index = m_activeDashDusts.Count - 1; index >= 0; index--)
+            {
+                DashDustInstance item = m_activeDashDusts[index];
+                item.Elapsed += scaledDeltaTime;
+                if (item.Elapsed >= DASHDUSTDURATION)
+                {
+                    RecycleDashDustAt(index);
+                    continue;
+                }
+
+                EvaluateDashDust(item, item.Elapsed);
+            }
+
+            for (int index = m_activeAfterimages.Count - 1; index >= 0; index--)
+            {
+                AfterimageInstance item = m_activeAfterimages[index];
+                item.Elapsed += scaledDeltaTime;
+                if (item.Elapsed >= item.Duration)
+                {
+                    RecycleAfterimageAt(index);
+                    continue;
+                }
+
+                EvaluateAfterimage(item, item.Elapsed);
+            }
         }
 
         /// <summary>
@@ -402,6 +617,12 @@ namespace Game.Battle
             DestroyBurstStack(m_idleBursts);
             DestroyShockwaveList(m_activeShockwaves);
             DestroyShockwaveStack(m_idleShockwaves);
+            DestroyDashWarnList(m_activeDashWarns);
+            DestroyDashWarnStack(m_idleDashWarns);
+            DestroyDashDustList(m_activeDashDusts);
+            DestroyDashDustStack(m_idleDashDusts);
+            DestroyAfterimageList(m_activeAfterimages);
+            DestroyAfterimageStack(m_idleAfterimages);
 
             if (m_lineMaterial != null)
             {
@@ -413,6 +634,7 @@ namespace Game.Battle
             DestroySpriteAndTexture(ref m_ringSprite, ref m_ringTexture);
             DestroySpriteAndTexture(ref m_sparkSprite, ref m_sparkTexture);
             DestroySpriteAndTexture(ref m_puffSprite, ref m_puffTexture);
+            DestroySpriteAndTexture(ref m_solidSprite, ref m_solidTexture);
         }
 
         private void EvaluateClawSlash(ClawSlashInstance instance, float elapsed)
@@ -1004,6 +1226,402 @@ namespace Game.Battle
 
             m_puffTexture = CreatePuffTexture(64);
             m_puffSprite = CreateSprite(m_puffTexture, 64f);
+
+            m_solidTexture = CreateSolidTexture();
+            m_solidSprite = CreateSprite(m_solidTexture, 4f);
+        }
+
+        private static Texture2D CreateSolidTexture()
+        {
+            Texture2D tex = new Texture2D(4, 4, TextureFormat.RGBA32, mipChain: false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color[] pixels = new Color[16];
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                pixels[index] = Color.white;
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private void EvaluateDashWarn(DashWarnInstance instance, float elapsed)
+        {
+            float t = Mathf.Clamp01(elapsed / instance.Duration);
+            float pulse = 0.78f + 0.22f * Mathf.Sin(elapsed * 22f);
+            float fadeOut = t > 0.85f ? 1f - (t - 0.85f) / 0.15f : 1f;
+            float angleDeg = Mathf.Atan2(instance.Direction.y, instance.Direction.x) * Mathf.Rad2Deg - 90f;
+            Quaternion rot = Quaternion.Euler(0f, 0f, angleDeg);
+            Vector2 midPos = instance.Origin + instance.Direction * (instance.LaneLength * 0.5f);
+
+            // 1. 冲锋路径半透红毯底框。
+            Transform bgTf = instance.BgStrip.transform;
+            bgTf.position = new Vector3(midPos.x, midPos.y, 0.02f);
+            bgTf.rotation = rot;
+            bgTf.localScale = new Vector3(instance.LaneWidth, instance.LaneLength, 1f);
+            instance.BgStrip.color = new Color(
+                m_dashWarnBgColor.r,
+                m_dashWarnBgColor.g,
+                m_dashWarnBgColor.b,
+                m_dashWarnBgColor.a * pulse * fadeOut);
+            instance.BgStrip.enabled = true;
+
+            // 2. 沿冲锋方向由 0% 蓄满至 100% 的预警填充带，直观告知玩家爆发倒计时。
+            float fillLen = instance.LaneLength * t;
+            Vector2 fillMid = instance.Origin + instance.Direction * (fillLen * 0.5f);
+            Transform fillTf = instance.FillStrip.transform;
+            fillTf.position = new Vector3(fillMid.x, fillMid.y, 0.015f);
+            fillTf.rotation = rot;
+            fillTf.localScale = new Vector3(instance.LaneWidth * 0.90f, Mathf.Max(0.02f, fillLen), 1f);
+            instance.FillStrip.color = new Color(
+                m_dashWarnFillColor.r,
+                m_dashWarnFillColor.g,
+                m_dashWarnFillColor.b,
+                m_dashWarnFillColor.a * fadeOut);
+            instance.FillStrip.enabled = true;
+
+            // 3. 左右两条高亮警示红边线。
+            Vector2 right = new Vector2(-instance.Direction.y, instance.Direction.x);
+            float halfW = instance.LaneWidth * 0.5f;
+            Vector2 leftMid = midPos - right * halfW;
+            Vector2 rightMid = midPos + right * halfW;
+            Color railColor = new Color(1f, 0.34f, 0.12f, 0.92f * pulse * fadeOut);
+
+            Transform leftTf = instance.LeftRail.transform;
+            leftTf.position = new Vector3(leftMid.x, leftMid.y, 0.012f);
+            leftTf.rotation = rot;
+            leftTf.localScale = new Vector3(0.07f, instance.LaneLength, 1f);
+            instance.LeftRail.color = railColor;
+            instance.LeftRail.enabled = true;
+
+            Transform rightTf = instance.RightRail.transform;
+            rightTf.position = new Vector3(rightMid.x, rightMid.y, 0.012f);
+            rightTf.rotation = rot;
+            rightTf.localScale = new Vector3(0.07f, instance.LaneLength, 1f);
+            instance.RightRail.color = railColor;
+            instance.RightRail.enabled = true;
+
+            // 4. 三枚沿通道向前滚动推进的亮金箭头（>>>）。
+            for (int index = 0; index < DASHCHEVRONCOUNT; index++)
+            {
+                LineRenderer chevron = instance.Chevrons[index];
+                float cycle = ((elapsed * 2.2f) + index / (float)DASHCHEVRONCOUNT) % 1f;
+                float dist = Mathf.Lerp(0.25f, instance.LaneLength - 0.18f, cycle);
+                Vector2 tip = instance.Origin + instance.Direction * dist;
+                Vector2 wingBack = tip - instance.Direction * 0.34f;
+                float wingHalf = instance.LaneWidth * 0.34f;
+
+                m_chevronBuffer[0] = new Vector3(
+                    wingBack.x - right.x * wingHalf,
+                    wingBack.y - right.y * wingHalf,
+                    0.01f);
+                m_chevronBuffer[1] = new Vector3(tip.x, tip.y, 0.01f);
+                m_chevronBuffer[2] = new Vector3(
+                    wingBack.x + right.x * wingHalf,
+                    wingBack.y + right.y * wingHalf,
+                    0.01f);
+
+                float alpha = Mathf.Sin(cycle * Mathf.PI) * 0.95f * fadeOut;
+                chevron.positionCount = 3;
+                chevron.SetPositions(m_chevronBuffer);
+                chevron.widthMultiplier = 0.09f;
+                Color arrowColor = new Color(1f, 0.86f, 0.32f, alpha);
+                chevron.startColor = arrowColor;
+                chevron.endColor = arrowColor;
+                chevron.enabled = true;
+            }
+        }
+
+        private static void EvaluateDashDust(DashDustInstance instance, float elapsed)
+        {
+            float t = Mathf.Clamp01(elapsed / DASHDUSTDURATION);
+            float moveEase = 1f - (1f - t) * (1f - t) * (1f - t);
+
+            // 1. 脚底向后翻滚膨胀并渐隐的暖沙烟尘云团。
+            for (int index = 0; index < instance.Puffs.Length; index++)
+            {
+                MuzzlePuff puff = instance.Puffs[index];
+                Transform tf = puff.Renderer.transform;
+                tf.position = new Vector3(
+                    instance.Origin.x + puff.Direction.x * puff.Distance * moveEase,
+                    instance.Origin.y + puff.Direction.y * puff.Distance * moveEase + 0.22f * t,
+                    0.005f);
+                tf.rotation = Quaternion.Euler(0f, 0f, puff.RotationDeg + t * 55f);
+                float pScale = puff.BaseScale * Mathf.Lerp(0.45f, 1.42f, moveEase);
+                tf.localScale = new Vector3(pScale, pScale, 1f);
+                puff.Renderer.color = Color.Lerp(m_dashDustStart, m_dashDustEnd, t);
+                puff.Renderer.enabled = true;
+            }
+
+            // 2. 向后拉丝的橙白疾风速度线。
+            EvaluateSparks(instance.Streaks, instance.Origin, elapsed, gravity: 0.2f, drag: 3.2f);
+        }
+
+        private static void EvaluateAfterimage(AfterimageInstance instance, float elapsed)
+        {
+            float t = Mathf.Clamp01(elapsed / instance.Duration);
+            float alpha = (1f - t) * (1f - t) * 0.62f;
+            byte aByte = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
+            Color32 ghostColor = new Color32(aByte, aByte, aByte, aByte);
+
+            int vertCount = instance.Vertices.Count;
+            if (instance.Colors.Count != vertCount)
+            {
+                instance.Colors.Clear();
+                for (int index = 0; index < vertCount; index++)
+                {
+                    instance.Colors.Add(ghostColor);
+                }
+            }
+            else
+            {
+                for (int index = 0; index < vertCount; index++)
+                {
+                    instance.Colors[index] = ghostColor;
+                }
+            }
+
+            instance.Mesh.SetColors(instance.Colors);
+        }
+
+        private DashWarnInstance AcquireDashWarnInstance()
+        {
+            while (m_idleDashWarns.Count > 0)
+            {
+                DashWarnInstance pooled = m_idleDashWarns.Pop();
+                if (pooled != null && pooled.Root != null)
+                {
+                    return pooled;
+                }
+            }
+
+            GameObject root = new GameObject("BossDashWarnLaneVfx");
+            root.transform.SetParent(m_parent, false);
+            DashWarnInstance created = new DashWarnInstance
+            {
+                Root = root,
+                BgStrip = CreateSpriteLayer(root.transform, "BgStrip", m_solidSprite, DASHWARNORDER),
+                FillStrip = CreateSpriteLayer(root.transform, "FillStrip", m_solidSprite, DASHWARNORDER + 1),
+                LeftRail = CreateSpriteLayer(root.transform, "LeftRail", m_solidSprite, DASHWARNORDER + 2),
+                RightRail = CreateSpriteLayer(root.transform, "RightRail", m_solidSprite, DASHWARNORDER + 2),
+                Chevrons = new LineRenderer[DASHCHEVRONCOUNT],
+            };
+
+            AnimationCurve flatWidth = AnimationCurve.Constant(0f, 1f, 1f);
+            for (int index = 0; index < DASHCHEVRONCOUNT; index++)
+            {
+                created.Chevrons[index] = CreateSlashLine(
+                    root.transform,
+                    $"WarnChevron_{index}",
+                    DASHWARNORDER + 3,
+                    flatWidth);
+            }
+
+            return created;
+        }
+
+        private DashDustInstance AcquireDashDustInstance()
+        {
+            while (m_idleDashDusts.Count > 0)
+            {
+                DashDustInstance pooled = m_idleDashDusts.Pop();
+                if (pooled != null && pooled.Root != null)
+                {
+                    return pooled;
+                }
+            }
+
+            GameObject root = new GameObject("BossDashDustVfx");
+            root.transform.SetParent(m_parent, false);
+            DashDustInstance created = new DashDustInstance
+            {
+                Root = root,
+                Puffs = new MuzzlePuff[DASHDUSTPUFFCOUNT],
+                Streaks = new SparkParticle[DASHDUSTSTREAKCOUNT],
+            };
+
+            for (int index = 0; index < DASHDUSTPUFFCOUNT; index++)
+            {
+                created.Puffs[index].Renderer = CreateSpriteLayer(
+                    root.transform,
+                    $"DashDust_{index}",
+                    m_puffSprite,
+                    DASHDUSTORDER);
+            }
+
+            for (int index = 0; index < DASHDUSTSTREAKCOUNT; index++)
+            {
+                created.Streaks[index].Renderer = CreateSpriteLayer(
+                    root.transform,
+                    $"DashStreak_{index}",
+                    m_sparkSprite,
+                    DASHDUSTORDER + 1);
+            }
+
+            return created;
+        }
+
+        private AfterimageInstance AcquireAfterimageInstance()
+        {
+            while (m_idleAfterimages.Count > 0)
+            {
+                AfterimageInstance pooled = m_idleAfterimages.Pop();
+                if (pooled != null && pooled.Root != null)
+                {
+                    return pooled;
+                }
+            }
+
+            GameObject root = new GameObject("BossDashAfterimage");
+            root.transform.SetParent(m_parent, false);
+            MeshFilter filter = root.AddComponent<MeshFilter>();
+            MeshRenderer renderer = root.AddComponent<MeshRenderer>();
+            renderer.sortingOrder = AFTERIMAGEORDER;
+
+            Mesh mesh = new Mesh { name = "BossAfterimageMesh" };
+            mesh.MarkDynamic();
+            filter.sharedMesh = mesh;
+
+            return new AfterimageInstance
+            {
+                Root = root,
+                Mesh = mesh,
+                Renderer = renderer,
+                Vertices = new List<Vector3>(128),
+                Uvs = new List<Vector2>(128),
+                Colors = new List<Color32>(128),
+            };
+        }
+
+        private void RecycleDashWarnAt(int index)
+        {
+            DashWarnInstance item = m_activeDashWarns[index];
+            m_activeDashWarns.RemoveAt(index);
+            if (item != null && item.Root != null)
+            {
+                item.Root.SetActive(false);
+                m_idleDashWarns.Push(item);
+            }
+        }
+
+        private void RecycleDashDustAt(int index)
+        {
+            DashDustInstance item = m_activeDashDusts[index];
+            m_activeDashDusts.RemoveAt(index);
+            if (item != null && item.Root != null)
+            {
+                item.Root.SetActive(false);
+                m_idleDashDusts.Push(item);
+            }
+        }
+
+        private void RecycleAfterimageAt(int index)
+        {
+            AfterimageInstance item = m_activeAfterimages[index];
+            m_activeAfterimages.RemoveAt(index);
+            if (item != null && item.Root != null)
+            {
+                item.Root.SetActive(false);
+                m_idleAfterimages.Push(item);
+            }
+        }
+
+        private static void DestroyDashWarnList(List<DashWarnInstance> list)
+        {
+            for (int index = 0; index < list.Count; index++)
+            {
+                if (list[index]?.Root != null)
+                {
+                    UnityEngine.Object.Destroy(list[index].Root);
+                }
+            }
+
+            list.Clear();
+        }
+
+        private static void DestroyDashWarnStack(Stack<DashWarnInstance> stack)
+        {
+            while (stack.Count > 0)
+            {
+                DashWarnInstance item = stack.Pop();
+                if (item?.Root != null)
+                {
+                    UnityEngine.Object.Destroy(item.Root);
+                }
+            }
+        }
+
+        private static void DestroyDashDustList(List<DashDustInstance> list)
+        {
+            for (int index = 0; index < list.Count; index++)
+            {
+                if (list[index]?.Root != null)
+                {
+                    UnityEngine.Object.Destroy(list[index].Root);
+                }
+            }
+
+            list.Clear();
+        }
+
+        private static void DestroyDashDustStack(Stack<DashDustInstance> stack)
+        {
+            while (stack.Count > 0)
+            {
+                DashDustInstance item = stack.Pop();
+                if (item?.Root != null)
+                {
+                    UnityEngine.Object.Destroy(item.Root);
+                }
+            }
+        }
+
+        private static void DestroyAfterimageList(List<AfterimageInstance> list)
+        {
+            for (int index = 0; index < list.Count; index++)
+            {
+                AfterimageInstance item = list[index];
+                if (item == null)
+                {
+                    continue;
+                }
+
+                if (item.Mesh != null)
+                {
+                    UnityEngine.Object.Destroy(item.Mesh);
+                }
+
+                if (item.Root != null)
+                {
+                    UnityEngine.Object.Destroy(item.Root);
+                }
+            }
+
+            list.Clear();
+        }
+
+        private static void DestroyAfterimageStack(Stack<AfterimageInstance> stack)
+        {
+            while (stack.Count > 0)
+            {
+                AfterimageInstance item = stack.Pop();
+                if (item == null)
+                {
+                    continue;
+                }
+
+                if (item.Mesh != null)
+                {
+                    UnityEngine.Object.Destroy(item.Mesh);
+                }
+
+                if (item.Root != null)
+                {
+                    UnityEngine.Object.Destroy(item.Root);
+                }
+            }
         }
 
         private static Sprite CreateSprite(Texture2D texture, float ppu)
@@ -1313,6 +1931,44 @@ namespace Game.Battle
             public float Elapsed;
             public Color RingColor;
             public bool DoubleRing;
+        }
+
+        private sealed class DashWarnInstance
+        {
+            public GameObject Root;
+            public SpriteRenderer BgStrip;
+            public SpriteRenderer FillStrip;
+            public SpriteRenderer LeftRail;
+            public SpriteRenderer RightRail;
+            public LineRenderer[] Chevrons;
+            public Vector2 Origin;
+            public Vector2 Direction;
+            public float LaneLength;
+            public float LaneWidth;
+            public float Elapsed;
+            public float Duration;
+        }
+
+        private sealed class DashDustInstance
+        {
+            public GameObject Root;
+            public MuzzlePuff[] Puffs;
+            public SparkParticle[] Streaks;
+            public Vector2 Origin;
+            public float Scale;
+            public float Elapsed;
+        }
+
+        private sealed class AfterimageInstance
+        {
+            public GameObject Root;
+            public Mesh Mesh;
+            public MeshRenderer Renderer;
+            public List<Vector3> Vertices;
+            public List<Vector2> Uvs;
+            public List<Color32> Colors;
+            public float Elapsed;
+            public float Duration;
         }
     }
 }

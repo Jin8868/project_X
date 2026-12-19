@@ -1,0 +1,104 @@
+ToyBossParts.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+Belly
+bounds: 24,36,267,227
+Crown
+bounds: 325,2,290,270
+Hammer
+bounds: 651,1,239,276
+Paw
+bounds: 978,47,248,186
+Cab
+bounds: 9,281,302,239
+Plow
+bounds: 319,332,311,174
+Stack
+bounds: 694,304,188,202
+Wheel
+bounds: 974,294,242,228
+Box
+bounds: 24,534,279,211
+Jester
+bounds: 314,526,319,225
+Spring
+bounds: 705,544,159,202
+Glove
+bounds: 972,542,244,207
+Dome
+bounds: 22,752,272,250
+Drill
+bounds: 326,765,274,220
+Grip
+bounds: 638,811,297,163
+Mallet
+bounds: 972,753,259,227
+Crab
+bounds: 5,1011,307,231
+Castle
+bounds: 327,995,292,242
+Barrel
+bounds: 666,1018,213,198
+Pincer
+bounds: 942,1007,306,224
+
+ToyBossEffects.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+Card
+bounds: 60,40,201,252
+Gift
+bounds: 339,39,264,267
+Teeth
+bounds: 639,62,305,235
+Rocket
+bounds: 982,1,217,311
+Bolt
+bounds: 19,356,281,250
+Beam
+bounds: 396,328,159,293
+Shield
+bounds: 625,315,310,334
+Ball
+bounds: 967,361,247,246
+Brick
+bounds: 25,677,275,229
+Steam
+bounds: 343,646,252,270
+Wave
+bounds: 610,674,335,223
+Burst
+bounds: 952,652,279,250
+Scoop
+bounds: 4,941,321,299
+Foot
+bounds: 350,986,240,226
+Leg
+bounds: 638,953,236,274
+Cannon
+bounds: 876,966,378,221
+
+ToyBossDetails.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+Sleeve
+bounds: 61,140,309,175
+StarMallet
+bounds: 475,21,301,389
+Knuckle
+bounds: 916,116,236,230
+DomeRim
+bounds: 8,401,397,426
+GroundHalo
+bounds: 416,501,413,239
+IrisGlow
+bounds: 844,437,397,375
+Vapor
+bounds: 45,892,337,304
+HeatJet
+bounds: 424,813,393,437
+Embers
+bounds: 826,901,423,285
