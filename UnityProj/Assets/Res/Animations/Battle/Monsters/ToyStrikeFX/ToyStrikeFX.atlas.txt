@@ -1,0 +1,22 @@
+AttackFX.png
+size: 1254,1254
+filter: Linear,Linear
+pma: false
+ArcFork
+bounds: 3,117,421,213
+ArcHalo
+bounds: 427,21,403,388
+ArcCore
+bounds: 883,69,323,293
+PunchSpeed
+bounds: 49,433,318,374
+GroundBurst
+bounds: 407,484,439,251
+HitSpark
+bounds: 854,422,383,376
+ClawCut
+bounds: 2,845,396,383
+BlueCut
+bounds: 473,854,329,355
+DartFlame
+bounds: 936,829,208,405

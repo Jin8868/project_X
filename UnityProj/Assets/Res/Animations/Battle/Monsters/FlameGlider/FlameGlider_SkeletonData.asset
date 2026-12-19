@@ -13,6 +13,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   atlasAssets:
   - {fileID: 11400000, guid: be429bf522694a149f434fa079c10168, type: 2}
+  - {fileID: 11400000, guid: a44be091368fce744ae12c3339434c76, type: 2}
   scale: 0.01
   skeletonJSON: {fileID: 4900000, guid: d22b780dc9f7422598c4caafffffea71, type: 3}
   isUpgradingBlendModeMaterials: 0
